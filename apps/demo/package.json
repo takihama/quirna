@@ -1,0 +1,13 @@
+{
+  "name": "@checkpoint/demo",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/index.ts"
+  },
+  "dependencies": {
+    "@checkpoint/sdk": "workspace:*",
+    "@checkpoint/shared": "workspace:*"
+  }
+}

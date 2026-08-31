@@ -1,0 +1,198 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const API = process.env.CHECKPOINT_API_URL ?? "http://127.0.0.1:3000";
+const ADMIN = process.env.CHECKPOINT_ADMIN_TOKEN ?? "dev-admin";
+
+function upsertDotenv(updates: Record<string, string>): void {
+  const path = resolve(process.cwd(), ".env");
+  let text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (text.length > 0 && !text.endsWith("\n")) text += "\n";
+  for (const [key, value] of Object.entries(updates)) {
+    const line = `${key}=${value}`;
+    const re = new RegExp(`^${key}=.*$`, "m");
+    if (re.test(text)) text = text.replace(re, line);
+    else text += `${line}\n`;
+  }
+  writeFileSync(path, text);
+}
+
+type Json = Record<string, unknown>;
+
+async function admin(path: string, body?: Json, method = "POST"): Promise<Json> {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${ADMIN}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await res.json()) as Json;
+  if (!res.ok) {
+    throw new Error((data.error as string) ?? `${res.status} ${path}`);
+  }
+  return data;
+}
+
+function arg(name: string, fallback?: string): string {
+  const idx = process.argv.indexOf(`--${name}`);
+  if (idx >= 0 && process.argv[idx + 1]) return process.argv[idx + 1]!;
+  if (fallback !== undefined) return fallback;
+  throw new Error(`missing --${name}`);
+}
+
+function flag(name: string): boolean {
+  return process.argv.includes(`--${name}`);
+}
+
+const command = process.argv[2] ?? "help";
+
+if (command === "help" || command === "--help") {
+  console.log(`checkpoint cli
+
+  seed --name <org>
+  invite --org <id> --email <email>
+  group create --org <id> --name <name>
+  group add --group <id> --user <id>
+  policy default --org <id> --group <id> [--required 1] [--timeout 14400] [--requester-can-approve]
+  policy kind --org <id> --kind refund --group <id> [--required 1] [--timeout 14400] [--requester-can-approve]
+  allowlist add --org <id> --prefix <url>
+  apikey mint --org <id> --name payments
+  users --org <id>
+  bootstrap
+`);
+  process.exit(0);
+}
+
+if (command === "seed") {
+  console.log(await admin("/v1/admin/orgs", { name: arg("name") }));
+} else if (command === "invite") {
+  console.log(
+    await admin("/v1/admin/invites", {
+      org_id: arg("org"),
+      email: arg("email"),
+    }),
+  );
+} else if (command === "group" && process.argv[3] === "create") {
+  console.log(
+    await admin("/v1/admin/groups", { org_id: arg("org"), name: arg("name") }),
+  );
+} else if (command === "group" && process.argv[3] === "add") {
+  console.log(
+    await admin("/v1/admin/groups/members", {
+      group_id: arg("group"),
+      user_id: arg("user"),
+    }),
+  );
+} else if (command === "policy" && process.argv[3] === "default") {
+  console.log(
+    await admin("/v1/admin/policies/default", {
+      org_id: arg("org"),
+      group_id: arg("group"),
+      required_approvals: Number(arg("required", "1")),
+      timeout_seconds: Number(arg("timeout", "14400")),
+      requester_can_approve: flag("requester-can-approve"),
+    }),
+  );
+} else if (command === "policy" && process.argv[3] === "kind") {
+  console.log(
+    await admin("/v1/admin/policies/kind", {
+      org_id: arg("org"),
+      kind: arg("kind"),
+      group_id: arg("group"),
+      required_approvals: Number(arg("required", "1")),
+      timeout_seconds: Number(arg("timeout", "14400")),
+      requester_can_approve: flag("requester-can-approve"),
+    }),
+  );
+} else if (command === "allowlist" && process.argv[3] === "add") {
+  console.log(
+    await admin("/v1/admin/allowlist", {
+      org_id: arg("org"),
+      url_prefix: arg("prefix"),
+    }),
+  );
+} else if (command === "apikey" && process.argv[3] === "mint") {
+  console.log(
+    await admin("/v1/admin/api-keys", {
+      org_id: arg("org"),
+      name: arg("name", "default"),
+    }),
+  );
+} else if (command === "users") {
+  console.log(
+    await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
+  );
+} else if (command === "bootstrap") {
+  const org = (await admin("/v1/admin/orgs", { name: "Demo Fintech" })) as {
+    id: string;
+    name: string;
+  };
+  const group = (await admin("/v1/admin/groups", {
+    org_id: org.id,
+    name: "payments-ops",
+  })) as { id: string };
+  const alice = (await admin("/v1/admin/invites", {
+    org_id: org.id,
+    email: "alice@demo.test",
+  })) as { userId: string; inviteToken: string };
+  const bob = (await admin("/v1/admin/invites", {
+    org_id: org.id,
+    email: "bob@demo.test",
+  })) as { userId: string; inviteToken: string };
+  await admin("/v1/admin/groups/members", {
+    group_id: group.id,
+    user_id: alice.userId,
+  });
+  await admin("/v1/admin/groups/members", {
+    group_id: group.id,
+    user_id: bob.userId,
+  });
+  await admin("/v1/admin/policies/default", {
+    org_id: org.id,
+    group_id: group.id,
+    required_approvals: 1,
+    timeout_seconds: 14400,
+    requester_can_approve: false,
+  });
+  await admin("/v1/admin/policies/kind", {
+    org_id: org.id,
+    kind: "refund",
+    group_id: group.id,
+    required_approvals: 1,
+    timeout_seconds: 14400,
+    requester_can_approve: false,
+  });
+  await admin("/v1/admin/allowlist", {
+    org_id: org.id,
+    url_prefix: process.env.CHECKPOINT_DEMO_CALLBACK_PREFIX ?? "http://127.0.0.1:8787/",
+  });
+  const key = (await admin("/v1/admin/api-keys", {
+    org_id: org.id,
+    name: "payments",
+  })) as { token: string };
+
+  upsertDotenv({
+    CHECKPOINT_API_KEY: key.token,
+    CHECKPOINT_ORG_ID: org.id,
+  });
+
+  console.log(
+    JSON.stringify(
+      {
+        org,
+        group,
+        alice: { userId: alice.userId, email: "alice@demo.test", inviteToken: alice.inviteToken },
+        bob: { userId: bob.userId, email: "bob@demo.test", inviteToken: bob.inviteToken },
+        apiKey: key.token,
+        note: "Wrote CHECKPOINT_API_KEY to .env. Restart bun run demo without passing an old key.",
+      },
+      null,
+      2,
+    ),
+  );
+} else {
+  console.error(`unknown command: ${command}`);
+  process.exit(1);
+}
