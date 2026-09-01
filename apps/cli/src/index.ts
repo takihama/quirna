@@ -125,10 +125,14 @@ if (command === "seed") {
     await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
   );
 } else if (command === "bootstrap") {
-  const org = (await admin("/v1/admin/orgs", { name: "Demo Fintech" })) as {
-    id: string;
-    name: string;
+  const listed = (await admin("/v1/admin/orgs?name=Demo%20Fintech", undefined, "GET")) as {
+    orgs?: { id: string; name: string }[];
   };
+  const org = listed.orgs?.[0]
+    ?? ((await admin("/v1/admin/orgs", { name: "Demo Fintech" })) as {
+      id: string;
+      name: string;
+    });
   const group = (await admin("/v1/admin/groups", {
     org_id: org.id,
     name: "payments-ops",

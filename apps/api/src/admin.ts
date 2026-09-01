@@ -2,6 +2,20 @@ import { db, type GroupRow, type OrgRow, type UserRow } from "./db";
 import { createInvite, mintApiKey, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
 
+export function findOrgByName(name: string): OrgRow | undefined {
+  return db
+    .query(`SELECT id, name, created_at FROM orgs WHERE name = ? ORDER BY created_at ASC`)
+    .get(name) as OrgRow | undefined;
+}
+
+export function findGroupByName(orgId: string, name: string): GroupRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`,
+    )
+    .get(orgId, name) as GroupRow | undefined;
+}
+
 export function createOrg(name: string): OrgRow {
   const org = {
     id: id("org"),
@@ -106,12 +120,38 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
   const requesterCanApprove =
     body.requester_can_approve === true || body.requester_can_approve === "true";
 
+  if (req.method === "GET" && url.pathname === "/v1/admin/orgs") {
+    const name = url.searchParams.get("name");
+    const orgs = name
+      ? db
+          .query(`SELECT id, name, created_at FROM orgs WHERE name = ? ORDER BY created_at ASC`)
+          .all(name)
+      : db.query(`SELECT id, name, created_at FROM orgs ORDER BY created_at ASC`).all();
+    return Response.json({ orgs });
+  }
+
   if (req.method === "POST" && url.pathname === "/v1/admin/orgs") {
     return Response.json(createOrg(str("name") || "Org"));
   }
 
+  if (req.method === "GET" && url.pathname === "/v1/admin/groups") {
+    const orgId = url.searchParams.get("org_id") ?? "";
+    const name = url.searchParams.get("name");
+    const groups = name
+      ? db
+          .query(
+            `SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`,
+          )
+          .all(orgId, name)
+      : db
+          .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ?`)
+          .all(orgId);
+    return Response.json({ groups });
+  }
+
   if (req.method === "POST" && url.pathname === "/v1/admin/groups") {
-    return Response.json(createGroup(str("org_id"), str("name")));
+    const existing = findGroupByName(str("org_id"), str("name"));
+    return Response.json(existing ?? createGroup(str("org_id"), str("name")));
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/groups/members") {

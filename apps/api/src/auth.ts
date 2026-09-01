@@ -75,7 +75,11 @@ export function createInvite(orgId: string, email: string): {
     ).run(userId, orgId, normalized, nowIso());
     user = { id: userId };
   }
-  const inviteToken = randomToken(18);
+  const inviteToken =
+    process.env.BUN_TEST === "1"
+      ? randomToken(18)
+      : (process.env.CHECKPOINT_DEV_INVITE ??
+        (process.env.CHECKPOINT_DEV_OTP === "1" ? "1234" : randomToken(18)));
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   db.query(
     `INSERT INTO invites (id, org_id, email, token_hash, expires_at, created_at)

@@ -55,6 +55,11 @@ export const api = {
         body: JSON.stringify({ email, code, push_token }),
       },
     ),
+  me: () =>
+    request<{
+      user: { id: string; email: string; org_id: string };
+      org: { id: string; name: string } | null;
+    }>("/v1/me"),
   inbox: () => request<{ approvals: Approval[] }>("/v1/approvals"),
   get: (id: string) => request<Approval>(`/v1/approvals/${id}`),
   challenge: (id: string) =>

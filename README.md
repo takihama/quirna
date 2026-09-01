@@ -15,44 +15,103 @@ packages/sdk    create, get, verifyCallback
 packages/shared types
 ```
 
-## Local loop
+## How to test (phone loop)
+
+Same Wi-Fi on Mac and phone. Expo Go **54** (this app is SDK 54). Four terminals from the repo root.
+
+### 1. Once per machine
 
 ```bash
 bun install
 cp .env.example .env
+cp apps/mobile/.env.example apps/mobile/.env
+```
 
-# terminal 1
-CHECKPOINT_ADMIN_TOKEN=dev-admin \
-CHECKPOINT_ALLOW_INSECURE_CALLBACKS=1 \
-CHECKPOINT_DEV_OTP=1 \
+In `apps/mobile/.env` put your Mac LAN IP, not localhost:
+
+```bash
+ipconfig getifaddr en0
+# then: EXPO_PUBLIC_API_URL=http://192.168.x.x:3000
+```
+
+`.env` at the repo root is already enough for API + demo (`CHECKPOINT_DEV_OTP=1`, insecure callbacks). Bootstrap will write `CHECKPOINT_API_KEY` into it.
+
+### 2. Terminal 1 — API
+
+```bash
 bun run api
+```
 
-# terminal 2
+Leave it running. OTP codes print here when you log in.
+
+### 3. Terminal 2 — bootstrap (once, or after wiping the DB)
+
+```bash
 CHECKPOINT_ADMIN_TOKEN=dev-admin bun run cli bootstrap
+```
 
-# terminal 3 — bootstrap writes CHECKPOINT_API_KEY into .env. Restart if demo was already running.
-# Do not pass CHECKPOINT_API_KEY=… or an old ck_… on the command line.
+This creates the org, Alice/Bob, default policy, and an API key. It writes `CHECKPOINT_API_KEY` and `CHECKPOINT_ORG_ID` into `.env`. Copy from the JSON:
+
+- `alice.email` → `alice@demo.test`
+- invite → `1234` when `CHECKPOINT_DEV_OTP=1` (already in `.env`)
+- do **not** type `CHECKPOINT_API_KEY=…` by hand (the `…` from older docs is invalid)
+
+If you already had a session from an older bootstrap, **sign out** and claim the invite from this JSON. Inbox only shows requests for the org you are logged into. A later `bootstrap` reuses the first "Demo Fintech" org instead of creating a second one.
+
+### 4. Terminal 3 — demo (refund originator)
+
+```bash
 bun run demo
+```
 
-# optional: request a refund
-curl -X POST http://127.0.0.1:8787/refunds -H 'content-type: application/json' -d '{"amount":"50.00"}'
+No `CHECKPOINT_API_KEY=…` on this command — it must read the key bootstrap just wrote. You should see `demo originator listening on http://127.0.0.1:8787`.
 
-# terminal 4 — Ctrl+C the old Metro first, then:
+### 5. Terminal 4 — mobile
+
+Ctrl+C any old Metro first.
+
+```bash
 bun run mobile
 ```
 
-The QR is printed in that terminal (Bun's workspace filter was hiding it). If you still cannot scan, open Expo Go → Enter URL:
+Scan the QR, or in Expo Go → Enter URL → `exp://<your-lan-ip>:8081` (printed in this terminal). Restart Metro after any change to `apps/mobile/.env`.
 
-`exp://192.168.0.227:8081`
+### 6. Log in on the phone
 
-On a physical phone, `apps/mobile/.env` must be `EXPO_PUBLIC_API_URL=http://<your-mac-lan-ip>:3000`. Restart Metro after changing it.
+1. Email: `alice@demo.test`
+2. Invite: `1234` (local; the field is prefilled)
+3. OTP: six digits printed in the **API** terminal (also returned in the claim response when `CHECKPOINT_DEV_OTP=1`)
 
-Claim an invite from bootstrap in the app (dev OTP is printed by the API and returned when `CHECKPOINT_DEV_OTP=1`). Approve with biometrics. The demo prints `executed refund` only after `verifyCallback` succeeds.
+### 7. Create a refund, then decide
 
-To exercise the same path without a phone (nonce only — no Face ID):
+On the Mac:
 
 ```bash
-CHECKPOINT_ORG_ID=org_… bun run demo:approve
+curl -X POST http://127.0.0.1:8787/refunds \
+  -H 'content-type: application/json' \
+  -d '{"amount":"50.00"}'
+```
+
+Inbox should show **Refund $50.00**. Open it → Deny or Approve at the bottom → Face ID / device biometrics.
+
+Success: demo terminal prints `executed refund` only after the signed webhook verifies. Several curls = several inbox rows (they stay until someone decides or they time out).
+
+### If something breaks
+
+| Symptom | Fix |
+| --- | --- |
+| `Header Authorization has invalid value: Bearer …` | You passed the README placeholder. Run `bun run demo` with no key on the command line. |
+| `org has no default policy group` | Stale API key. Re-bootstrap, then restart demo **without** an old `CHECKPOINT_API_KEY=ck_…`. |
+| Inbox empty after a successful curl | You are logged into a different org than the demo API key. Account shows the org id — it must match `CHECKPOINT_ORG_ID` in `.env`. Sign out and use the latest invite. |
+| Inbox jumps down and up | Fixed: silent poll no longer triggers pull-to-refresh. Pull down only when you want a manual refresh. |
+| App cannot reach API | Phone and Mac on the same Wi-Fi. `EXPO_PUBLIC_API_URL` must be the LAN IP, not `127.0.0.1`. Restart Metro. |
+| Expo Go asks for a newer SDK | This project is SDK 54. Use Expo Go 54, not a newer store build. |
+| No QR | The URL is printed above Metro. Type `exp://…:8081` in Expo Go. |
+
+Without a phone (nonce only, no Face ID):
+
+```bash
+bun run demo:approve
 ```
 
 ```bash

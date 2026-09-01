@@ -1,5 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { applyDecision, createApproval, expireTimeouts } from "./approvals";
+import {
+  applyDecision,
+  createApproval,
+  expireTimeouts,
+  inboxFor,
+} from "./approvals";
 import {
   addAllowlist,
   addMember,
@@ -131,6 +136,37 @@ test("timeout expires as rejected-equivalent timed_out", () => {
   const future = new Date(Date.now() + 120_000).toISOString();
   const expired = expireTimeouts(future);
   expect(expired[0]?.status).toBe("timed_out");
+});
+
+test("inbox only returns pending approvals for the signed-in org", () => {
+  const first = seed();
+  const second = seed();
+  const created = createApproval(second.org.id, {
+    kind: "refund",
+    identifiers: { refund_id: "re_other" },
+    message: "Refund",
+    requester_id: "support@test.com",
+    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  expect(
+    inboxFor({
+      id: first.alice.userId,
+      org_id: first.org.id,
+      email: "alice@test.com",
+      created_at: "",
+    }).map((row) => row.id),
+  ).not.toContain(created.approval.id);
+
+  expect(
+    inboxFor({
+      id: second.alice.userId,
+      org_id: second.org.id,
+      email: "alice@test.com",
+      created_at: "",
+    }).map((row) => row.id),
+  ).toContain(created.approval.id);
 });
 
 test("orphan api key for a deleted org is unauthorized", () => {

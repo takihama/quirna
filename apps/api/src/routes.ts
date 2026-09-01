@@ -47,6 +47,9 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "POST" && url.pathname === "/v1/approvals") {
     return create(req);
   }
+  if (req.method === "GET" && url.pathname === "/v1/me") {
+    return me(req);
+  }
   if (req.method === "GET" && url.pathname === "/v1/approvals") {
     return inbox(req);
   }
@@ -86,6 +89,15 @@ async function readOne(req: Request, approvalId: string): Promise<Response> {
   const approval = getApproval(orgId, approvalId);
   if (!approval) return error("not found", 404);
   return json(approval);
+}
+
+async function me(req: Request): Promise<Response> {
+  const session = requireSession(req);
+  if (!session) return error("unauthorized", 401);
+  const org = db
+    .query(`SELECT id, name FROM orgs WHERE id = ?`)
+    .get(session.user.org_id) as { id: string; name: string } | undefined;
+  return json({ user: session.user, org: org ?? null });
 }
 
 async function inbox(req: Request): Promise<Response> {
@@ -131,11 +143,28 @@ async function claimInvite(req: Request): Promise<Response> {
   const email = body?.email?.trim().toLowerCase();
   if (!email || !body?.invite_token) return error("email and invite_token required", 400);
 
-  const invite = db
-    .query(
-      `SELECT id, org_id, email, expires_at, claimed_at FROM invites WHERE token_hash = ?`,
-    )
-    .get(sha256Hex(body.invite_token)) as
+  const inviteRow = () =>
+    db
+      .query(
+        `SELECT id, org_id, email, expires_at, claimed_at FROM invites
+         WHERE email = ? AND token_hash = ?
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(email, sha256Hex(body.invite_token));
+  const latestForEmail = () =>
+    db
+      .query(
+        `SELECT id, org_id, email, expires_at, claimed_at FROM invites
+         WHERE email = ?
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(email);
+
+  const devInvite =
+    process.env.CHECKPOINT_DEV_OTP === "1" && body.invite_token === "1234";
+  const invite = (
+    devInvite ? latestForEmail() ?? inviteRow() : inviteRow()
+  ) as
     | {
         id: string;
         org_id: string;

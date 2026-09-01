@@ -15,7 +15,7 @@ import { colors } from "@/theme/colors";
 
 export function LoginScreen() {
   const [email, setEmail] = useState("");
-  const [invite, setInvite] = useState("");
+  const [invite, setInvite] = useState("1234");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"invite" | "otp">("invite");
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,7 @@ export function LoginScreen() {
           value={invite}
           onChangeText={setInvite}
           autoCapitalize="none"
-          placeholder="Invite token"
+          placeholder="Invite (1234 local)"
           placeholderTextColor={colors.secondaryLabel}
           style={fieldStyle}
         />
