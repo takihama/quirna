@@ -31,6 +31,7 @@ afterEach(() => {
     DELETE FROM invites;
     DELETE FROM otps;
     DELETE FROM api_keys;
+    DELETE FROM magic_links;
     DELETE FROM users;
     DELETE FROM orgs;
   `);
@@ -48,6 +49,38 @@ function seed(requesterCanApprove = false) {
   addAllowlist(org.id, "http://127.0.0.1:8787/");
   return { org, alice, bob };
 }
+
+test("create without callback_url does not need an allowlist", () => {
+  const org = createOrg("Wait");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@wait.test");
+  addMember(group.id, alice.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 60);
+  const result = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { refund_id: "re_wait" },
+    message: "Wait only",
+    requester_id: "support@test.com",
+  });
+  if ("error" in result) throw new Error(result.error);
+  expect(result.approval.callback_url).toBeNull();
+});
+
+test("create with callback_url still requires an allowlist", () => {
+  const org = createOrg("Hook");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@hook.test");
+  addMember(group.id, alice.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 60);
+  const result = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { refund_id: "re_hook" },
+    message: "Needs hook",
+    requester_id: "support@test.com",
+    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+  });
+  expect("error" in result).toBe(true);
+});
 
 test("create fails without default policy", () => {
   process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
@@ -177,4 +210,112 @@ test("orphan api key for a deleted org is unauthorized", () => {
     headers: { authorization: `Bearer ${token}` },
   });
   expect(requireApiKey(req)).toBeNull();
+});
+
+test("2-of-2 stays pending until the second approve", () => {
+  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  const org = createOrg("Two");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@two.test");
+  const bob = createInvite(org.id, "bob@two.test");
+  addMember(group.id, alice.userId);
+  addMember(group.id, bob.userId);
+  setDefaultPolicy(org.id, group.id, 2, false, 60);
+  addAllowlist(org.id, "http://127.0.0.1:8787/");
+
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { refund_id: "re_2of2" },
+    message: "Needs both",
+    requester_id: "support@test.com",
+    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  const first = applyDecision(
+    {
+      id: alice.userId,
+      org_id: org.id,
+      email: "alice@two.test",
+      created_at: "",
+    },
+    created.approval.id,
+    "approved",
+  );
+  if ("error" in first) throw new Error(first.error);
+  expect(first.becameTerminal).toBe(false);
+  expect(first.approval.status).toBe("pending");
+  expect(first.approval.approved_count).toBe(1);
+  expect(first.approval.policy.required_approvals).toBe(2);
+
+  const second = applyDecision(
+    {
+      id: bob.userId,
+      org_id: org.id,
+      email: "bob@two.test",
+      created_at: "",
+    },
+    created.approval.id,
+    "approved",
+  );
+  if ("error" in second) throw new Error(second.error);
+  expect(second.becameTerminal).toBe(true);
+  expect(second.approval.status).toBe("approved");
+  expect(second.approval.approved_count).toBe(2);
+});
+
+test("inbox hides a request after this user already decided", () => {
+  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  const org = createOrg("Hide");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@hide.test");
+  const bob = createInvite(org.id, "bob@hide.test");
+  addMember(group.id, alice.userId);
+  addMember(group.id, bob.userId);
+  setDefaultPolicy(org.id, group.id, 2, false, 60);
+  addAllowlist(org.id, "http://127.0.0.1:8787/");
+
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { refund_id: "re_hide" },
+    message: "Needs both",
+    requester_id: "support@test.com",
+    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  applyDecision(
+    {
+      id: alice.userId,
+      org_id: org.id,
+      email: "alice@hide.test",
+      created_at: "",
+    },
+    created.approval.id,
+    "approved",
+  );
+
+  expect(
+    inboxFor({
+      id: alice.userId,
+      org_id: org.id,
+      email: "alice@hide.test",
+      created_at: "",
+    }).map((row) => row.id),
+  ).not.toContain(created.approval.id);
+
+  expect(
+    inboxFor({
+      id: bob.userId,
+      org_id: org.id,
+      email: "bob@hide.test",
+      created_at: "",
+    }).map((row) => row.id),
+  ).toContain(created.approval.id);
+});
+
+test("invites use a random token", () => {
+  const org = createOrg("Mail");
+  const bob = createInvite(org.id, "bob@amigo.com");
+  expect(bob.inviteToken.length).toBeGreaterThan(8);
 });

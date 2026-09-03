@@ -11,8 +11,8 @@ import { brandColors } from "@/theme/colors";
 import { api } from "@/utils/api";
 import {
   approvalTitle,
-  consequence,
-  money,
+  originatedAt,
+  quorumLabel,
   relatedObject,
   timeLeft,
 } from "@/utils/approval-copy";
@@ -45,6 +45,12 @@ export function ApprovalDetailScreen() {
           Haptics.NotificationFeedbackType.Success,
         );
       }
+      await queryClient.setQueryData(
+        ["inbox"],
+        (current: { approvals?: { id: string }[] } | undefined) => ({
+          approvals: (current?.approvals ?? []).filter((row) => row.id !== id),
+        }),
+      );
       await queryClient.invalidateQueries({ queryKey: ["inbox"] });
       await queryClient.invalidateQueries({ queryKey: ["approval", id] });
       router.back();
@@ -54,7 +60,6 @@ export function ApprovalDetailScreen() {
   const approval = query.data;
   const title = approval ? approvalTitle(approval) : "Request";
   const related = approval ? relatedObject(approval.identifiers) : null;
-  const amount = approval ? money(approval.identifiers) : null;
   const identifierRows = approval
     ? Object.entries(approval.identifiers)
     : [];
@@ -76,8 +81,11 @@ export function ApprovalDetailScreen() {
             <View style={{ gap: spacing.xs }}>
               <AppText variant="caption" style={{ color: brand.accent }}>
                 {approval.status === "pending"
-                  ? `Pending · ${timeLeft(approval.timeout_at)}`
-                  : approval.status.replace("_", " ")}
+                  ? `${quorumLabel(approval)} · ${timeLeft(approval.timeout_at)}`
+                  : `${approval.status.replace("_", " ")} · ${quorumLabel(approval)}`}
+              </AppText>
+              <AppText variant="subhead">
+                Requested {originatedAt(approval.created_at)}
               </AppText>
               <AppText variant="subhead">
                 Initiated by {approval.requester_id}
@@ -112,19 +120,10 @@ export function ApprovalDetailScreen() {
               }}
             >
               <AppText variant="caption" style={{ color: brand.accent }}>
-                If you approve
+                {approval.kind.replace(/[_-]+/g, " ")}
               </AppText>
-              {amount ? (
-                <AppText
-                  selectable
-                  variant="title"
-                  style={{ color: brand.accent }}
-                >
-                  {amount}
-                </AppText>
-              ) : null}
               <AppText selectable variant="body">
-                {consequence(approval)}
+                {approval.message}
               </AppText>
             </View>
 

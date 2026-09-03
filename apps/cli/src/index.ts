@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { config } from "./config";
 
-const API = process.env.CHECKPOINT_API_URL ?? "http://127.0.0.1:3000";
-const ADMIN = process.env.CHECKPOINT_ADMIN_TOKEN ?? "dev-admin";
+const API = config.apiUrl;
+const ADMIN = config.adminToken;
 
 function upsertDotenv(updates: Record<string, string>): void {
   const path = resolve(process.cwd(), ".env");
@@ -68,12 +69,17 @@ if (command === "help" || command === "--help") {
 if (command === "seed") {
   console.log(await admin("/v1/admin/orgs", { name: arg("name") }));
 } else if (command === "invite") {
-  console.log(
-    await admin("/v1/admin/invites", {
-      org_id: arg("org"),
-      email: arg("email"),
-    }),
-  );
+  const email = arg("email");
+  const result = (await admin("/v1/admin/invites", {
+    org_id: arg("org"),
+    email,
+  })) as { userId: string; mailed?: boolean; dev_otp?: string };
+  console.log(result);
+  if (result.dev_otp) {
+    console.error(`OTP for ${email}: ${result.dev_otp} (also printed by the API)`);
+  } else if (result.mailed) {
+    console.error("OTP email sent");
+  }
 } else if (command === "group" && process.argv[3] === "create") {
   console.log(
     await admin("/v1/admin/groups", { org_id: arg("org"), name: arg("name") }),
@@ -125,11 +131,15 @@ if (command === "seed") {
     await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
   );
 } else if (command === "bootstrap") {
-  const listed = (await admin("/v1/admin/orgs?name=Demo%20Fintech", undefined, "GET")) as {
+  const listed = (await admin(
+    `/v1/admin/orgs?name=${encodeURIComponent(config.orgName)}`,
+    undefined,
+    "GET",
+  )) as {
     orgs?: { id: string; name: string }[];
   };
   const org = listed.orgs?.[0]
-    ?? ((await admin("/v1/admin/orgs", { name: "Demo Fintech" })) as {
+    ?? ((await admin("/v1/admin/orgs", { name: config.orgName })) as {
       id: string;
       name: string;
     });
@@ -139,12 +149,18 @@ if (command === "seed") {
   })) as { id: string };
   const alice = (await admin("/v1/admin/invites", {
     org_id: org.id,
-    email: "alice@demo.test",
-  })) as { userId: string; inviteToken: string };
+    email: config.aliceEmail,
+    name: "Alice",
+    role: "admin",
+    bootstrap: true,
+  })) as { userId: string };
   const bob = (await admin("/v1/admin/invites", {
     org_id: org.id,
-    email: "bob@demo.test",
-  })) as { userId: string; inviteToken: string };
+    email: config.bobEmail,
+    name: "Bob",
+    role: "approver",
+    bootstrap: true,
+  })) as { userId: string };
   await admin("/v1/admin/groups/members", {
     group_id: group.id,
     user_id: alice.userId,
@@ -170,7 +186,7 @@ if (command === "seed") {
   });
   await admin("/v1/admin/allowlist", {
     org_id: org.id,
-    url_prefix: process.env.CHECKPOINT_DEMO_CALLBACK_PREFIX ?? "http://127.0.0.1:8787/",
+    url_prefix: config.demoCallbackPrefix,
   });
   const key = (await admin("/v1/admin/api-keys", {
     org_id: org.id,
@@ -187,10 +203,9 @@ if (command === "seed") {
       {
         org,
         group,
-        alice: { userId: alice.userId, email: "alice@demo.test", inviteToken: alice.inviteToken },
-        bob: { userId: bob.userId, email: "bob@demo.test", inviteToken: bob.inviteToken },
+        alice: { userId: alice.userId, email: config.aliceEmail },
+        bob: { userId: bob.userId, email: config.bobEmail },
         apiKey: key.token,
-        note: "Wrote CHECKPOINT_API_KEY to .env. Restart bun run demo without passing an old key.",
       },
       null,
       2,

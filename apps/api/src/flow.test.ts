@@ -65,3 +65,11 @@ test("originator executes only after a verified signed callback", async () => {
 
   webhook.stop();
 });
+
+test("verifyCallback rejects a body without signature headers", async () => {
+  await expect(
+    verifyCallback(JSON.stringify({ event_id: "evt_1" }), new Headers(), {
+      keys: [],
+    }),
+  ).rejects.toThrow("missing checkpoint signature headers");
+});

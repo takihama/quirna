@@ -1,9 +1,27 @@
+import { config } from "./config";
+
 export function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
 }
 
 export function error(message: string, status: number): Response {
   return json({ error: message }, status);
+}
+
+export function withCors(response: Response, req: Request): Response {
+  const origin = req.headers.get("origin");
+  const allowed = config.dashboardOrigins;
+  if (!origin || !allowed.includes(origin)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", origin);
+  headers.set("access-control-allow-credentials", "true");
+  headers.set("access-control-allow-headers", "authorization, content-type");
+  headers.set("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export async function readJson(req: Request): Promise<unknown> {

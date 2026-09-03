@@ -11,6 +11,13 @@ export type Approval = {
   status: "pending" | "approved" | "rejected" | "timed_out";
   created_at: string;
   timeout_at: string;
+  approved_count?: number;
+  policy?: {
+    group_id: string;
+    required_approvals: number;
+    requester_can_approve: boolean;
+    timeout_seconds: number;
+  };
 };
 
 class ApiError extends Error {
@@ -42,17 +49,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  claimInvite: (email: string, invite_token: string) =>
-    request<{ ok: true; otp?: string }>("/v1/auth/invite/claim", {
+  requestOtp: (email: string, org_id?: string) =>
+    request<{
+      ok: true;
+      code_sent?: boolean;
+      can_signup?: boolean;
+      dev_otp?: string;
+      orgs?: { id: string; name: string }[];
+    }>("/v1/auth/otp/request", {
       method: "POST",
-      body: JSON.stringify({ email, invite_token }),
+      body: JSON.stringify({ email, org_id }),
     }),
-  verifyOtp: (email: string, code: string, push_token?: string) =>
+  verifyOtp: (email: string, code: string, org_id?: string, push_token?: string) =>
     request<{ token: string; user: { id: string; email: string } }>(
       "/v1/auth/otp",
       {
         method: "POST",
-        body: JSON.stringify({ email, code, push_token }),
+        body: JSON.stringify({ email, code, org_id, push_token }),
       },
     ),
   me: () =>

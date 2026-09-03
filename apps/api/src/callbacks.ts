@@ -13,6 +13,8 @@ function decisionOf(approval: Approval): "approved" | "rejected" {
 }
 
 export async function deliverCallback(approval: Approval): Promise<void> {
+  if (!approval.callback_url) return;
+
   const eventId = approval.id + ":" + (approval.decided_at ?? nowIso());
   const timestamp = nowIso();
   const body: WebhookBody = {

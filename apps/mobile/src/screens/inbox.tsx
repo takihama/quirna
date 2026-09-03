@@ -9,6 +9,8 @@ import { brandColors } from "@/theme/colors";
 import { api, type Approval } from "@/utils/api";
 import {
   approvalTitle,
+  originatedAt,
+  quorumLabel,
   relatedObject,
   timeLeft,
 } from "@/utils/approval-copy";
@@ -63,7 +65,7 @@ export function InboxScreen() {
           <AppText variant="subhead">
             {query.error
               ? query.error.message
-              : "New requests stay here until someone decides or they time out. After a new bootstrap, sign out and claim the new invite."}
+              : "Nothing waiting. New requests show up here until you decide or they time out."}
           </AppText>
         </View>
       }
@@ -109,8 +111,9 @@ function InboxRow({ approval }: { approval: Approval }) {
           {approval.message}
         </AppText>
         <AppText variant="caption">
-          {related ? `${related} · ` : ""}
-          {approval.requester_id}
+          {originatedAt(approval.created_at)}
+          {` · ${quorumLabel(approval)}`}
+          {related ? ` · ${related}` : ""}
         </AppText>
       </Pressable>
     </Link>

@@ -1,3 +1,4 @@
+import { config } from "./config";
 import { db, type SessionRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 
@@ -15,7 +16,7 @@ function bearer(req: Request): string | null {
 }
 
 export function requireAdmin(req: Request): boolean {
-  const token = process.env.CHECKPOINT_ADMIN_TOKEN;
+  const token = config.adminToken;
   if (!token) return false;
   return bearer(req) === token;
 }
@@ -45,7 +46,7 @@ export function requireSession(req: Request): AuthedUser | null {
     .get(sha256Hex(token)) as SessionRow | undefined;
   if (!row || row.expires_at < nowIso()) return null;
   const user = db
-    .query(`SELECT id, org_id, email, created_at FROM users WHERE id = ?`)
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
     .get(row.user_id) as UserRow | undefined;
   if (!user) return null;
   return { user, deviceId: row.device_id, sessionId: row.id };
@@ -54,13 +55,43 @@ export function requireSession(req: Request): AuthedUser | null {
 export function mintApiKey(orgId: string, name: string): string {
   const token = `ck_${randomToken(24)}`;
   db.query(
-    `INSERT INTO api_keys (id, org_id, name, token_hash, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(id("key"), orgId, name, sha256Hex(token), nowIso());
+    `INSERT INTO api_keys (id, org_id, name, token_hash, token_prefix, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id("key"), orgId, name, sha256Hex(token), token.slice(0, 12), nowIso());
   return token;
 }
 
-export function createInvite(orgId: string, email: string): {
+export function listApiKeys(orgId: string): {
+  id: string;
+  name: string;
+  token_prefix: string;
+  created_at: string;
+}[] {
+  return db
+    .query(
+      `SELECT id, name, token_prefix, created_at FROM api_keys WHERE org_id = ? ORDER BY created_at DESC`,
+    )
+    .all(orgId) as {
+    id: string;
+    name: string;
+    token_prefix: string;
+    created_at: string;
+  }[];
+}
+
+export function nameFromEmail(email: string): string {
+  const local = email.split("@")[0] ?? email;
+  return local
+    .replace(/[._-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .trim();
+}
+
+export function createInvite(
+  orgId: string,
+  email: string,
+  options: { name?: string; role?: "admin" | "approver" } = {},
+): {
   userId: string;
   inviteToken: string;
 } {
@@ -70,22 +101,56 @@ export function createInvite(orgId: string, email: string): {
     .get(orgId, normalized) as { id: string } | undefined;
   if (!user) {
     const userId = id("usr");
+    const existingAdmins = db
+      .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
+      .get(orgId) as { n: number };
+    const role =
+      options.role ?? (existingAdmins.n === 0 ? "admin" : "approver");
+    const name = options.name?.trim() || nameFromEmail(normalized);
     db.query(
-      `INSERT INTO users (id, org_id, email, created_at) VALUES (?, ?, ?, ?)`,
-    ).run(userId, orgId, normalized, nowIso());
+      `INSERT INTO users (id, org_id, email, name, role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(userId, orgId, normalized, name, role, nowIso());
     user = { id: userId };
+  } else if (options.name || options.role) {
+    db.query(
+      `UPDATE users SET
+         name = CASE WHEN ? != '' THEN ? ELSE name END,
+         role = CASE WHEN ? != '' THEN ? ELSE role END
+       WHERE id = ?`,
+    ).run(
+      options.name?.trim() ?? "",
+      options.name?.trim() ?? "",
+      options.role ?? "",
+      options.role ?? "",
+      user.id,
+    );
   }
-  const inviteToken =
-    process.env.BUN_TEST === "1"
-      ? randomToken(18)
-      : (process.env.CHECKPOINT_DEV_INVITE ??
-        (process.env.CHECKPOINT_DEV_OTP === "1" ? "1234" : randomToken(18)));
+  const inviteToken = randomToken(18);
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   db.query(
     `INSERT INTO invites (id, org_id, email, token_hash, expires_at, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id("inv"), orgId, normalized, sha256Hex(inviteToken), expires, nowIso());
   return { userId: user.id, inviteToken };
+}
+
+export function issueSession(
+  user: UserRow,
+  pushToken?: string | null,
+): { token: string; user: UserRow; device_id: string } {
+  const deviceId = id("dev");
+  db.query(
+    `INSERT INTO devices (id, user_id, push_token, created_at) VALUES (?, ?, ?, ?)`,
+  ).run(deviceId, user.id, pushToken ?? null, nowIso());
+  db.query(
+    `UPDATE invites SET claimed_at = ? WHERE org_id = ? AND email = ? AND claimed_at IS NULL`,
+  ).run(nowIso(), user.org_id, user.email);
+  return {
+    token: createSession(user.id, deviceId),
+    user,
+    device_id: deviceId,
+  };
 }
 
 export function issueOtp(orgId: string, email: string): string {
@@ -96,6 +161,134 @@ export function issueOtp(orgId: string, email: string): string {
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id("otp"), email, orgId, sha256Hex(code), expires, nowIso());
   return code;
+}
+
+export async function deliverOtp(
+  orgId: string,
+  email: string,
+): Promise<{ mailed: boolean; dev_otp?: string }> {
+  const code = issueOtp(orgId, email);
+  if (config.printOtp) {
+    console.log(`[checkpoint] OTP for ${email} (${orgId}): ${code}`);
+    return { mailed: false, dev_otp: code };
+  }
+  try {
+    const { sendOtpEmail } = await import("./mail");
+    await sendOtpEmail({ to: email, code });
+    return { mailed: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "failed to send otp";
+    throw Object.assign(new Error(message), { status: 503 });
+  }
+}
+
+export async function deliverEnrollLink(
+  userId: string,
+  email: string,
+): Promise<{ mailed: boolean; link?: string }> {
+  const token = randomToken(24);
+  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  db.query(`DELETE FROM magic_links WHERE user_id = ?`).run(userId);
+  db.query(
+    `INSERT INTO magic_links (id, user_id, token_hash, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(id("mag"), userId, sha256Hex(token), expires, nowIso());
+  const link = `${config.appScheme}://login?token=${encodeURIComponent(token)}`;
+  if (config.isDev) {
+    console.log(`[checkpoint] Enroll link for ${email}: ${link}`);
+    return { mailed: false, link };
+  }
+  try {
+    const { sendEnrollEmail } = await import("./mail");
+    await sendEnrollEmail({ to: email, link });
+    return { mailed: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "failed to send email";
+    throw Object.assign(new Error(message), { status: 503 });
+  }
+}
+
+export function claimMagicLink(token: string): UserRow | null {
+  const normalized = token.trim();
+  if (!normalized) return null;
+  const row = db
+    .query(
+      `SELECT user_id, expires_at FROM magic_links WHERE token_hash = ?`,
+    )
+    .get(sha256Hex(normalized)) as
+    | { user_id: string; expires_at: string }
+    | undefined;
+  if (!row || row.expires_at < nowIso()) return null;
+  db.query(`DELETE FROM magic_links WHERE token_hash = ?`).run(sha256Hex(normalized));
+  return (
+    (db
+      .query(
+        `SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`,
+      )
+      .get(row.user_id) as UserRow | undefined) ?? null
+  );
+}
+
+export function findUsersByEmail(email: string): UserRow[] {
+  return db
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE email = ? ORDER BY created_at ASC`,
+    )
+    .all(email) as UserRow[];
+}
+
+export async function requestOtpLogin(
+  email: string,
+  orgId?: string,
+): Promise<
+  | { ok: true; code_sent: true; mailed?: boolean; dev_otp?: string }
+  | { ok: true; orgs: { id: string; name: string }[] }
+  | { ok: true; can_signup: true }
+  | { ok: true; code_sent?: false }
+  | { error: string; status: number }
+> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return { error: "email is required", status: 400 };
+
+  const users = findUsersByEmail(normalized);
+  if (users.length === 0) {
+    return { ok: true, can_signup: true };
+  }
+
+  if (users.length > 1 && !orgId) {
+    const orgs = users.map((user) => {
+      const org = db
+        .query(`SELECT id, name FROM orgs WHERE id = ?`)
+        .get(user.org_id) as { id: string; name: string };
+      return { id: org.id, name: org.name };
+    });
+    return { ok: true, orgs };
+  }
+
+  const user = orgId
+    ? users.find((row) => row.org_id === orgId)
+    : users[0];
+  if (!user) {
+    if (users.length > 1) {
+      const orgs = users.map((u) => {
+        const org = db
+          .query(`SELECT id, name FROM orgs WHERE id = ?`)
+          .get(u.org_id) as { id: string; name: string };
+        return { id: org.id, name: org.name };
+      });
+      return { ok: true, orgs };
+    }
+    return { ok: true };
+  }
+
+  try {
+    const delivered = await deliverOtp(user.org_id, normalized);
+    return { ok: true, code_sent: true, ...delivered };
+  } catch (err) {
+    const status = (err as { status?: number }).status ?? 503;
+    const message = err instanceof Error ? err.message : "failed to send otp";
+    return { error: message, status };
+  }
 }
 
 export function createSession(

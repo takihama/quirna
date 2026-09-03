@@ -8,66 +8,83 @@ import {
   inboxFor,
 } from "./approvals";
 import { handleAdmin } from "./admin";
+import { handleDashboard } from "./dashboard";
 import {
-  createSession,
-  issueOtp,
+  claimMagicLink,
+  findUsersByEmail,
+  issueSession,
+  requestOtpLogin,
   requireApiKey,
   requireSession,
 } from "./auth";
+import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./signup";
 import { deliverCallback, notifyPush } from "./callbacks";
 import { db, type UserRow } from "./db";
-import { error, json, readJson } from "./http";
-import { id, nowIso, sha256Hex } from "./ids";
+import { error, json, readJson, withCors } from "./http";
+import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 
 export async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") {
+    return withCors(new Response(null, { status: 204 }), req);
+  }
+
   const url = new URL(req.url);
 
   if (req.method === "GET" && url.pathname === "/health") {
-    return json({ ok: true });
+    return withCors(json({ ok: true }), req);
   }
 
   if (req.method === "GET" && url.pathname === "/v1/.well-known/jwks.json") {
-    return json(await jwks());
+    return withCors(json(await jwks()), req);
   }
 
   const admin = handleAdmin(req, url);
-  if (admin) return admin;
+  if (admin) return withCors(await admin, req);
+
+  const dashboard = handleDashboard(req, url);
+  if (dashboard) return withCors(await dashboard, req);
 
   if (req.method === "POST" && url.pathname === "/v1/auth/invite/claim") {
-    return claimInvite(req);
+    return withCors(await claimInvite(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/auth/otp/request") {
+    return withCors(await requestOtp(req), req);
   }
   if (req.method === "POST" && url.pathname === "/v1/auth/otp") {
-    return verifyOtp(req);
+    return withCors(await verifyOtp(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/auth/magic") {
+    return withCors(await verifyMagic(req), req);
   }
   if (req.method === "POST" && url.pathname === "/v1/devices") {
-    return registerDevice(req);
+    return withCors(await registerDevice(req), req);
   }
 
   if (req.method === "POST" && url.pathname === "/v1/approvals") {
-    return create(req);
+    return withCors(await create(req), req);
   }
   if (req.method === "GET" && url.pathname === "/v1/me") {
-    return me(req);
+    return withCors(await me(req), req);
   }
   if (req.method === "GET" && url.pathname === "/v1/approvals") {
-    return inbox(req);
+    return withCors(await inbox(req), req);
   }
 
   const decide = url.pathname.match(/^\/v1\/approvals\/([^/]+)\/decide$/);
   if (decide && req.method === "POST") {
-    return decideApproval(req, decide[1]!);
+    return withCors(await decideApproval(req, decide[1]!), req);
   }
   const challenge = url.pathname.match(/^\/v1\/approvals\/([^/]+)\/challenge$/);
   if (challenge && req.method === "POST") {
-    return challengeApproval(req, challenge[1]!);
+    return withCors(await challengeApproval(req, challenge[1]!), req);
   }
   const one = url.pathname.match(/^\/v1\/approvals\/([^/]+)$/);
   if (one && req.method === "GET") {
-    return readOne(req, one[1]!);
+    return withCors(await readOne(req, one[1]!), req);
   }
 
-  return error("not found", 404);
+  return withCors(error("not found", 404), req);
 }
 
 async function create(req: Request): Promise<Response> {
@@ -139,32 +156,18 @@ async function claimInvite(req: Request): Promise<Response> {
   const body = (await readJson(req)) as {
     email?: string;
     invite_token?: string;
+    push_token?: string;
   } | null;
   const email = body?.email?.trim().toLowerCase();
   if (!email || !body?.invite_token) return error("email and invite_token required", 400);
 
-  const inviteRow = () =>
-    db
-      .query(
-        `SELECT id, org_id, email, expires_at, claimed_at FROM invites
-         WHERE email = ? AND token_hash = ?
-         ORDER BY created_at DESC LIMIT 1`,
-      )
-      .get(email, sha256Hex(body.invite_token));
-  const latestForEmail = () =>
-    db
-      .query(
-        `SELECT id, org_id, email, expires_at, claimed_at FROM invites
-         WHERE email = ?
-         ORDER BY created_at DESC LIMIT 1`,
-      )
-      .get(email);
-
-  const devInvite =
-    process.env.CHECKPOINT_DEV_OTP === "1" && body.invite_token === "1234";
-  const invite = (
-    devInvite ? latestForEmail() ?? inviteRow() : inviteRow()
-  ) as
+  const invite = db
+    .query(
+      `SELECT id, org_id, email, expires_at, claimed_at FROM invites
+       WHERE email = ? AND token_hash = ?
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(email, sha256Hex(body.invite_token)) as
     | {
         id: string;
         org_id: string;
@@ -177,16 +180,52 @@ async function claimInvite(req: Request): Promise<Response> {
   if (!invite || invite.email !== email) return error("invalid invite", 401);
   if (invite.expires_at < nowIso()) return error("invite expired", 401);
 
-  const code = issueOtp(invite.org_id, email);
-  const dev = process.env.CHECKPOINT_DEV_OTP === "1";
-  console.log(`[checkpoint] OTP for ${email}: ${code}`);
-  return json({ ok: true, ...(dev ? { otp: code } : {}) });
+  const user = db
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
+    .get(invite.org_id, email) as UserRow | undefined;
+  if (!user) return error("user not found", 404);
+
+  return json(issueSession(user, body.push_token));
+}
+
+async function requestOtp(req: Request): Promise<Response> {
+  const body = (await readJson(req)) as {
+    email?: string;
+    org_id?: string;
+    org_name?: string;
+  } | null;
+  const email = body?.email?.trim().toLowerCase();
+  if (!email) return error("email is required", 400);
+
+  if (body?.org_name?.trim()) {
+    const result = await requestSignup(email, body.org_name);
+    if ("error" in result) return error(result.error, result.status);
+    return json(result);
+  }
+
+  if (body?.org_id) {
+    const result = await requestOtpLogin(email, body.org_id);
+    if ("error" in result) return error(result.error, result.status);
+    return json(result);
+  }
+
+  const users = findUsersByEmail(email);
+  if (users.length === 0) return json({ ok: true, can_signup: true });
+
+  const orgs = users.map((user) => {
+    const org = db
+      .query(`SELECT id, name FROM orgs WHERE id = ?`)
+      .get(user.org_id) as { id: string; name: string };
+    return { id: org.id, name: org.name };
+  });
+  return json({ ok: true, orgs, can_signup: true });
 }
 
 async function verifyOtp(req: Request): Promise<Response> {
   const body = (await readJson(req)) as {
     email?: string;
     code?: string;
+    org_id?: string;
     push_token?: string;
   } | null;
   const email = body?.email?.trim().toLowerCase();
@@ -194,29 +233,46 @@ async function verifyOtp(req: Request): Promise<Response> {
 
   const otp = db
     .query(
-      `SELECT id, org_id, expires_at FROM otps WHERE email = ? AND code_hash = ? ORDER BY created_at DESC LIMIT 1`,
+      `SELECT id, org_id, expires_at FROM otps
+       WHERE email = ? AND code_hash = ? AND (? IS NULL OR org_id = ?)
+       ORDER BY created_at DESC LIMIT 1`,
     )
-    .get(email, sha256Hex(body.code)) as
+    .get(
+      email,
+      sha256Hex(body.code),
+      body.org_id ?? null,
+      body.org_id ?? null,
+    ) as
     | { id: string; org_id: string; expires_at: string }
     | undefined;
   if (!otp || otp.expires_at < nowIso()) return error("invalid code", 401);
   db.query(`DELETE FROM otps WHERE id = ?`).run(otp.id);
 
-  const user = db
-    .query(`SELECT id, org_id, email, created_at FROM users WHERE org_id = ? AND email = ?`)
+  const existing = db
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
     .get(otp.org_id, email) as UserRow | undefined;
-  if (!user) return error("user not found", 404);
+  if (existing) return json(issueSession(existing, body.push_token));
 
-  const deviceId = id("dev");
-  db.query(
-    `INSERT INTO devices (id, user_id, push_token, created_at) VALUES (?, ?, ?, ?)`,
-  ).run(deviceId, user.id, body.push_token ?? null, nowIso());
-  db.query(
-    `UPDATE invites SET claimed_at = ? WHERE org_id = ? AND email = ? AND claimed_at IS NULL`,
-  ).run(nowIso(), user.org_id, email);
+  if (otp.org_id !== SIGNUP_OTP_ORG) return error("user not found", 404);
+  const orgName = takeSignup(email);
+  if (!orgName) return error("user not found", 404);
+  const created = completeSignup(email, orgName);
+  return json({
+    ...issueSession(created.user, body.push_token),
+    api_key: created.apiKey,
+  });
+}
 
-  const token = createSession(user.id, deviceId);
-  return json({ token, user, device_id: deviceId });
+async function verifyMagic(req: Request): Promise<Response> {
+  const body = (await readJson(req)) as {
+    token?: string;
+    push_token?: string;
+  } | null;
+  const token = body?.token?.trim();
+  if (!token) return error("token is required", 400);
+  const user = claimMagicLink(token);
+  if (!user) return error("invalid or expired link", 401);
+  return json(issueSession(user, body?.push_token));
 }
 
 async function registerDevice(req: Request): Promise<Response> {
