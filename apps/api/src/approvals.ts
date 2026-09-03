@@ -7,12 +7,20 @@ import type {
 } from "@checkpoint/shared";
 import { audit } from "./audit";
 import { validateCallbackUrl } from "./allowlist";
+import { config } from "./config";
 import { isEligible } from "./policy";
 import { db, type ApprovalRow, type UserRow } from "./db";
 import { id, nowIso, sha256Hex } from "./ids";
 import { resolvePolicy } from "./policy";
 
 export function rowToApproval(row: ApprovalRow): Approval {
+  const approvedCount = (
+    db
+      .query(
+        `SELECT COUNT(*) AS n FROM decisions WHERE approval_id = ? AND decision = 'approved'`,
+      )
+      .get(row.id) as { n: number }
+  ).n;
   return {
     id: row.id,
     org_id: row.org_id,
@@ -21,11 +29,12 @@ export function rowToApproval(row: ApprovalRow): Approval {
     message: row.message,
     requester_id: row.requester_id,
     status: row.status as ApprovalStatus,
-    callback_url: row.callback_url,
+    callback_url: row.callback_url || null,
     created_at: row.created_at,
     timeout_at: row.timeout_at,
     decided_at: row.decided_at,
     decided_by: row.decided_by,
+    approved_count: approvedCount,
     policy: {
       group_id: row.policy_group_id,
       required_approvals: row.policy_required_approvals,
@@ -38,7 +47,7 @@ export function rowToApproval(row: ApprovalRow): Approval {
 }
 
 function allowInsecure(): boolean {
-  return process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS === "1";
+  return config.allowInsecureCallbacks;
 }
 
 export function createApproval(
@@ -62,21 +71,20 @@ export function createApproval(
   const policy = resolvePolicy(orgId, input.kind.trim());
   if ("error" in policy) return { error: policy.error, status: 400 };
 
-  const prefixes = db
-    .query(`SELECT url_prefix FROM endpoint_allowlist WHERE org_id = ?`)
-    .all(orgId)
-    .map((r) => (r as { url_prefix: string }).url_prefix);
-
-  if (prefixes.length === 0) {
-    return { error: "org has no allowlisted callback URLs", status: 400 };
+  const requestedUrl = input.callback_url?.trim() ?? "";
+  let callbackUrl = "";
+  if (requestedUrl) {
+    const prefixes = db
+      .query(`SELECT url_prefix FROM endpoint_allowlist WHERE org_id = ?`)
+      .all(orgId)
+      .map((r) => (r as { url_prefix: string }).url_prefix);
+    if (prefixes.length === 0) {
+      return { error: "org has no allowlisted callback URLs", status: 400 };
+    }
+    const allowed = validateCallbackUrl(requestedUrl, prefixes, allowInsecure());
+    if (!allowed.ok) return { error: allowed.error, status: 400 };
+    callbackUrl = allowed.href;
   }
-
-  const requestedUrl = input.callback_url ?? prefixes[0];
-  if (!requestedUrl) {
-    return { error: "callback_url is required", status: 400 };
-  }
-  const allowed = validateCallbackUrl(requestedUrl, prefixes, allowInsecure());
-  if (!allowed.ok) return { error: allowed.error, status: 400 };
 
   const created = nowIso();
   const timeoutAt = new Date(
@@ -97,7 +105,7 @@ export function createApproval(
     JSON.stringify(input.identifiers),
     input.message.trim(),
     input.requester_id.trim(),
-    allowed.href,
+    callbackUrl,
     policy.group_id,
     policy.required_approvals,
     policy.requester_can_approve ? 1 : 0,
@@ -128,15 +136,137 @@ export function inboxFor(user: UserRow): Approval[] {
     .all(user.org_id) as ApprovalRow[];
 
   return rows
-    .filter((row) =>
-      isEligible(
+    .filter((row) => {
+      const alreadyDecided = db
+        .query(
+          `SELECT 1 FROM decisions WHERE approval_id = ? AND user_id = ?`,
+        )
+        .get(row.id, user.id);
+      if (alreadyDecided) return false;
+      return isEligible(
         user,
         row.requester_id,
         row.policy_group_id,
         row.policy_requester_can_approve === 1,
-      ),
-    )
+      );
+    })
     .map(rowToApproval);
+}
+
+export type DashboardDecision = {
+  user_id: string;
+  email: string;
+  name: string;
+  decision: "approved" | "rejected";
+  created_at: string;
+};
+
+export type DashboardApprover = {
+  user_id: string;
+  email: string;
+  name: string;
+};
+
+export type NominatedApprover = {
+  user_id: string;
+  email: string;
+  name: string;
+  state: "approved" | "rejected" | "pending";
+};
+
+export type DashboardApproval = {
+  id: string;
+  kind: string;
+  message: string;
+  identifiers: Identifiers;
+  requester_id: string;
+  requester_name: string;
+  status: ApprovalStatus;
+  created_at: string;
+  timeout_at: string;
+  required_approvals: number;
+  approved_count: number;
+  group_name: string | null;
+  decisions: DashboardDecision[];
+  waiting: DashboardApprover[];
+  nominated: NominatedApprover[];
+};
+
+export function listForOrg(orgId: string): DashboardApproval[] {
+  const rows = db
+    .query(
+      `SELECT a.*, g.name AS group_name
+       FROM approval_requests a
+       LEFT JOIN groups g ON g.id = a.policy_group_id
+       WHERE a.org_id = ?
+       ORDER BY a.created_at DESC
+       LIMIT 100`,
+    )
+    .all(orgId) as (ApprovalRow & { group_name: string | null })[];
+
+  return rows.map((row) => {
+    const decisions = db
+      .query(
+        `SELECT d.user_id, u.email, u.name, d.decision, d.created_at
+         FROM decisions d
+         JOIN users u ON u.id = d.user_id
+         WHERE d.approval_id = ?
+         ORDER BY d.created_at ASC`,
+      )
+      .all(row.id) as DashboardDecision[];
+    const members = db
+      .query(
+        `SELECT u.id AS user_id, u.email, u.name
+         FROM group_memberships m
+         JOIN users u ON u.id = m.user_id
+         WHERE m.group_id = ?
+         ORDER BY u.name, u.email`,
+      )
+      .all(row.policy_group_id) as DashboardApprover[];
+    const decided = new Map(decisions.map((d) => [d.user_id, d]));
+    const requesterCanApprove = row.policy_requester_can_approve === 1;
+    const waiting = members.filter((member) => {
+      if (decided.has(member.user_id)) return false;
+      if (
+        !requesterCanApprove &&
+        (member.user_id === row.requester_id || member.email === row.requester_id)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    const nominated: NominatedApprover[] = members.map((member) => {
+      const decision = decided.get(member.user_id);
+      return {
+        user_id: member.user_id,
+        email: member.email,
+        name: member.name || member.email,
+        state: decision?.decision ?? "pending",
+      };
+    });
+    const requester = db
+      .query(`SELECT name, email FROM users WHERE org_id = ? AND (id = ? OR email = ?)`)
+      .get(orgId, row.requester_id, row.requester_id) as
+      | { name: string; email: string }
+      | undefined;
+    return {
+      id: row.id,
+      kind: row.kind,
+      message: row.message,
+      identifiers: JSON.parse(row.identifiers) as Identifiers,
+      requester_id: row.requester_id,
+      requester_name: requester?.name || requester?.email || row.requester_id,
+      status: row.status as ApprovalStatus,
+      created_at: row.created_at,
+      timeout_at: row.timeout_at,
+      required_approvals: row.policy_required_approvals,
+      approved_count: decisions.filter((d) => d.decision === "approved").length,
+      group_name: row.group_name,
+      decisions,
+      waiting: row.status === "pending" ? waiting : [],
+      nominated,
+    };
+  });
 }
 
 export function createChallenge(user: UserRow, approvalId: string): { nonce: string; expires_at: string } | { error: string; status: number } {

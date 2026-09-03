@@ -1,14 +1,26 @@
-import * as LocalAuthentication from "expo-local-authentication";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, router } from "expo-router";
+import * as LocalAuthentication from "expo-local-authentication";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { AppText } from "@/components/app-text";
+import { DecideBar } from "@/components/decide-bar";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { colors, radius, spacing } from "@/theme";
+import { brandColors } from "@/theme/colors";
 import { api } from "@/utils/api";
-import { colors } from "@/theme/colors";
+import {
+  approvalTitle,
+  originatedAt,
+  quorumLabel,
+  relatedObject,
+  timeLeft,
+} from "@/utils/approval-copy";
 
 export function ApprovalDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const brand = brandColors(useColorScheme());
   const query = useQuery({
     queryKey: ["approval", id],
     queryFn: () => api.get(id!),
@@ -28,11 +40,17 @@ export function ApprovalDetailScreen() {
       return api.decide(id!, decision, nonce);
     },
     onSuccess: async () => {
-      if (Platform.OS === "ios") {
+      if (process.env.EXPO_OS === "ios") {
         await Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Success,
         );
       }
+      await queryClient.setQueryData(
+        ["inbox"],
+        (current: { approvals?: { id: string }[] } | undefined) => ({
+          approvals: (current?.approvals ?? []).filter((row) => row.id !== id),
+        }),
+      );
       await queryClient.invalidateQueries({ queryKey: ["inbox"] });
       await queryClient.invalidateQueries({ queryKey: ["approval", id] });
       router.back();
@@ -40,71 +58,137 @@ export function ApprovalDetailScreen() {
   });
 
   const approval = query.data;
+  const title = approval ? approvalTitle(approval) : "Request";
+  const related = approval ? relatedObject(approval.identifiers) : null;
+  const identifierRows = approval
+    ? Object.entries(approval.identifiers)
+    : [];
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.systemBackground }}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: 20, gap: 16 }}
-    >
-      {approval ? (
-        <>
-          <Text selectable style={{ color: colors.label, fontSize: 22, fontWeight: "600" }}>
-            {approval.kind}
-          </Text>
-          <Text selectable style={{ color: colors.label }}>
-            {approval.message}
-          </Text>
-          <Text selectable style={{ color: colors.secondaryLabel }}>
-            Requested by {approval.requester_id}
-          </Text>
-          {Object.entries(approval.identifiers).map(([key, value]) => (
-            <View key={key} style={{ gap: 4 }}>
-              <Text style={{ color: colors.secondaryLabel }}>{key}</Text>
-              <Text selectable style={{ color: colors.label }}>
-                {value}
-              </Text>
+    <View style={{ flex: 1, backgroundColor: brand.canvas }}>
+      <Stack.Screen options={{ title, headerBackTitle: "Inbox" }} />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          padding: spacing.md,
+          gap: spacing.md,
+          paddingBottom: spacing.lg,
+        }}
+      >
+        {approval ? (
+          <>
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="caption" style={{ color: brand.accent }}>
+                {approval.status === "pending"
+                  ? `${quorumLabel(approval)} · ${timeLeft(approval.timeout_at)}`
+                  : `${approval.status.replace("_", " ")} · ${quorumLabel(approval)}`}
+              </AppText>
+              <AppText variant="subhead">
+                Requested {originatedAt(approval.created_at)}
+              </AppText>
+              <AppText variant="subhead">
+                Initiated by {approval.requester_id}
+              </AppText>
             </View>
-          ))}
-          {approval.status === "pending" ? (
-            <View style={{ gap: 12 }}>
-              <Pressable
-                onPress={() => decide.mutate("approved")}
-                disabled={decide.isPending}
+
+            {related ? (
+              <View
                 style={{
-                  backgroundColor: colors.systemGreen,
-                  padding: 14,
-                  borderRadius: 12,
-                  alignItems: "center",
+                  backgroundColor: brand.card,
+                  borderRadius: radius.md,
+                  borderCurve: "continuous",
+                  padding: spacing.md,
+                  borderWidth: 1,
+                  borderColor: colors.separator,
                 }}
               >
-                <Text style={{ color: "#fff", fontWeight: "600" }}>Approve</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => decide.mutate("rejected")}
-                disabled={decide.isPending}
+                <AppText variant="caption">Related</AppText>
+                <AppText selectable variant="headline">
+                  {related}
+                </AppText>
+              </View>
+            ) : null}
+
+            <View
+              style={{
+                backgroundColor: brand.tint,
+                borderRadius: radius.lg,
+                borderCurve: "continuous",
+                padding: spacing.md,
+                gap: spacing.sm,
+              }}
+            >
+              <AppText variant="caption" style={{ color: brand.accent }}>
+                {approval.kind.replace(/[_-]+/g, " ")}
+              </AppText>
+              <AppText selectable variant="body">
+                {approval.message}
+              </AppText>
+            </View>
+
+            {identifierRows.length > 0 ? (
+              <View
                 style={{
-                  backgroundColor: colors.systemRed,
-                  padding: 14,
-                  borderRadius: 12,
-                  alignItems: "center",
+                  backgroundColor: brand.card,
+                  borderRadius: radius.lg,
+                  borderCurve: "continuous",
+                  overflow: "hidden",
                 }}
               >
-                <Text style={{ color: "#fff", fontWeight: "600" }}>Reject</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Text style={{ color: colors.secondaryLabel }}>{approval.status}</Text>
-          )}
-          {decide.error ? (
-            <Text style={{ color: colors.systemRed }}>{decide.error.message}</Text>
-          ) : null}
-        </>
-      ) : (
-        <Text style={{ color: colors.secondaryLabel }}>
-          {query.isLoading ? "Loading…" : "Not found"}
-        </Text>
-      )}
-    </ScrollView>
+                {identifierRows.map(([key, value], index) => (
+                  <View
+                    key={key}
+                    style={{
+                      padding: spacing.md,
+                      gap: spacing.xs,
+                      borderTopWidth: index === 0 ? 0 : 1,
+                      borderTopColor: colors.separator,
+                    }}
+                  >
+                    <AppText variant="caption">{key}</AppText>
+                    <AppText selectable variant="headline">
+                      {value}
+                    </AppText>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {decide.error ? (
+              <AppText selectable variant="subhead" style={{ color: brand.deny }}>
+                {decide.error.message}
+              </AppText>
+            ) : null}
+          </>
+        ) : (
+          <AppText variant="subhead">
+            {query.isLoading ? "Loading…" : "Not found"}
+          </AppText>
+        )}
+      </ScrollView>
+
+      {approval?.status === "pending" ? (
+        <DecideBar
+          disabled={decide.isPending}
+          onApprove={() => decide.mutate("approved")}
+          onDeny={() => decide.mutate("rejected")}
+        />
+      ) : approval ? (
+        <View
+          style={{
+            padding: spacing.md,
+            borderTopWidth: 1,
+            borderTopColor: colors.separator,
+          }}
+        >
+          <Pressable onPress={() => router.back()}>
+            <AppText variant="headline" style={{ textAlign: "center" }}>
+              Back to inbox
+            </AppText>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
   );
 }

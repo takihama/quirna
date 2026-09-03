@@ -23,7 +23,11 @@ function RootStack() {
   if (!ready) return null;
 
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerShadowVisible: false,
+      }}
+    >
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="login" options={{ title: "Checkpoint" }} />
       <Stack.Screen name="(app)" options={{ headerShown: false }} />

@@ -24,14 +24,6 @@
         "@checkpoint/shared": "workspace:*",
       },
     },
-    "apps/demo": {
-      "name": "@checkpoint/demo",
-      "version": "0.0.1",
-      "dependencies": {
-        "@checkpoint/sdk": "workspace:*",
-        "@checkpoint/shared": "workspace:*",
-      },
-    },
     "apps/mobile": {
       "name": "@checkpoint/mobile",
       "version": "1.0.0",
@@ -61,6 +53,14 @@
       "devDependencies": {
         "@types/react": "~19.1.10",
         "typescript": "~5.9.2",
+      },
+    },
+    "examples": {
+      "name": "@checkpoint/examples",
+      "version": "0.0.1",
+      "dependencies": {
+        "@checkpoint/sdk": "workspace:*",
+        "@checkpoint/shared": "workspace:*",
       },
     },
     "packages/sdk": {
@@ -274,7 +274,7 @@
 
     "@checkpoint/cli": ["@checkpoint/cli@workspace:apps/cli"],
 
-    "@checkpoint/demo": ["@checkpoint/demo@workspace:apps/demo"],
+    "@checkpoint/examples": ["@checkpoint/examples@workspace:examples"],
 
     "@checkpoint/mobile": ["@checkpoint/mobile@workspace:apps/mobile"],
 

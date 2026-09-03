@@ -1,74 +1,69 @@
 # Checkpoint
 
-Developer-first human approval for sensitive actions. A calling system creates a request; humans confirm it on their phone; Checkpoint delivers a platform-signed callback; the caller executes.
-
-Soft HITL: Checkpoint does not run the refund. Face ID unlocks the decision. The webhook is what is signed.
-
-## Repo
-
-```
-apps/api        Bun.serve + bun:sqlite
-apps/cli        seed / invite / policy / allowlist / api keys
-apps/demo       fake refund originator (create + verified webhook)
-apps/mobile     Expo inbox (SDK 54 / Expo Go)
-packages/sdk    create, get, verifyCallback
-packages/shared types
-```
+A calling system creates an approval; a human confirms it on their phone; Checkpoint tells the caller to execute.
 
 ## Local loop
+
+Same Wi-Fi. Expo Go **54**. From the repo root:
 
 ```bash
 bun install
 cp .env.example .env
+cp apps/mobile/.env.example apps/mobile/.env
+ipconfig getifaddr en0   # put that IP in apps/mobile/.env as EXPO_PUBLIC_API_URL
+```
 
-# terminal 1
-CHECKPOINT_ADMIN_TOKEN=dev-admin \
-CHECKPOINT_ALLOW_INSECURE_CALLBACKS=1 \
-CHECKPOINT_DEV_OTP=1 \
+Set `RESEND_API_KEY` and `CHECKPOINT_INVITE_FROM` (verified domain, e.g. `otp@dbboardly.com`). Then:
+
+```bash
 bun run api
-
-# terminal 2
-CHECKPOINT_ADMIN_TOKEN=dev-admin bun run cli bootstrap
-
-# terminal 3 — bootstrap writes CHECKPOINT_API_KEY into .env. Restart if demo was already running.
-# Do not pass CHECKPOINT_API_KEY=… or an old ck_… on the command line.
-bun run demo
-
-# optional: request a refund
-curl -X POST http://127.0.0.1:8787/refunds -H 'content-type: application/json' -d '{"amount":"50.00"}'
-
-# terminal 4 — Ctrl+C the old Metro first, then:
+bun run dashboard
 bun run mobile
 ```
 
-The QR is printed in that terminal (Bun's workspace filter was hiding it). If you still cannot scan, open Expo Go → Enter URL:
+### Create the organization
 
-`exp://192.168.0.227:8081`
+Dashboard → email (for example `alice@kiratenee.resend.app`) → Continue → organization name → Continue. The code arrives in the Resend inbox. After you enter it, you are the admin.
 
-On a physical phone, `apps/mobile/.env` must be `EXPO_PUBLIC_API_URL=http://<your-mac-lan-ip>:3000`. Restart Metro after changing it.
+Copy the API key shown once and put it in `.env` as `CHECKPOINT_API_KEY` and `CHECKPOINT_ORG_ID` from the org you just created (or mint one later with the CLI).
 
-Claim an invite from bootstrap in the app (dev OTP is printed by the API and returned when `CHECKPOINT_DEV_OTP=1`). Approve with biometrics. The demo prints `executed refund` only after `verifyCallback` succeeds.
+### Invite someone
 
-To exercise the same path without a phone (nonce only — no Face ID):
+Dashboard → Users → New user → their email. They sign in on mobile or dashboard with that email and the code from Resend.
 
-```bash
-CHECKPOINT_ORG_ID=org_… bun run demo:approve
-```
+### Examples
 
-```bash
-bun test
-```
+`bun run example:wait` — creates a refund and waits until someone decides.
 
-Postgres + Docker Compose is later. SQLite is the local stand-in.
-
-## CLI
+`bun run example:webhook` — listens on :8787, then:
 
 ```bash
-bun run cli seed --name "Acme"
-bun run cli invite --org org_… --email you@acme.test
-bun run cli group create --org org_… --name payments-ops
-bun run cli group add --group grp_… --user usr_…
-bun run cli policy default --org org_… --group grp_…
-bun run cli allowlist add --org org_… --prefix https://payments.example/hooks/
-bun run cli apikey mint --org org_… --name payments
+curl -X POST http://127.0.0.1:8787/refunds \
+  -H 'content-type: application/json' \
+  -d '{"amount":"50.00"}'
 ```
+
+Raise N in dashboard Policies if more than one person must approve.
+
+## SDK
+
+The org sets N. `create` does not send `approvalsRequired`.
+
+```ts
+const approval = await checkpoint.approvals.create({
+  kind: "refund",
+  identifiers: { refund_id: "re_1", amount: "50.00" },
+  message: "Refund 50 USD",
+  requester_id: "support@yourname.resend.app",
+});
+await checkpoint.approvals.wait(approval.id);
+```
+
+## If something breaks
+
+| Symptom | Fix |
+| --- | --- |
+| No OTP | Check the Resend inbox. Restart the API after setting `RESEND_API_KEY`. |
+| Mobile says create the org on the dashboard | First user signs up on the dashboard, not on the phone. |
+| `org has no default policy group` | Sign up created a default group and policy. Use the API key from that session. |
+| Expo Go wants a newer SDK | Use Expo Go 54. LAN IP in `EXPO_PUBLIC_API_URL`. |

@@ -1,3 +1,4 @@
+import { config } from "./config";
 import { db } from "./db";
 import { nowIso } from "./ids";
 
@@ -16,10 +17,10 @@ async function importPrivate(jwk: JsonWebKey): Promise<CryptoKey> {
 export async function getPlatformKey(): Promise<PlatformKey> {
   if (cached) return cached;
 
-  const envJwk = process.env.CHECKPOINT_SIGNING_PRIVATE_JWK;
+  const envJwk = config.signingPrivateJwk;
   if (envJwk) {
     const privateJwk = JSON.parse(envJwk) as JsonWebKey;
-    const kid = process.env.CHECKPOINT_SIGNING_KID ?? "env";
+    const kid = config.signingKid;
     const privateKey = await importPrivate(privateJwk);
     const publicJwk = { ...privateJwk };
     delete publicJwk.d;

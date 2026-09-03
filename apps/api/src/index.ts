@@ -1,9 +1,10 @@
 import { expireTimeouts } from "./approvals";
 import { deliverCallback } from "./callbacks";
+import { config } from "./config";
 import { handle } from "./routes";
 import { getPlatformKey } from "./keys";
 
-const port = Number(process.env.PORT ?? 3000);
+const port = config.port;
 
 await getPlatformKey();
 

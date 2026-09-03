@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Checkpoint</title>
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("checkpoint_theme") === "dark" ? "dark" : "light";
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <section id="login" class="login">
+      <form id="login-form" class="login-card" autocomplete="on">
+        <p class="wordmark">CHECKPOINT</p>
+        <label id="email-field">
+          Email
+          <input id="email" type="email" autocomplete="email" placeholder="you@company.com" />
+        </label>
+        <div id="org-picker" class="hidden">
+          <label>
+            Organization
+            <select id="org"></select>
+          </label>
+        </div>
+        <label id="org-name-field" class="hidden">
+          Organization
+          <input id="org-name" autocomplete="organization" placeholder="Acme" />
+        </label>
+        <label id="code-field" class="hidden">
+          Code
+          <input
+            id="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="000000"
+            maxlength="6"
+          />
+        </label>
+        <p id="error" class="error hidden"></p>
+        <button id="primary" type="submit">Continue</button>
+        <button id="login-back" class="ghost-login hidden" type="button">Back</button>
+      </form>
+    </section>
+
+    <section id="app" class="hidden">
+      <header class="bar">
+        <p class="wordmark">CHECKPOINT</p>
+        <div class="bar-actions">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme"></button>
+          <button id="sign-out" class="icon-btn" type="button" aria-label="Sign out" title="Sign out">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M10 17v-1H5V8h5V7H4v11zm3.4-1.4 1.4 1.4L20 12l-5.2-5-1.4 1.4L16.2 11H9v2h7.2z"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab is-active" data-tab="approvals">Approvals</button>
+        <button type="button" class="tab" data-tab="users">Users</button>
+        <button type="button" class="tab" data-tab="policy">Policies</button>
+        <button type="button" class="tab" data-tab="groups">Groups</button>
+        <button type="button" class="tab hidden" data-tab="settings" id="tab-settings">Settings</button>
+      </nav>
+
+      <div id="panel-approvals" class="panel">
+        <div class="panel-head">
+          <h2>Approvals</h2>
+          <div class="filters" id="approval-filters">
+            <button type="button" class="chip is-active" data-filter="pending">Pending</button>
+            <button type="button" class="chip" data-filter="all">All</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table-approvals">
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>
+                  Approvals
+                  <span class="info" title="Nominated approvers. Bold with a tick once they sign.">i</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="approvals-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-users" class="panel hidden">
+        <div class="panel-head">
+          <h2>Users</h2>
+          <button type="button" class="icon-btn" id="new-user" aria-label="New user" title="New user">+</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table-users">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Group</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-policy" class="panel hidden">
+        <div class="panel-head">
+          <h2>Policies</h2>
+          <button type="button" class="icon-btn" id="new-policy" aria-label="New policy" title="New policy">+</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table-policies">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Kind</th>
+                <th>Required approvals</th>
+                <th>Group</th>
+              </tr>
+            </thead>
+            <tbody id="policies-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-groups" class="panel hidden">
+        <div class="panel-head">
+          <h2>Groups</h2>
+          <button type="button" class="icon-btn" id="new-group" aria-label="New group" title="New group">+</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table-groups">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="groups-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-settings" class="panel hidden">
+        <div class="panel-head">
+          <h2>Settings</h2>
+        </div>
+        <div class="settings">
+          <label>
+            Organization ID
+            <div class="secret-row">
+              <input id="settings-org" readonly />
+              <button type="button" class="ghost" id="copy-org">Copy</button>
+            </div>
+          </label>
+          <label>
+            API key
+            <div class="secret-row">
+              <input id="settings-key" readonly />
+              <button type="button" class="ghost" id="copy-key">Copy</button>
+              <button type="button" class="ghost" id="mint-key">New</button>
+            </div>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2 id="modal-title"></h2>
+        <form id="modal-form" class="modal-form"></form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

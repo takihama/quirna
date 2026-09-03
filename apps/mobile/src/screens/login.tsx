@@ -15,9 +15,11 @@ import { colors } from "@/theme/colors";
 
 export function LoginScreen() {
   const [email, setEmail] = useState("");
-  const [invite, setInvite] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"invite" | "otp">("invite");
+  const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
+  const [orgId, setOrgId] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [hint, setHint] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const session = useAuth();
@@ -26,21 +28,47 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.claimInvite(email.trim(), invite.trim());
-      if (result.otp) setCode(result.otp);
-      setStep("otp");
+      const result = await api.requestOtp(
+        email.trim().toLowerCase(),
+        orgId || undefined,
+      );
+      if (result.orgs?.length) {
+        setOrgs(result.orgs);
+        setOrgId(result.orgs[0]!.id);
+        setHint(
+          result.can_signup
+            ? "Pick an organization, or create a new one on the dashboard."
+            : "Pick an organization, then send the code again.",
+        );
+        return;
+      }
+      if (result.can_signup) {
+        setHint("Create the organization on the dashboard first.");
+        return;
+      }
+      if (!result.code_sent) {
+        setHint("If this email is on an org, check your inbox.");
+        return;
+      }
+      setCode("");
+      setHint(`Code sent to ${email.trim().toLowerCase()}`);
+      setStep("code");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not claim invite");
+      setError(err instanceof Error ? err.message : "Could not send code");
     } finally {
       setBusy(false);
     }
   }
 
-  async function verify() {
+  async function enter() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.verifyOtp(email.trim(), code.trim());
+      const result = await api.verifyOtp(
+        email.trim().toLowerCase(),
+        code.trim(),
+        orgId || undefined,
+      );
       await auth.setToken(result.token);
       await auth.setEmail(result.user.email);
       await registerForPush().catch(() => undefined);
@@ -69,30 +97,41 @@ export function LoginScreen() {
         placeholderTextColor={colors.secondaryLabel}
         style={fieldStyle}
       />
-      {step === "invite" ? (
-        <TextInput
-          value={invite}
-          onChangeText={setInvite}
-          autoCapitalize="none"
-          placeholder="Invite token"
-          placeholderTextColor={colors.secondaryLabel}
-          style={fieldStyle}
-        />
-      ) : (
+      {orgs.length > 1 ? (
+        <View style={{ gap: 8 }}>
+          {orgs.map((org) => (
+            <Pressable
+              key={org.id}
+              onPress={() => setOrgId(org.id)}
+              style={{
+                ...fieldStyle,
+                borderColor:
+                  org.id === orgId ? colors.systemBlue : colors.separator,
+              }}
+            >
+              <Text style={{ color: colors.label }}>
+                {org.name} · {org.id.slice(0, 12)}…
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {step === "code" ? (
         <TextInput
           value={code}
           onChangeText={setCode}
           keyboardType="number-pad"
-          placeholder="One-time code"
+          placeholder="6-digit code"
           placeholderTextColor={colors.secondaryLabel}
           style={fieldStyle}
         />
-      )}
+      ) : null}
+      <Text style={{ color: colors.secondaryLabel }}>{hint}</Text>
       {error ? (
         <Text style={{ color: colors.systemRed }}>{error}</Text>
       ) : null}
       <Pressable
-        onPress={step === "invite" ? sendCode : verify}
+        onPress={step === "email" ? sendCode : enter}
         disabled={busy}
         style={{
           backgroundColor: colors.systemBlue,
@@ -102,7 +141,7 @@ export function LoginScreen() {
         }}
       >
         <Text style={{ color: "#fff", fontWeight: "600" }}>
-          {step === "invite" ? "Send code" : "Enter Checkpoint"}
+          {step === "email" ? "Send code" : "Enter Checkpoint"}
         </Text>
       </Pressable>
     </ScrollView>

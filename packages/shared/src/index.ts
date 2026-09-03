@@ -27,11 +27,12 @@ export type Approval = {
   message: string;
   requester_id: string;
   status: ApprovalStatus;
-  callback_url: string;
+  callback_url: string | null;
   created_at: string;
   timeout_at: string;
   decided_at: string | null;
   decided_by: string | null;
+  approved_count: number;
   policy: PolicySnapshot;
 };
 

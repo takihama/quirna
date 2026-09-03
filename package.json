@@ -2,12 +2,14 @@
   "name": "checkpoint",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": ["apps/*", "packages/*", "examples"],
   "scripts": {
     "api": "bun run apps/api/src/index.ts",
     "cli": "bun run apps/cli/src/index.ts",
-    "demo": "bun run apps/demo/src/index.ts",
-    "demo:approve": "bun run apps/demo/src/approve-once.ts",
+    "dashboard": "bun run apps/dashboard/src/index.ts",
+    "example:wait": "bun run examples/src/wait.ts",
+    "example:webhook": "bun run examples/src/webhook.ts",
+    "example:approve": "bun run examples/src/approve-once.ts",
     "mobile": "bun run apps/mobile/scripts/dev.ts",
     "test": "bun test"
   },

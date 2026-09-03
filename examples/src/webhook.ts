@@ -1,22 +1,11 @@
-import { Checkpoint, verifyCallback } from "@checkpoint/sdk";
+import { verifyCallback } from "@checkpoint/sdk";
 import type { WebhookBody } from "@checkpoint/shared";
+import { API, checkpointClient, staleKeyHint } from "./client";
+import { config } from "./config";
 
-const API = process.env.CHECKPOINT_API_URL ?? "http://127.0.0.1:3000";
-const PORT = Number(process.env.DEMO_PORT ?? 8787);
-const apiKey = process.env.CHECKPOINT_API_KEY;
-const requesterId = process.env.CHECKPOINT_REQUESTER_ID ?? "support@demo.test";
-
-if (!apiKey || apiKey.includes("…") || /[^\x21-\x7E]/.test(apiKey)) {
-  console.error(
-    "CHECKPOINT_API_KEY is missing or still the README placeholder (…).",
-  );
-  console.error(
-    "Copy apiKey from the JSON printed by: CHECKPOINT_ADMIN_TOKEN=dev-admin bun run cli bootstrap",
-  );
-  process.exit(1);
-}
-
-const checkpoint = new Checkpoint({ apiKey, baseUrl: API });
+const PORT = config.port;
+const requesterId = config.requesterId;
+const checkpoint = checkpointClient();
 const processed = new Set<string>();
 const pending = new Map<
   string,
@@ -29,10 +18,10 @@ function executeRefund(body: WebhookBody): void {
   const refundId = body.identifiers.refund_id ?? body.approval_id;
   if (body.decision === "approved") {
     pending.set(refundId, { status: "executed" });
-    console.log(`[demo] executed refund ${refundId}`);
+    console.log(`[webhook] executed refund ${refundId}`);
   } else {
     pending.set(refundId, { status: "failed", reason: body.decision });
-    console.log(`[demo] refund ${refundId} not executed: ${body.decision}`);
+    console.log(`[webhook] refund ${refundId} not executed: ${body.decision}`);
   }
 }
 
@@ -42,9 +31,15 @@ Bun.serve({
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/hooks/checkpoint") {
       const raw = await req.text();
-      const body = await verifyCallback(raw, req.headers, API);
-      executeRefund(body);
-      return Response.json({ ok: true });
+      try {
+        const body = await verifyCallback(raw, req.headers, API);
+        executeRefund(body);
+        return Response.json({ ok: true });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "invalid callback";
+        console.error(`[webhook] rejected unsigned or invalid callback: ${message}`);
+        return Response.json({ error: message }, { status: 401 });
+      }
     }
     if (req.method === "POST" && url.pathname === "/refunds") {
       const input = (await req.json()) as {
@@ -68,13 +63,7 @@ Bun.serve({
           callback_url: `http://127.0.0.1:${PORT}/hooks/checkpoint`,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (message.includes("no default policy") || message === "unauthorized") {
-          throw new Error(
-            `${message}. Stale CHECKPOINT_API_KEY — Ctrl+C, then bun run demo (no CHECKPOINT_API_KEY= on the command line; bootstrap writes .env).`,
-          );
-        }
-        throw err;
+        staleKeyHint(err);
       }
       return Response.json(
         { refund_id: refundId, status: "pending_approval", approval_id: approval.id },
@@ -89,13 +78,4 @@ Bun.serve({
   },
 });
 
-console.log(`demo originator listening on http://127.0.0.1:${PORT}`);
-
-if (process.argv.includes("--request")) {
-  const res = await fetch(`http://127.0.0.1:${PORT}/refunds`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ amount: "50.00", currency: "USD" }),
-  });
-  console.log(await res.json());
-}
+console.log(`webhook originator listening on http://127.0.0.1:${PORT}`);

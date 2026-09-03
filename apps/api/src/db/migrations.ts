@@ -1,24 +1,33 @@
-import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import type { Database } from "bun:sqlite";
 
-const isTest =
-  process.env.BUN_TEST === "1" ||
-  process.argv.some((arg) => arg.includes(".test."));
-// Tests never touch the live file — bun auto-loads .env and `bun file.test.ts`
-// does not set BUN_TEST, which previously deleted orgs and left orphan API keys.
-const dbPath = isTest
-  ? ":memory:"
-  : (process.env.CHECKPOINT_DB_PATH ?? "data/checkpoint.sqlite");
-if (dbPath !== ":memory:") {
-  mkdirSync(dirname(dbPath), { recursive: true });
+type Migration = {
+  id: string;
+  up: (database: Database) => void;
+};
+
+function columnNames(database: Database, table: string): Set<string> {
+  return new Set(
+    (database.query(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
+      (column) => column.name,
+    ),
+  );
 }
 
-export const db = new Database(dbPath, { create: true });
-db.exec("PRAGMA journal_mode = WAL;");
-db.exec("PRAGMA foreign_keys = ON;");
+function addColumn(
+  database: Database,
+  table: string,
+  name: string,
+  definition: string,
+): void {
+  if (columnNames(database, table).has(name)) return;
+  database.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+}
 
-db.exec(`
+const migrations: Migration[] = [
+  {
+    id: "001_init",
+    up(database) {
+      database.exec(`
 CREATE TABLE IF NOT EXISTS orgs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -169,49 +178,67 @@ CREATE TABLE IF NOT EXISTS platform_keys (
   created_at TEXT NOT NULL
 );
 `);
+    },
+  },
+  {
+    id: "002_users_name_role",
+    up(database) {
+      addColumn(database, "users", "name", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "users", "role", "TEXT NOT NULL DEFAULT 'approver'");
+    },
+  },
+  {
+    id: "003_pending_signups",
+    up(database) {
+      database.exec(`
+CREATE TABLE IF NOT EXISTS pending_signups (
+  email TEXT PRIMARY KEY,
+  org_name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`);
+    },
+  },
+  {
+    id: "004_policy_name_magic_links",
+    up(database) {
+      addColumn(database, "kind_policies", "name", "TEXT NOT NULL DEFAULT ''");
+      database.exec(`
+CREATE TABLE IF NOT EXISTS magic_links (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`);
+    },
+  },
+  {
+    id: "005_api_key_prefix",
+    up(database) {
+      addColumn(database, "api_keys", "token_prefix", "TEXT NOT NULL DEFAULT ''");
+    },
+  },
+];
 
-export type OrgRow = { id: string; name: string; created_at: string };
-export type UserRow = {
-  id: string;
-  org_id: string;
-  email: string;
-  created_at: string;
-};
-export type GroupRow = {
-  id: string;
-  org_id: string;
-  name: string;
-  created_at: string;
-};
-export type PolicyRow = {
-  group_id: string;
-  required_approvals: number;
-  requester_can_approve: number;
-  timeout_seconds: number;
-};
-export type ApprovalRow = {
-  id: string;
-  org_id: string;
-  kind: string;
-  identifiers: string;
-  message: string;
-  requester_id: string;
-  status: string;
-  callback_url: string;
-  policy_group_id: string;
-  policy_required_approvals: number;
-  policy_requester_can_approve: number;
-  timeout_at: string;
-  event_id: string | null;
-  callback_attempts: number;
-  created_at: string;
-  decided_at: string | null;
-  decided_by: string | null;
-};
-export type SessionRow = {
-  id: string;
-  user_id: string;
-  device_id: string;
-  token_hash: string;
-  expires_at: string;
-};
+export function migrate(database: Database): void {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      id TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    )
+  `);
+  const applied = new Set(
+    (database.query(`SELECT id FROM schema_migrations`).all() as { id: string }[]).map(
+      (row) => row.id,
+    ),
+  );
+  for (const migration of migrations) {
+    if (applied.has(migration.id)) continue;
+    migration.up(database);
+    database
+      .query(`INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)`)
+      .run(migration.id, new Date().toISOString());
+  }
+}
