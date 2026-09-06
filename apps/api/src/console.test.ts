@@ -340,6 +340,31 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   );
   expect(stale.status).toBe(401);
 
+  // The remaining key is still active — deleting it outright is refused.
+  const midSystems = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const { systems: midList } = (await midSystems.json()) as SystemsListing;
+  const activeKeyId = midList[0]?.keys.find((k) => k.status === "active")?.id;
+  const deprecatedKeyId = midList[0]?.keys.find((k) => k.status === "deprecated")?.id;
+  const refusedActiveDelete = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${activeKeyId}`, {
+      method: "DELETE",
+      headers,
+    }),
+  );
+  expect(refusedActiveDelete.status).toBe(409);
+
+  // The deprecated key can be deleted outright, to clear it from the list.
+  const keyDeleted = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${deprecatedKeyId}`, {
+      method: "DELETE",
+      headers,
+    }),
+  );
+  expect(keyDeleted.status).toBe(200);
+  const finalSystems = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const { systems: finalList } = (await finalSystems.json()) as SystemsListing;
+  expect(finalList[0]?.keys).toHaveLength(1);
+
   const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
   const data = (await overview.json()) as { systems: unknown[]; settings: { environments: string[] } };
   expect(data.systems).toHaveLength(1);

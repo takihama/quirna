@@ -749,7 +749,6 @@ function tableHtml() {
       const firstPrefix = activeKeys[0]?.token_prefix ?? s.keys[0]?.token_prefix ?? "";
       const items = [["Edit system", "edit"]];
       if (s.can_rotate) items.push(["Rotate signing key", "rotate"]);
-      if (activeKeys.length > 1) items.push(["Deprecate old key", "deprecate"]);
       items.push(["Delete system", "delete", true]);
       return {
         id: s.id,
@@ -761,7 +760,13 @@ function tableHtml() {
             .map((k) => {
               const status = k.status === "deprecated" ? "deprecated" : k.rotate_soon ? "rotate soon" : "active";
               const tone = k.status === "deprecated" ? "c-muted" : k.rotate_soon ? "c-warn" : "c-body";
-              return `<div class="dot-cell ${tone}"><span class="dot"></span><span>${esc(k.token_prefix)} · ${status}</span></div>`;
+              let action = "";
+              if (writable && k.status === "active" && activeKeys.length > 1) {
+                action = `<button type="button" class="key-action" data-act="key-deprecate" data-arg="${esc(s.id)}:${esc(k.id)}">Deprecate</button>`;
+              } else if (writable && k.status === "deprecated") {
+                action = `<button type="button" class="key-action" data-act="key-delete" data-arg="${esc(s.id)}:${esc(k.id)}">Delete</button>`;
+              }
+              return `<div class="dot-cell ${tone}"><span class="dot"></span><span class="dot-label">${esc(k.token_prefix)} · ${status}</span>${action}</div>`;
             })
             .join("")}</div>`,
           `<div class="mono-cell right">${esc(String(s.requests_30d))}</div>`,
@@ -1363,7 +1368,7 @@ const actions = {
     store.rowMenu = null;
     store.confirm = {
       title: "Rotate signing key?",
-      body: `Mints a second active key for ${item?.name ?? "this system"}. The current key keeps working — install the new one, then deprecate the old key from this same menu once nothing depends on it.`,
+      body: `Adds a second active key for ${item?.name ?? "this system"}. The current key keeps working until you deprecate it.`,
       cta: "Rotate key",
       go: async () => {
         const rotated = await api(`/v1/dashboard/systems/${arg}/rotate`, { method: "POST" });
@@ -1376,20 +1381,43 @@ const actions = {
     renderContent();
     renderConfirm();
   },
-  "row-deprecate"(arg) {
-    const { item } = currentRow(arg);
-    const oldest = (item?.keys ?? []).find((k) => k.status === "active");
-    if (!oldest) return;
+  "key-deprecate"(arg) {
+    const [systemId, keyId] = arg.split(":");
+    const { item } = currentRow(systemId);
+    const key = (item?.keys ?? []).find((k) => k.id === keyId);
+    if (!key) return;
     store.rowMenu = null;
     store.confirm = {
-      title: "Deprecate old key?",
-      body: `The older active key for ${item?.name ?? "this system"} (${oldest.token_prefix}…) stops working immediately. Make sure the system is using its newer key first.`,
+      title: "Deprecate this key?",
+      body: `${key.token_prefix}… for ${item?.name ?? "this system"} stops working immediately. Make sure the system is using its other key first.`,
       cta: "Deprecate key",
       danger: true,
       go: async () => {
-        await api(`/v1/dashboard/systems/${arg}/keys/${oldest.id}/deprecate`, { method: "POST" });
+        await api(`/v1/dashboard/systems/${systemId}/keys/${keyId}/deprecate`, { method: "POST" });
         store.confirm = null;
-        flash("Old key deprecated");
+        flash("Key deprecated");
+        await reload();
+        renderConfirm();
+      },
+    };
+    renderContent();
+    renderConfirm();
+  },
+  "key-delete"(arg) {
+    const [systemId, keyId] = arg.split(":");
+    const { item } = currentRow(systemId);
+    const key = (item?.keys ?? []).find((k) => k.id === keyId);
+    if (!key) return;
+    store.rowMenu = null;
+    store.confirm = {
+      title: "Delete this key?",
+      body: `Removes the deprecated key ${key.token_prefix}… for ${item?.name ?? "this system"} from the list for good. It already stopped working when it was deprecated.`,
+      cta: "Delete key",
+      danger: true,
+      go: async () => {
+        await api(`/v1/dashboard/systems/${systemId}/keys/${keyId}`, { method: "DELETE" });
+        store.confirm = null;
+        flash("Key deleted");
         await reload();
         renderConfirm();
       },
