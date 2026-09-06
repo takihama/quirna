@@ -242,6 +242,22 @@ CREATE TABLE IF NOT EXISTS magic_links (
       addColumn(database, "devices", "push_enabled", "INTEGER NOT NULL DEFAULT 1");
     },
   },
+  {
+    id: "007_slack_integrations",
+    up(database) {
+      database.exec(`
+CREATE TABLE IF NOT EXISTS slack_integrations (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  team_id TEXT NOT NULL UNIQUE,
+  team_name TEXT NOT NULL DEFAULT '',
+  signing_secret TEXT NOT NULL,
+  default_kind TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

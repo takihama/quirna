@@ -56,4 +56,16 @@ export const config = {
   get signingKid() {
     return env.CHECKPOINT_SIGNING_KID ?? "env";
   },
+  get apiKeyRateLimit() {
+    return Number(env.CHECKPOINT_API_KEY_RATE_LIMIT ?? 60);
+  },
+  get apiKeyRateWindowMs() {
+    return Number(env.CHECKPOINT_API_KEY_RATE_WINDOW_MS ?? 60_000);
+  },
+  get slackRateLimit() {
+    return Number(env.CHECKPOINT_SLACK_RATE_LIMIT ?? 20);
+  },
+  get slackRateWindowMs() {
+    return Number(env.CHECKPOINT_SLACK_RATE_WINDOW_MS ?? 60_000);
+  },
 };

@@ -3,6 +3,7 @@ import { db, type GroupRow, type OrgRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintApiKey, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
 import { tierOf } from "./policy";
+import { registerSlackIntegration } from "./slack";
 
 export function findOrgByName(name: string): OrgRow | undefined {
   return db
@@ -330,6 +331,17 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
   if (req.method === "POST" && url.pathname === "/v1/admin/api-keys") {
     const token = mintApiKey(str("org_id"), str("name") || "default");
     return Response.json({ token });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/admin/slack-integrations") {
+    const integration = registerSlackIntegration(
+      str("org_id"),
+      str("team_id"),
+      str("signing_secret"),
+      str("default_kind") || "slack.request",
+      str("team_name"),
+    );
+    return Response.json({ id: integration.id, team_id: integration.team_id });
   }
 
   if (req.method === "GET" && url.pathname === "/v1/admin/users") {

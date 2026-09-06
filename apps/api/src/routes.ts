@@ -20,10 +20,13 @@ import {
 } from "./auth";
 import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./signup";
 import { deliverCallback, notifyPush } from "./callbacks";
+import { config } from "./config";
 import { db, type UserRow } from "./db";
 import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
+import { checkRateLimit } from "./rate-limit";
+import { handleSlackCommand } from "./slack";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -65,6 +68,10 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "POST" && url.pathname === "/v1/approvals") {
     return withCors(await create(req), req);
   }
+  if (req.method === "POST" && url.pathname === "/v1/slack/command") {
+    const result = await handleSlackCommand(req);
+    return withCors(json(result.body, result.status), req);
+  }
   if (req.method === "GET" && url.pathname === "/v1/me") {
     return withCors(await me(req), req);
   }
@@ -97,6 +104,15 @@ export async function handle(req: Request): Promise<Response> {
 async function create(req: Request): Promise<Response> {
   const auth = requireApiKey(req);
   if (!auth) return error("unauthorized", 401);
+  const limited = checkRateLimit(
+    "approvals:create",
+    auth.apiKeyId,
+    config.apiKeyRateLimit,
+    config.apiKeyRateWindowMs,
+  );
+  if (!limited.allowed) {
+    return error("rate limit exceeded", 429, { "retry-after": String(limited.retryAfterSeconds) });
+  }
   const body = (await readJson(req)) as CreateApprovalInput | null;
   if (!body) return error("invalid json", 400);
   const result = createApproval(auth.orgId, body);
