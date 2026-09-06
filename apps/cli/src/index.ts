@@ -36,6 +36,25 @@ async function admin(path: string, body?: Json, method = "POST"): Promise<Json> 
   return data;
 }
 
+async function createApproval(
+  apiUrl: string,
+  apiKey: string,
+  body: Json,
+): Promise<void> {
+  const res = await fetch(`${apiUrl}/v1/approvals`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as Json;
+  if (!res.ok) {
+    throw new Error((data.error as string) ?? `${res.status} /v1/approvals`);
+  }
+}
+
 function arg(name: string, fallback?: string): string {
   const idx = process.argv.indexOf(`--${name}`);
   if (idx >= 0 && process.argv[idx + 1]) return process.argv[idx + 1]!;
@@ -56,8 +75,8 @@ if (command === "help" || command === "--help") {
   invite --org <id> --email <email>
   group create --org <id> --name <name>
   group add --group <id> --user <id>
-  policy default --org <id> --group <id> [--required 1] [--timeout 14400] [--requester-can-approve]
-  policy kind --org <id> --kind refund --group <id> [--required 1] [--timeout 14400] [--requester-can-approve]
+  policy default --org <id> --group <id> [--required 1] [--timeout 14400] [--tier routine] [--requester-can-approve]
+  policy kind --org <id> --kind refund --group <id> [--name "Refunds"] [--required 1] [--timeout 14400] [--tier routine|elevated|critical] [--requester-can-approve]
   allowlist add --org <id> --prefix <url>
   apikey mint --org <id> --name payments
   users --org <id>
@@ -98,6 +117,7 @@ if (command === "seed") {
       group_id: arg("group"),
       required_approvals: Number(arg("required", "1")),
       timeout_seconds: Number(arg("timeout", "14400")),
+      tier: arg("tier", "routine"),
       requester_can_approve: flag("requester-can-approve"),
     }),
   );
@@ -106,9 +126,11 @@ if (command === "seed") {
     await admin("/v1/admin/policies/kind", {
       org_id: arg("org"),
       kind: arg("kind"),
+      name: arg("name", ""),
       group_id: arg("group"),
       required_approvals: Number(arg("required", "1")),
       timeout_seconds: Number(arg("timeout", "14400")),
+      tier: arg("tier", "routine"),
       requester_can_approve: flag("requester-can-approve"),
     }),
   );
@@ -174,16 +196,29 @@ if (command === "seed") {
     group_id: group.id,
     required_approvals: 1,
     timeout_seconds: 14400,
+    tier: "routine",
     requester_can_approve: false,
   });
-  await admin("/v1/admin/policies/kind", {
-    org_id: org.id,
-    kind: "refund",
-    group_id: group.id,
-    required_approvals: 1,
-    timeout_seconds: 14400,
-    requester_can_approve: false,
-  });
+  // One policy per kind used by `bun run example:seed`, mirroring the design canvas.
+  const kindPolicies = [
+    { kind: "refund", name: "Refunds", tier: "elevated", required: 1, timeout: 4 * 3600 },
+    { kind: "treasury.withdraw", name: "Large Withdrawal", tier: "critical", required: 2, timeout: 45 * 60 },
+    { kind: "iam.grant_temporary", name: "Customer Data Access", tier: "elevated", required: 1, timeout: 120 * 60 },
+    { kind: "comms.bulk_send", name: "Bulk Communication", tier: "elevated", required: 1, timeout: 90 * 60 },
+    { kind: "keys.rotate", name: "Key Rotation", tier: "routine", required: 1, timeout: 24 * 3600 },
+  ];
+  for (const policy of kindPolicies) {
+    await admin("/v1/admin/policies/kind", {
+      org_id: org.id,
+      kind: policy.kind,
+      name: policy.name,
+      group_id: group.id,
+      required_approvals: policy.required,
+      timeout_seconds: policy.timeout,
+      tier: policy.tier,
+      requester_can_approve: false,
+    });
+  }
   await admin("/v1/admin/allowlist", {
     org_id: org.id,
     url_prefix: config.demoCallbackPrefix,
@@ -196,6 +231,35 @@ if (command === "seed") {
   upsertDotenv({
     CHECKPOINT_API_KEY: key.token,
     CHECKPOINT_ORG_ID: org.id,
+  });
+
+  // A durable kind (~10 year timeout) so bootstrap always leaves a couple of
+  // requests sitting in Pending, no matter how long ago you last ran this.
+  await admin("/v1/admin/policies/kind", {
+    org_id: org.id,
+    kind: "sandbox.pending",
+    name: "Sandbox",
+    group_id: group.id,
+    required_approvals: 1,
+    timeout_seconds: 10 * 365 * 24 * 3600,
+    tier: "routine",
+    requester_can_approve: false,
+  });
+  await createApproval(API, key.token, {
+    kind: "sandbox.pending",
+    message: "Restart payments worker",
+    requester_id: `sandbox-agent@${config.mailDomain}`,
+    requester_name: "Sandbox Agent",
+    environment: "Staging",
+    identifiers: { host: "payments-worker-3", reason: "manual testing" },
+  });
+  await createApproval(API, key.token, {
+    kind: "sandbox.pending",
+    message: "Clear stuck job queue",
+    requester_id: `sandbox-agent@${config.mailDomain}`,
+    requester_name: "Sandbox Agent",
+    environment: "Staging",
+    identifiers: { queue: "webhooks-retry", depth: "1,204" },
   });
 
   console.log(

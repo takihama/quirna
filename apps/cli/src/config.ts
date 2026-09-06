@@ -1,11 +1,11 @@
 const env = Bun.env;
 
+/** Local runs never send mail (CHECKPOINT_DEV=1), so any domain-shaped value works. */
+const LOCAL_MAIL_DOMAIN = "checkpoint.local";
+
 function mailbox(local: string, explicit?: string): string {
   if (explicit?.trim()) return explicit.trim().toLowerCase();
-  const domain = env.CHECKPOINT_MAIL_DOMAIN?.trim();
-  if (!domain) {
-    throw new Error("set CHECKPOINT_MAIL_DOMAIN");
-  }
+  const domain = env.CHECKPOINT_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
   return `${local}@${domain}`;
 }
 
@@ -26,12 +26,10 @@ export const config = {
     return env.CHECKPOINT_INVITE_FROM ?? "Checkpoint <otp@dbboardly.com>";
   },
   get orgName() {
-    return env.CHECKPOINT_ORG_NAME ?? "Checkpoint";
+    return env.CHECKPOINT_ORG_NAME ?? "Northwind Labs";
   },
   get mailDomain() {
-    const domain = env.CHECKPOINT_MAIL_DOMAIN?.trim();
-    if (!domain) throw new Error("set CHECKPOINT_MAIL_DOMAIN");
-    return domain;
+    return env.CHECKPOINT_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
   },
   get aliceEmail() {
     return mailbox("alice", env.CHECKPOINT_ALICE_EMAIL);

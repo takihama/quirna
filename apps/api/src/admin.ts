@@ -1,6 +1,8 @@
+import type { Tier } from "@checkpoint/shared";
 import { db, type GroupRow, type OrgRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintApiKey, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
+import { tierOf } from "./policy";
 
 export function findOrgByName(name: string): OrgRow | undefined {
   return db
@@ -153,22 +155,25 @@ export function setDefaultPolicy(
   requiredApprovals: number,
   requesterCanApprove: boolean,
   timeoutSeconds: number,
+  tier: Tier = "routine",
 ): void {
   db.query(
     `INSERT INTO org_default_policies
-      (org_id, group_id, required_approvals, requester_can_approve, timeout_seconds)
-     VALUES (?, ?, ?, ?, ?)
+      (org_id, group_id, required_approvals, requester_can_approve, timeout_seconds, tier)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(org_id) DO UPDATE SET
       group_id = excluded.group_id,
       required_approvals = excluded.required_approvals,
       requester_can_approve = excluded.requester_can_approve,
-      timeout_seconds = excluded.timeout_seconds`,
+      timeout_seconds = excluded.timeout_seconds,
+      tier = excluded.tier`,
   ).run(
     orgId,
     groupId,
     requiredApprovals,
     requesterCanApprove ? 1 : 0,
     timeoutSeconds,
+    tierOf(tier),
   );
 }
 
@@ -180,18 +185,20 @@ export function upsertKindPolicy(
   requesterCanApprove: boolean,
   timeoutSeconds: number,
   name = "",
+  tier: Tier = "routine",
 ): void {
   const policyName = name.trim() || kind;
   db.query(
     `INSERT INTO kind_policies
-      (id, org_id, kind, name, group_id, required_approvals, requester_can_approve, timeout_seconds)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (id, org_id, kind, name, group_id, required_approvals, requester_can_approve, timeout_seconds, tier)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(org_id, kind) DO UPDATE SET
       name = excluded.name,
       group_id = excluded.group_id,
       required_approvals = excluded.required_approvals,
       requester_can_approve = excluded.requester_can_approve,
-      timeout_seconds = excluded.timeout_seconds`,
+      timeout_seconds = excluded.timeout_seconds,
+      tier = excluded.tier`,
   ).run(
     id("knd"),
     orgId,
@@ -201,6 +208,7 @@ export function upsertKindPolicy(
     requiredApprovals,
     requesterCanApprove ? 1 : 0,
     timeoutSeconds,
+    tierOf(tier),
   );
 }
 
@@ -295,6 +303,7 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
       Number(body.required_approvals ?? 1),
       requesterCanApprove,
       Number(body.timeout_seconds ?? 14400),
+      tierOf(body.tier),
     );
     return Response.json({ ok: true });
   }
@@ -308,6 +317,7 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
       requesterCanApprove,
       Number(body.timeout_seconds ?? 14400),
       str("name") || str("kind"),
+      tierOf(body.tier),
     );
     return Response.json({ ok: true });
   }

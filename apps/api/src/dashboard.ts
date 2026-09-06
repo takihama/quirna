@@ -14,6 +14,7 @@ import { createInvite, deliverEnrollLink, listApiKeys, mintApiKey, requireSessio
 import { listForOrg } from "./approvals";
 import { db } from "./db";
 import { error, json } from "./http";
+import { tierOf } from "./policy";
 
 export function handleDashboard(req: Request, url: URL): Promise<Response> | null {
   if (!url.pathname.startsWith("/v1/dashboard/")) return null;
@@ -73,13 +74,13 @@ async function dispatchDashboard(
       .all(orgId);
     const defaultPolicy = db
       .query(
-        `SELECT group_id, required_approvals, requester_can_approve, timeout_seconds
+        `SELECT group_id, tier, required_approvals, requester_can_approve, timeout_seconds
          FROM org_default_policies WHERE org_id = ?`,
       )
       .get(orgId);
     const kindPolicies = db
       .query(
-        `SELECT kind, name, group_id, required_approvals, requester_can_approve, timeout_seconds
+        `SELECT kind, name, tier, group_id, required_approvals, requester_can_approve, timeout_seconds
          FROM kind_policies WHERE org_id = ? ORDER BY name, kind`,
       )
       .all(orgId);
@@ -88,7 +89,12 @@ async function dispatchDashboard(
       .all(orgId);
     return json({
       org,
-      me: { id: session.user.id, role: session.user.role, email: session.user.email },
+      me: {
+        id: session.user.id,
+        role: session.user.role,
+        email: session.user.email,
+        name: session.user.name,
+      },
       users: users.map((user) => ({ ...user, verified: user.verified === 1 })),
       groups,
       memberships,
@@ -179,6 +185,7 @@ async function dispatchDashboard(
       Number(body.required_approvals ?? 1),
       body.requester_can_approve === true,
       Number(body.timeout_seconds ?? 14400),
+      tierOf(body.tier),
     );
     return json({ ok: true });
   }
@@ -198,6 +205,7 @@ async function dispatchDashboard(
       body.requester_can_approve === true,
       Number(body.timeout_seconds ?? 14400),
       name,
+      tierOf(body.tier),
     );
     return json({ ok: true });
   }

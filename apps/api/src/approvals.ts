@@ -1,17 +1,47 @@
-import type {
-  Approval,
-  ApprovalStatus,
-  CreateApprovalInput,
-  DecisionValue,
-  Identifiers,
+import {
+  isTier,
+  maxTier,
+  type ActivityItem,
+  type Approval,
+  type ApprovalStatus,
+  type CreateApprovalInput,
+  type DecisionValue,
+  type Identifiers,
 } from "@checkpoint/shared";
 import { audit } from "./audit";
 import { validateCallbackUrl } from "./allowlist";
 import { config } from "./config";
-import { isEligible } from "./policy";
+import { isEligible, tierOf } from "./policy";
 import { db, type ApprovalRow, type UserRow } from "./db";
 import { id, nowIso, sha256Hex } from "./ids";
 import { resolvePolicy } from "./policy";
+
+/**
+ * Display name for a requester. Prefers what the caller sent, then a User in
+ * the org with that id/email, then a humanised email local part, then the raw id.
+ */
+export function requesterDisplayName(
+  orgId: string,
+  requesterId: string,
+  explicit?: string | null,
+): string {
+  const given = explicit?.trim();
+  if (given) return given;
+  const user = db
+    .query(`SELECT name, email FROM users WHERE org_id = ? AND (id = ? OR email = ?)`)
+    .get(orgId, requesterId, requesterId) as
+    | { name: string; email: string }
+    | undefined;
+  if (user?.name?.trim()) return user.name.trim();
+  const local = requesterId.split("@")[0] ?? requesterId;
+  if (local && local !== requesterId) {
+    return local
+      .replace(/[._-]+/g, " ")
+      .replace(/\b\w/g, (char) => char.toUpperCase())
+      .trim();
+  }
+  return requesterId;
+}
 
 export function rowToApproval(row: ApprovalRow): Approval {
   const approvedCount = (
@@ -28,6 +58,9 @@ export function rowToApproval(row: ApprovalRow): Approval {
     identifiers: JSON.parse(row.identifiers) as Identifiers,
     message: row.message,
     requester_id: row.requester_id,
+    requester_name: row.requester_name || requesterDisplayName(row.org_id, row.requester_id),
+    environment: row.environment || null,
+    tier: tierOf(row.tier),
     status: row.status as ApprovalStatus,
     callback_url: row.callback_url || null,
     created_at: row.created_at,
@@ -37,6 +70,8 @@ export function rowToApproval(row: ApprovalRow): Approval {
     approved_count: approvedCount,
     policy: {
       group_id: row.policy_group_id,
+      name: row.policy_name || row.kind,
+      tier: tierOf(row.tier),
       required_approvals: row.policy_required_approvals,
       requester_can_approve: row.policy_requester_can_approve === 1,
       timeout_seconds: Math.round(
@@ -49,6 +84,8 @@ export function rowToApproval(row: ApprovalRow): Approval {
 function allowInsecure(): boolean {
   return config.allowInsecureCallbacks;
 }
+
+const MAX_LABEL = 120;
 
 export function createApproval(
   orgId: string,
@@ -67,9 +104,27 @@ export function createApproval(
       return { error: `identifiers.${k} must be a string`, status: 400 };
     }
   }
+  if (input.tier !== undefined && !isTier(input.tier)) {
+    return { error: "tier must be routine, elevated or critical", status: 400 };
+  }
+  if (input.environment !== undefined && typeof input.environment !== "string") {
+    return { error: "environment must be a string", status: 400 };
+  }
+  if (input.requester_name !== undefined && typeof input.requester_name !== "string") {
+    return { error: "requester_name must be a string", status: 400 };
+  }
 
   const policy = resolvePolicy(orgId, input.kind.trim());
   if ("error" in policy) return { error: policy.error, status: 400 };
+
+  // The Policy sets the floor; a caller may flag a request as riskier, never safer.
+  const tier = input.tier ? maxTier(policy.tier, input.tier) : policy.tier;
+  const environment = (input.environment ?? "").trim().slice(0, MAX_LABEL);
+  const requesterName = requesterDisplayName(
+    orgId,
+    input.requester_id.trim(),
+    input.requester_name,
+  ).slice(0, MAX_LABEL);
 
   const requestedUrl = input.callback_url?.trim() ?? "";
   let callbackUrl = "";
@@ -94,10 +149,11 @@ export function createApproval(
 
   db.query(
     `INSERT INTO approval_requests (
-      id, org_id, kind, identifiers, message, requester_id, status, callback_url,
-      policy_group_id, policy_required_approvals, policy_requester_can_approve,
+      id, org_id, kind, identifiers, message, requester_id, requester_name, environment, tier,
+      status, callback_url,
+      policy_group_id, policy_name, policy_required_approvals, policy_requester_can_approve,
       timeout_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     approvalId,
     orgId,
@@ -105,15 +161,19 @@ export function createApproval(
     JSON.stringify(input.identifiers),
     input.message.trim(),
     input.requester_id.trim(),
+    requesterName,
+    environment,
+    tier,
     callbackUrl,
     policy.group_id,
+    policy.name,
     policy.required_approvals,
     policy.requester_can_approve ? 1 : 0,
     timeoutAt,
     created,
   );
 
-  audit(orgId, "created", { kind: input.kind }, approvalId);
+  audit(orgId, "created", { kind: input.kind, tier, environment }, approvalId);
   const row = db
     .query(`SELECT * FROM approval_requests WHERE id = ?`)
     .get(approvalId) as ApprovalRow;
@@ -153,6 +213,56 @@ export function inboxFor(user: UserRow): Approval[] {
     .map(rowToApproval);
 }
 
+/**
+ * Terminal requests this user was nominated for (group member at decision
+ * time) or decided on, plus requests still pending overall where this user
+ * already cast their own decision (`status: "pending"`, awaiting other
+ * approvers — see `ActivityItem`). Newest first. Powers the phone's Activity
+ * screen.
+ */
+export function activityFor(user: UserRow, limit = 100): ActivityItem[] {
+  const rows = db
+    .query(
+      `SELECT a.*, d.decision AS my_decision, d.created_at AS my_decided_at
+       FROM approval_requests a
+       LEFT JOIN decisions d ON d.approval_id = a.id AND d.user_id = ?
+       WHERE a.org_id = ?
+         AND (
+           a.status != 'pending'
+           AND (
+             d.id IS NOT NULL
+             OR EXISTS (
+               SELECT 1 FROM group_memberships m
+               WHERE m.group_id = a.policy_group_id AND m.user_id = ?
+             )
+           )
+           OR (a.status = 'pending' AND d.id IS NOT NULL)
+         )
+       ORDER BY COALESCE(a.decided_at, d.created_at) DESC
+       LIMIT ?`,
+    )
+    .all(user.id, user.org_id, user.id, limit) as (ApprovalRow & {
+    my_decision: string | null;
+    my_decided_at: string | null;
+  })[];
+
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    message: row.message,
+    requester_name:
+      row.requester_name || requesterDisplayName(row.org_id, row.requester_id),
+    environment: row.environment || null,
+    tier: tierOf(row.tier),
+    status: row.status as ActivityItem["status"],
+    decided_at: row.decided_at ?? row.my_decided_at ?? row.timeout_at,
+    my_decision:
+      row.my_decision === "approved" || row.my_decision === "rejected"
+        ? row.my_decision
+        : null,
+  }));
+}
+
 export type DashboardDecision = {
   user_id: string;
   email: string;
@@ -181,6 +291,9 @@ export type DashboardApproval = {
   identifiers: Identifiers;
   requester_id: string;
   requester_name: string;
+  environment: string | null;
+  tier: string;
+  policy_name: string;
   status: ApprovalStatus;
   created_at: string;
   timeout_at: string;
@@ -244,18 +357,17 @@ export function listForOrg(orgId: string): DashboardApproval[] {
         state: decision?.decision ?? "pending",
       };
     });
-    const requester = db
-      .query(`SELECT name, email FROM users WHERE org_id = ? AND (id = ? OR email = ?)`)
-      .get(orgId, row.requester_id, row.requester_id) as
-      | { name: string; email: string }
-      | undefined;
     return {
       id: row.id,
       kind: row.kind,
       message: row.message,
       identifiers: JSON.parse(row.identifiers) as Identifiers,
       requester_id: row.requester_id,
-      requester_name: requester?.name || requester?.email || row.requester_id,
+      requester_name:
+        row.requester_name || requesterDisplayName(orgId, row.requester_id),
+      environment: row.environment || null,
+      tier: tierOf(row.tier),
+      policy_name: row.policy_name || row.kind,
       status: row.status as ApprovalStatus,
       created_at: row.created_at,
       timeout_at: row.timeout_at,

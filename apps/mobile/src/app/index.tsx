@@ -1,7 +1,10 @@
 import { Redirect } from "expo-router";
+import type { Href } from "expo-router";
 import { useAuth } from "@/utils/auth-context";
 
 export default function Index() {
-  const { signedIn } = useAuth();
-  return <Redirect href={signedIn ? "/(app)" : "/login"} />;
+  const { signedIn, pinSet } = useAuth();
+  if (!signedIn) return <Redirect href="/login" />;
+  if (!pinSet) return <Redirect href={"/setup-pin" as Href} />;
+  return <Redirect href="/(app)" />;
 }

@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { pin } from "./pin";
 
 const TOKEN_KEY = "checkpoint_session";
 const EMAIL_KEY = "checkpoint_email";
@@ -11,5 +12,6 @@ export const auth = {
   clear: async () => {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(EMAIL_KEY);
+    await pin.clear();
   },
 };

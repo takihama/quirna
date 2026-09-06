@@ -1,5 +1,5 @@
-import { InboxScreen } from "@/screens/inbox";
+import { PendingScreen } from "@/screens/pending";
 
-export default function InboxRoute() {
-  return <InboxScreen />;
+export default function PendingRoute() {
+  return <PendingScreen />;
 }

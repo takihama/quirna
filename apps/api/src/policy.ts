@@ -1,5 +1,9 @@
-import type { PolicySnapshot } from "@checkpoint/shared";
+import { isTier, type PolicySnapshot, type Tier } from "@checkpoint/shared";
 import { db, type PolicyRow } from "./db";
+
+export function tierOf(value: unknown): Tier {
+  return isTier(value) ? value : "routine";
+}
 
 export function resolvePolicy(
   orgId: string,
@@ -7,7 +11,7 @@ export function resolvePolicy(
 ): PolicySnapshot | { error: string } {
   const kindPolicy = db
     .query(
-      `SELECT group_id, required_approvals, requester_can_approve, timeout_seconds
+      `SELECT group_id, name, tier, required_approvals, requester_can_approve, timeout_seconds
        FROM kind_policies WHERE org_id = ? AND kind = ?`,
     )
     .get(orgId, kind) as PolicyRow | undefined;
@@ -16,7 +20,7 @@ export function resolvePolicy(
     kindPolicy ??
     (db
       .query(
-        `SELECT group_id, required_approvals, requester_can_approve, timeout_seconds
+        `SELECT group_id, 'Default policy' AS name, tier, required_approvals, requester_can_approve, timeout_seconds
          FROM org_default_policies WHERE org_id = ?`,
       )
       .get(orgId) as PolicyRow | undefined);
@@ -43,6 +47,8 @@ export function resolvePolicy(
 
   return {
     group_id: row.group_id,
+    name: row.name?.trim() || kind,
+    tier: tierOf(row.tier),
     required_approvals: row.required_approvals,
     requester_can_approve: row.requester_can_approve === 1,
     timeout_seconds: row.timeout_seconds,
