@@ -1163,9 +1163,7 @@ async function deleteRow(id) {
   const names = { policy: "Delete policy", group: "Delete group", invite: "Delete person", system: "Delete system" };
   confirmDelete(names[kind], item.name || item.email, async () => {
     await api(`/v1/dashboard/${paths[kind]}/${id}`, { method: "DELETE" });
-    store.confirm = null;
     await reload();
-    renderConfirm();
     flash(`Deleted ${item.name || item.email}`);
   });
 }
@@ -1286,9 +1284,12 @@ const actions = {
     const c = store.confirm;
     if (!c) return;
     await withBusy(async () => {
-      await c.go();
-      if (store.confirm === c) store.confirm = null;
-      renderConfirm();
+      try {
+        await c.go();
+      } finally {
+        if (store.confirm === c) store.confirm = null;
+        renderConfirm();
+      }
     });
   },
   "secret-close"() {
@@ -1309,9 +1310,8 @@ const actions = {
   async "modal-submit"() {
     await withBusy(async () => {
       const text = await submitModal();
-      closeModal();
       await reload();
-      renderConfirm();
+      closeModal();
       flash(text);
     });
   },
