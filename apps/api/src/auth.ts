@@ -166,6 +166,26 @@ export function deprecateSystemKey(
   return { ok: true };
 }
 
+/** Permanently remove one of a system's deprecated keys, to clear it out of
+ * the list. Refuses to delete an active key — deprecate it first. */
+export function deleteSystemKey(
+  orgId: string,
+  systemId: string,
+  keyId: string,
+): { ok: true } | { error: string; status: number } {
+  const system = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
+  if (!system) return { error: "not found", status: 404 };
+  const key = db
+    .query(`SELECT id, status FROM system_keys WHERE id = ? AND system_id = ?`)
+    .get(keyId, systemId) as { id: string; status: string } | undefined;
+  if (!key) return { error: "not found", status: 404 };
+  if (key.status === "active") {
+    return { error: "deprecate this key before deleting it", status: 409 };
+  }
+  db.query(`DELETE FROM system_keys WHERE id = ?`).run(keyId);
+  return { ok: true };
+}
+
 export function updateSystem(
   orgId: string,
   keyId: string,
