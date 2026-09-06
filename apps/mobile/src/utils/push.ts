@@ -3,13 +3,58 @@ import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { api } from "./api";
+import { type Tier } from "../theme/tokens";
 
 /**
  * Pushes are alerts only: the notification carries the approval id and two
  * actions (Review / Later). Nothing is ever decided from the notification.
  */
 export const APPROVAL_CATEGORY = "approval";
-export const APPROVALS_CHANNEL = "approvals";
+
+const TIERS: readonly Tier[] = ["routine", "elevated", "critical"];
+
+/**
+ * Android channel id for a tier. Must match `androidChannelForTier` in
+ * `@checkpoint/shared` — apps/api/src/callbacks.ts sets this as the push
+ * payload's `channelId`, and Android silently falls back to a default
+ * channel if no channel with that exact id was ever created here. The two
+ * copies aren't imported from one place because the mobile app doesn't
+ * depend on `@checkpoint/shared` (it keeps its own `Tier` type in
+ * `theme/tokens.ts`); the format string is trivial enough that duplicating
+ * it is cheaper than adding that dependency.
+ */
+function androidChannelForTier(tier: Tier): string {
+  return `approvals-${tier}`;
+}
+
+/**
+ * One Android channel per tier, so a critical request rings/vibrates more
+ * insistently than a routine one — the closest an OS notification gets to
+ * the canvas's tier colors, which Android and Expo's push API otherwise
+ * have no per-message way to render. Light color is the same hex as
+ * `tierInk` in `theme/tokens.ts` (light scheme) — keep both in sync if the
+ * design system's tier colors ever change.
+ */
+const ANDROID_CHANNEL_CONFIG: Record<
+  Tier,
+  { importance: Notifications.AndroidImportance; vibrationPattern: number[]; lightColor: string }
+> = {
+  critical: {
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 300, 150, 300, 150, 300],
+    lightColor: "#B4331F", // tokens.ts crit (light)
+  },
+  elevated: {
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 250, 250],
+    lightColor: "#9A6816", // tokens.ts warn (light)
+  },
+  routine: {
+    importance: Notifications.AndroidImportance.DEFAULT,
+    vibrationPattern: [0, 150],
+    lightColor: "#2F6350", // tokens.ts ok2 (light)
+  },
+};
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -28,13 +73,19 @@ export async function configureNotifications(): Promise<void> {
   configured = true;
   try {
     if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync(APPROVALS_CHANNEL, {
-        name: "Approval requests",
-        importance: Notifications.AndroidImportance.MAX,
-        sound: "default",
-        vibrationPattern: [0, 250, 250, 250],
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-      });
+      await Promise.all(
+        TIERS.map((tier) => {
+          const cfg = ANDROID_CHANNEL_CONFIG[tier];
+          return Notifications.setNotificationChannelAsync(androidChannelForTier(tier), {
+            name: `Approval requests (${tier})`,
+            importance: cfg.importance,
+            sound: "default",
+            vibrationPattern: cfg.vibrationPattern,
+            lightColor: cfg.lightColor,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          });
+        }),
+      );
     }
     await Notifications.setNotificationCategoryAsync(APPROVAL_CATEGORY, [
       {

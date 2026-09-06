@@ -1,5 +1,6 @@
 import {
   WEBHOOK_HEADERS,
+  androidChannelForTier,
   type Approval,
   type WebhookBody,
 } from "@checkpoint/shared";
@@ -155,7 +156,9 @@ export async function notifyPush(approval: Approval): Promise<void> {
           data: { approvalId: approval.id, tier: approval.tier },
           sound: "default",
           priority: approval.tier === "critical" ? "high" : "default",
-          channelId: "approvals",
+          // One Android channel per tier so a critical request rings/vibrates
+          // differently from a routine one — see androidChannelForTier's doc.
+          channelId: androidChannelForTier(approval.tier),
           categoryId: "approval",
         })),
       ),

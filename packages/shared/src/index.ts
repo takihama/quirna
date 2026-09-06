@@ -127,3 +127,15 @@ export function isTier(value: unknown): value is Tier {
 export function maxTier(a: Tier, b: Tier): Tier {
   return TIERS.indexOf(a) >= TIERS.indexOf(b) ? a : b;
 }
+
+/**
+ * Android notification channel id for a tier — one per tier so a critical
+ * request can ring/vibrate differently from a routine one (the canvas's
+ * tier colors have no OS-level equivalent, but urgency does). The API sets
+ * this as `channelId` on the Expo push payload; the mobile app must create
+ * a matching channel (`configureNotifications` in `utils/push.ts`) with
+ * that exact id, or Android silently falls back to its default channel.
+ */
+export function androidChannelForTier(tier: Tier): string {
+  return `approvals-${tier}`;
+}
