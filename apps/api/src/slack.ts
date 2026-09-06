@@ -6,6 +6,7 @@ import { config } from "./config";
 import { db } from "./db";
 import { audit } from "./audit";
 import { id, nowIso } from "./ids";
+import { inferKind } from "./kind-inference";
 import { checkRateLimit } from "./rate-limit";
 
 export type SlackIntegration = {
@@ -194,8 +195,15 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const userName = params.get("user_name") ?? "";
   const channelId = params.get("channel_id") ?? "";
 
+  // Never fall back straight to the integration's fixed default: a message
+  // that names one of the org's own kinds ("refund $2,500 order #124") should
+  // create that kind, not whatever the workspace happened to be set up with.
+  // See docs/adr/0005-slack-full-flow.md — this was the "everything shows up
+  // as refund" bug.
+  const kind = parsed.kind || inferKind(integration.org_id, parsed.message) || integration.default_kind;
+
   const result = createApproval(integration.org_id, {
-    kind: parsed.kind || integration.default_kind,
+    kind,
     message: parsed.message,
     requester_id: `slack:${integration.team_id}:${userId}`,
     requester_name: userName || undefined,

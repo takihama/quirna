@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   applyDecision,
+  cancelApproval,
   createApproval,
   expireTimeouts,
   inboxFor,
@@ -312,6 +313,56 @@ test("inbox hides a request after this user already decided", () => {
       created_at: "",
     }).map((row) => row.id),
   ).toContain(created.approval.id);
+});
+
+test("cancelApproval: the requester can withdraw a pending request", () => {
+  const { org } = seed();
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund",
+    requester_id: "support@test.com",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  const result = cancelApproval(org.id, created.approval.id, "support@test.com");
+  if ("error" in result) throw new Error(result.error);
+  expect(result.approval.status).toBe("cancelled");
+  expect(result.approval.decided_by).toBe("support@test.com");
+});
+
+test("cancelApproval: nobody else can cancel someone else's request", () => {
+  const { org } = seed();
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund",
+    requester_id: "support@test.com",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  const result = cancelApproval(org.id, created.approval.id, "alice@test.com");
+  expect("error" in result && result.status).toBe(403);
+});
+
+test("cancelApproval: a decided request can no longer be cancelled", () => {
+  const { org, alice } = seed();
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund",
+    requester_id: "support@test.com",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  applyDecision(
+    { id: alice.userId, org_id: org.id, email: "alice@test.com", created_at: "" },
+    created.approval.id,
+    "approved",
+  );
+
+  const result = cancelApproval(org.id, created.approval.id, "support@test.com");
+  expect("error" in result && result.status).toBe(409);
 });
 
 test("invites use a random token", () => {
