@@ -1,26 +1,60 @@
+import { canApprove, isUserRole, type PolicyPath } from "@checkpoint/shared";
 import {
   addAllowlist,
   addMember,
   createGroup,
   deleteGroup,
+  deleteKindPolicy,
   deleteUser,
+  findKindPolicy,
+  listKindPolicies,
   renameGroup,
   setDefaultPolicy,
   setUserGroup,
+  setUserGroups,
+  updateKindPolicy,
   updateUserName,
+  updateUserRole,
   upsertKindPolicy,
 } from "./admin";
-import { createInvite, deliverEnrollLink, listApiKeys, mintApiKey, requireSession, type AuthedUser } from "./auth";
+import {
+  createInvite,
+  deleteSystem,
+  deliverEnrollLink,
+  listApiKeys,
+  mintSystem,
+  normalizeKinds,
+  requireSession,
+  rotateSystem,
+  updateSystem,
+  type AuthedUser,
+} from "./auth";
 import { listForOrg } from "./approvals";
-import { db } from "./db";
+import { db, type ApiKeyRow } from "./db";
 import { error, json } from "./http";
-import { tierOf } from "./policy";
+import { nowIso } from "./ids";
+import { conditionOpOf, normalizePaths, tierOf } from "./policy";
+import { getOrgSettings, updateOrgSettings } from "./settings";
+
+/** Credentials older than this are flagged "rotate soon" in the console. */
+const ROTATE_AFTER_DAYS = 90;
 
 export function handleDashboard(req: Request, url: URL): Promise<Response> | null {
   if (!url.pathname.startsWith("/v1/dashboard/")) return null;
   const session = requireSession(req);
   if (!session) return Promise.resolve(error("unauthorized", 401));
   return dispatchDashboard(req, url, session);
+}
+
+/**
+ * Who may change what. Org admins do everything; policy admins own policies
+ * and groups; everyone else reads. Systems (API keys) are admin-only because
+ * they mint secrets.
+ */
+function permissions(role: string | undefined) {
+  const admin = role === "admin";
+  const policyAdmin = admin || role === "policy_admin";
+  return { admin, policyAdmin };
 }
 
 async function dispatchDashboard(
@@ -34,74 +68,13 @@ async function dispatchDashboard(
       ? {}
       : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
   const str = (key: string) => String(body[key] ?? "");
-  const isAdmin = session.user.role === "admin";
-  const forbidUnlessAdmin = () =>
-    isAdmin ? null : error("only admins can do that", 403);
+  const perms = permissions(session.user.role);
+  const forbidden = () => error("only admins can do that", 403);
+
+  /* ------------------------------------------------------------- reads */
 
   if (req.method === "GET" && url.pathname === "/v1/dashboard/overview") {
-    const org = db
-      .query(`SELECT id, name, created_at FROM orgs WHERE id = ?`)
-      .get(orgId) as { id: string; name: string; created_at: string } | undefined;
-    const users = db
-      .query(
-        `SELECT u.id, u.email, u.name, u.role, u.created_at,
-           CASE WHEN EXISTS (
-             SELECT 1 FROM invites i
-             WHERE i.org_id = u.org_id AND i.email = u.email AND i.claimed_at IS NOT NULL
-           ) OR EXISTS (
-             SELECT 1 FROM sessions s WHERE s.user_id = u.id
-           ) THEN 1 ELSE 0 END AS verified
-         FROM users u WHERE u.org_id = ? ORDER BY u.email`,
-      )
-      .all(orgId) as {
-      id: string;
-      email: string;
-      name: string;
-      role: string;
-      created_at: string;
-      verified: number;
-    }[];
-    const groups = db
-      .query(`SELECT id, name, created_at FROM groups WHERE org_id = ? ORDER BY name`)
-      .all(orgId);
-    const memberships = db
-      .query(
-        `SELECT m.group_id, m.user_id, g.name AS group_name
-         FROM group_memberships m
-         JOIN groups g ON g.id = m.group_id
-         WHERE g.org_id = ?`,
-      )
-      .all(orgId);
-    const defaultPolicy = db
-      .query(
-        `SELECT group_id, tier, required_approvals, requester_can_approve, timeout_seconds
-         FROM org_default_policies WHERE org_id = ?`,
-      )
-      .get(orgId);
-    const kindPolicies = db
-      .query(
-        `SELECT kind, name, tier, group_id, required_approvals, requester_can_approve, timeout_seconds
-         FROM kind_policies WHERE org_id = ? ORDER BY name, kind`,
-      )
-      .all(orgId);
-    const allowlist = db
-      .query(`SELECT id, url_prefix, created_at FROM endpoint_allowlist WHERE org_id = ?`)
-      .all(orgId);
-    return json({
-      org,
-      me: {
-        id: session.user.id,
-        role: session.user.role,
-        email: session.user.email,
-        name: session.user.name,
-      },
-      users: users.map((user) => ({ ...user, verified: user.verified === 1 })),
-      groups,
-      memberships,
-      defaultPolicy,
-      kindPolicies,
-      allowlist,
-    });
+    return json(overview(orgId, session, perms));
   }
 
   if (req.method === "GET" && url.pathname === "/v1/dashboard/approvals") {
@@ -109,24 +82,171 @@ async function dispatchDashboard(
   }
 
   if (req.method === "GET" && url.pathname === "/v1/dashboard/api-keys") {
-    if (!isAdmin) return error("only admins can do that", 403);
+    if (!perms.admin) return forbidden();
     return json({ org_id: orgId, keys: listApiKeys(orgId) });
   }
 
-  const blocked = req.method === "GET" ? null : forbidUnlessAdmin();
-  if (blocked) return blocked;
+  if (req.method === "GET" && url.pathname === "/v1/dashboard/systems") {
+    if (!perms.admin) return forbidden();
+    return json({ systems: listSystems(orgId) });
+  }
+
+  if (req.method === "GET" && url.pathname === "/v1/dashboard/settings") {
+    return json({ settings: getOrgSettings(orgId) });
+  }
+
+  /** Organizations this email belongs to — powers "Switch organization". */
+  if (req.method === "GET" && url.pathname === "/v1/dashboard/orgs") {
+    const orgs = db
+      .query(
+        `SELECT o.id, o.name FROM users u JOIN orgs o ON o.id = u.org_id
+         WHERE u.email = ? ORDER BY o.created_at ASC`,
+      )
+      .all(session.user.email) as { id: string; name: string }[];
+    return json({ orgs });
+  }
+
+  /* ------------------------------------------------- policy-admin writes */
+
+  const policyPath = url.pathname.match(/^\/v1\/dashboard\/policies\/([^/]+)$/);
+  const groupPath = url.pathname.match(/^\/v1\/dashboard\/groups\/([^/]+)$/);
+  const policyWrite =
+    url.pathname.startsWith("/v1/dashboard/policies") ||
+    url.pathname.startsWith("/v1/dashboard/groups");
+  if (policyWrite && !perms.policyAdmin) return forbidden();
+
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/default") {
+    const groupId = requireGroupId(orgId, str("group_id"));
+    if (!groupId) return error("group is required", 400);
+    setDefaultPolicy(
+      orgId,
+      groupId,
+      Number(body.required_approvals ?? 1),
+      body.requester_can_approve === true,
+      Number(body.timeout_seconds ?? 14400),
+      tierOf(body.tier),
+    );
+    return json({ ok: true });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/kind") {
+    const kind = str("kind").trim();
+    const name = str("name").trim();
+    if (!kind) return error("kind is required", 400);
+    if (!name) return error("name is required", 400);
+    const paths = normalizePaths(body.paths);
+    const groupId = paths.length ? null : requireGroupId(orgId, str("group_id"));
+    if (!paths.length && !groupId) return error("group is required", 400);
+    for (const line of paths.flat()) {
+      if (!requireGroupId(orgId, line.group_id)) return error("group not found", 404);
+    }
+    const created = upsertKindPolicy(
+      orgId,
+      kind,
+      groupId ?? paths[0]![0]!.group_id,
+      Number(body.required_approvals ?? 1),
+      body.requester_can_approve === true,
+      Number(body.timeout_seconds ?? getOrgSettings(orgId).default_expiry_seconds),
+      name,
+      tierOf(body.tier),
+      {
+        environment: str("environment"),
+        paths,
+        condition: conditionFrom(body),
+      },
+    );
+    return json({ ok: true, id: created.id, policy: findKindPolicy(orgId, created.id) });
+  }
+
+  if (req.method === "PATCH" && policyPath) {
+    const result = updateKindPolicy(orgId, policyPath[1]!, {
+      kind: body.kind !== undefined ? str("kind") : undefined,
+      name: body.name !== undefined ? str("name") : undefined,
+      environment: body.environment !== undefined ? str("environment") : undefined,
+      tier: body.tier,
+      requester_can_approve:
+        typeof body.requester_can_approve === "boolean" ? body.requester_can_approve : undefined,
+      timeout_seconds:
+        body.timeout_seconds !== undefined ? Number(body.timeout_seconds) : undefined,
+      paths: body.paths,
+      condition: body.condition !== undefined || body.condition_op !== undefined ? conditionFrom(body) : undefined,
+    });
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true, policy: findKindPolicy(orgId, policyPath[1]!) });
+  }
+
+  if (req.method === "DELETE" && policyPath) {
+    const result = deleteKindPolicy(orgId, policyPath[1]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups") {
+    const name = str("name").trim();
+    if (!name) return error("name is required", 400);
+    const existing = db
+      .query(`SELECT id, org_id, name, purpose, created_at FROM groups WHERE org_id = ? AND name = ?`)
+      .get(orgId, name);
+    if (existing) return json(existing);
+    const group = createGroup(orgId, name, str("purpose"));
+    const hasDefault = db
+      .query(`SELECT org_id FROM org_default_policies WHERE org_id = ?`)
+      .get(orgId);
+    if (!hasDefault) {
+      setDefaultPolicy(orgId, group.id, 1, false, 14400);
+    }
+    return json(group);
+  }
+
+  if (req.method === "PATCH" && groupPath) {
+    const current = db
+      .query(`SELECT name FROM groups WHERE id = ? AND org_id = ?`)
+      .get(groupPath[1], orgId) as { name: string } | undefined;
+    if (!current) return error("not found", 404);
+    const result = renameGroup(
+      orgId,
+      groupPath[1]!,
+      body.name !== undefined ? str("name") : current.name,
+      body.purpose !== undefined ? str("purpose") : undefined,
+    );
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  if (req.method === "DELETE" && groupPath) {
+    const result = deleteGroup(orgId, groupPath[1]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups/members") {
+    const groupId = str("group_id");
+    const userId = str("user_id");
+    if (!groupId || !userId) return error("group_id and user_id are required", 400);
+    const group = db
+      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
+      .get(groupId, orgId);
+    const user = db
+      .query(`SELECT id FROM users WHERE id = ? AND org_id = ?`)
+      .get(userId, orgId);
+    if (!group || !user) return error("not found", 404);
+    addMember(groupId, userId);
+    return json({ ok: true });
+  }
+
+  /* -------------------------------------------------------- admin writes */
+
+  if (req.method !== "GET" && !perms.admin) return forbidden();
 
   if (req.method === "POST" && url.pathname === "/v1/dashboard/invites") {
     const email = str("email").trim().toLowerCase();
     if (!email) return error("email is required", 400);
-    const role = str("role") === "admin" ? "admin" : "approver";
-    const result = createInvite(orgId, email, { role });
-    const requestedGroup = str("group_id");
-    if (requestedGroup) {
-      const groupId = requireGroupId(orgId, requestedGroup);
-      if (!groupId) return error("group not found", 404);
-      setUserGroup(orgId, result.userId, groupId);
-    }
+    const role = isUserRole(body.role) ? body.role : "approver";
+    const name = str("name").trim();
+    const result = createInvite(orgId, email, { role, name: name || undefined });
+    const groupIds = groupIdsFrom(orgId, body);
+    if ("error" in groupIds) return error(groupIds.error, 404);
+    if (groupIds.ids.length) setUserGroups(orgId, result.userId, groupIds.ids);
     try {
       const enroll = await deliverEnrollLink(result.userId, email);
       return json({ userId: result.userId, ...enroll });
@@ -157,7 +277,15 @@ async function dispatchDashboard(
       const renamed = updateUserName(orgId, userPath[1]!, str("name"));
       if ("error" in renamed) return error(renamed.error, renamed.status);
     }
-    if (body.group_id !== undefined) {
+    if (body.role !== undefined) {
+      const changed = updateUserRole(orgId, userPath[1]!, body.role);
+      if ("error" in changed) return error(changed.error, changed.status);
+    }
+    if (body.group_ids !== undefined) {
+      const groupIds = groupIdsFrom(orgId, body);
+      if ("error" in groupIds) return error(groupIds.error, 404);
+      setUserGroups(orgId, userPath[1]!, groupIds.ids);
+    } else if (body.group_id !== undefined) {
       const requested = str("group_id");
       if (!requested) {
         setUserGroup(orgId, userPath[1]!, null);
@@ -176,85 +304,6 @@ async function dispatchDashboard(
     return json({ ok: true });
   }
 
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/default") {
-    const groupId = requireGroupId(orgId, str("group_id"));
-    if (!groupId) return error("group is required", 400);
-    setDefaultPolicy(
-      orgId,
-      groupId,
-      Number(body.required_approvals ?? 1),
-      body.requester_can_approve === true,
-      Number(body.timeout_seconds ?? 14400),
-      tierOf(body.tier),
-    );
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/kind") {
-    const kind = str("kind").trim();
-    const name = str("name").trim();
-    if (!kind) return error("kind is required", 400);
-    if (!name) return error("name is required", 400);
-    const groupId = requireGroupId(orgId, str("group_id"));
-    if (!groupId) return error("group is required", 400);
-    upsertKindPolicy(
-      orgId,
-      kind,
-      groupId,
-      Number(body.required_approvals ?? 1),
-      body.requester_can_approve === true,
-      Number(body.timeout_seconds ?? 14400),
-      name,
-      tierOf(body.tier),
-    );
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups") {
-    const name = str("name").trim();
-    if (!name) return error("name is required", 400);
-    const existing = db
-      .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`)
-      .get(orgId, name);
-    if (existing) return json(existing);
-    const group = createGroup(orgId, name);
-    const hasDefault = db
-      .query(`SELECT org_id FROM org_default_policies WHERE org_id = ?`)
-      .get(orgId);
-    if (!hasDefault) {
-      setDefaultPolicy(orgId, group.id, 1, false, 14400);
-    }
-    return json(group);
-  }
-
-  const groupPath = url.pathname.match(/^\/v1\/dashboard\/groups\/([^/]+)$/);
-  if (req.method === "PATCH" && groupPath) {
-    const result = renameGroup(orgId, groupPath[1]!, str("name"));
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  if (req.method === "DELETE" && groupPath) {
-    const result = deleteGroup(orgId, groupPath[1]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups/members") {
-    const groupId = str("group_id");
-    const userId = str("user_id");
-    if (!groupId || !userId) return error("group_id and user_id are required", 400);
-    const group = db
-      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-      .get(groupId, orgId);
-    const user = db
-      .query(`SELECT id FROM users WHERE id = ? AND org_id = ?`)
-      .get(userId, orgId);
-    if (!group || !user) return error("not found", 404);
-    addMember(groupId, userId);
-    return json({ ok: true });
-  }
-
   if (req.method === "POST" && url.pathname === "/v1/dashboard/allowlist") {
     const prefix = str("url_prefix");
     if (!prefix) return error("url_prefix is required", 400);
@@ -263,11 +312,82 @@ async function dispatchDashboard(
   }
 
   if (req.method === "POST" && url.pathname === "/v1/dashboard/api-keys") {
-    const token = mintApiKey(orgId, str("name") || "dashboard");
-    return json({ token, org_id: orgId });
+    const minted = mintSystem(orgId, str("name") || "dashboard");
+    return json({ token: minted.token, org_id: orgId, id: minted.id });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/systems") {
+    const name = str("name").trim();
+    if (!name) return error("name is required", 400);
+    const minted = mintSystem(orgId, name, {
+      identifier: str("identifier"),
+      environment: str("environment"),
+      kinds: normalizeKinds(body.kinds),
+    });
+    return json({ id: minted.id, token: minted.token, org_id: orgId });
+  }
+
+  const systemRotate = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)\/rotate$/);
+  if (req.method === "POST" && systemRotate) {
+    const rotated = rotateSystem(orgId, systemRotate[1]!);
+    if (!rotated) return error("not found", 404);
+    return json({ id: systemRotate[1], token: rotated.token });
+  }
+
+  const systemPath = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)$/);
+  if (req.method === "PATCH" && systemPath) {
+    const result = updateSystem(orgId, systemPath[1]!, {
+      name: body.name !== undefined ? str("name") : undefined,
+      identifier: body.identifier !== undefined ? str("identifier") : undefined,
+      environment: body.environment !== undefined ? str("environment") : undefined,
+      kinds: body.kinds !== undefined ? normalizeKinds(body.kinds) : undefined,
+    });
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  if (req.method === "DELETE" && systemPath) {
+    const result = deleteSystem(orgId, systemPath[1]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {
+    return json({ settings: updateOrgSettings(orgId, body) });
   }
 
   return error("not found", 404);
+}
+
+/* ------------------------------------------------------------ helpers */
+
+function conditionFrom(body: Record<string, unknown>) {
+  const nested = (body.condition ?? {}) as Record<string, unknown>;
+  return {
+    subject: String(nested.subject ?? body.condition_subject ?? ""),
+    op: conditionOpOf(nested.op ?? body.condition_op),
+    value: String(nested.value ?? body.condition_value ?? ""),
+  };
+}
+
+function groupIdsFrom(
+  orgId: string,
+  body: Record<string, unknown>,
+): { ids: string[] } | { error: string } {
+  const raw = Array.isArray(body.group_ids)
+    ? body.group_ids
+    : body.group_id
+      ? [body.group_id]
+      : [];
+  const ids: string[] = [];
+  for (const value of raw) {
+    const requested = String(value ?? "").trim();
+    if (!requested) continue;
+    const groupId = requireGroupId(orgId, requested);
+    if (!groupId) return { error: "group not found" };
+    ids.push(groupId);
+  }
+  return { ids };
 }
 
 function requireGroupId(orgId: string, requested: string): string | null {
@@ -276,4 +396,182 @@ function requireGroupId(orgId: string, requested: string): string | null {
     .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
     .get(requested, orgId) as { id: string } | undefined;
   return group?.id ?? null;
+}
+
+export type SystemView = {
+  id: string;
+  name: string;
+  identifier: string;
+  environment: string;
+  kinds: string[];
+  token_prefix: string;
+  created_at: string;
+  rotated_at: string | null;
+  last_used_at: string | null;
+  /** Days since the secret was minted or last rotated. */
+  credential_age_days: number;
+  rotate_soon: boolean;
+  requests_30d: number;
+};
+
+function listSystems(orgId: string): SystemView[] {
+  const rows = db
+    .query(
+      `SELECT id, org_id, name, identifier, environment, kinds, token_prefix, rotated_at, last_used_at, created_at
+       FROM api_keys WHERE org_id = ? ORDER BY created_at ASC`,
+    )
+    .all(orgId) as ApiKeyRow[];
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const now = Date.parse(nowIso());
+  return rows.map((row) => {
+    const requests = db
+      .query(
+        `SELECT COUNT(*) AS n FROM approval_requests WHERE org_id = ? AND api_key_id = ? AND created_at >= ?`,
+      )
+      .get(orgId, row.id, since) as { n: number };
+    const mintedAt = Date.parse(row.rotated_at || row.created_at);
+    const ageDays = Number.isFinite(mintedAt) ? Math.floor((now - mintedAt) / 86_400_000) : 0;
+    let kinds: string[] = [];
+    try {
+      kinds = JSON.parse(row.kinds || "[]") as string[];
+    } catch {
+      kinds = [];
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      identifier: row.identifier,
+      environment: row.environment,
+      kinds,
+      token_prefix: row.token_prefix,
+      created_at: row.created_at,
+      rotated_at: row.rotated_at || null,
+      last_used_at: row.last_used_at || null,
+      credential_age_days: ageDays,
+      rotate_soon: ageDays >= ROTATE_AFTER_DAYS,
+      requests_30d: requests.n,
+    };
+  });
+}
+
+type DeviceState = "enrolled" | "missing" | "cannot_approve";
+
+function deviceFor(userId: string, role: string | undefined): { label: string; state: DeviceState } {
+  if (!canApprove(role)) return { label: "Cannot approve", state: "cannot_approve" };
+  const device = db
+    .query(
+      `SELECT d.name, d.push_token FROM devices d
+       JOIN sessions s ON s.device_id = d.id
+       WHERE d.user_id = ? AND s.expires_at > ?
+       ORDER BY s.created_at DESC LIMIT 1`,
+    )
+    .get(userId, nowIso()) as { name: string; push_token: string | null } | undefined;
+  if (!device) return { label: "No device enrolled", state: "missing" };
+  const label = device.name?.trim() || (device.push_token ? "Enrolled · push on" : "Enrolled · push off");
+  return { label, state: "enrolled" };
+}
+
+function overview(
+  orgId: string,
+  session: AuthedUser,
+  perms: { admin: boolean; policyAdmin: boolean },
+) {
+  const org = db
+    .query(`SELECT id, name, created_at FROM orgs WHERE id = ?`)
+    .get(orgId) as { id: string; name: string; created_at: string } | undefined;
+  const users = db
+    .query(
+      `SELECT u.id, u.email, u.name, u.role, u.created_at,
+         CASE WHEN EXISTS (
+           SELECT 1 FROM invites i
+           WHERE i.org_id = u.org_id AND i.email = u.email AND i.claimed_at IS NOT NULL
+         ) OR EXISTS (
+           SELECT 1 FROM sessions s WHERE s.user_id = u.id
+         ) THEN 1 ELSE 0 END AS verified,
+         (SELECT MAX(d.created_at) FROM decisions d WHERE d.user_id = u.id) AS last_decision_at
+       FROM users u WHERE u.org_id = ? ORDER BY u.name, u.email`,
+    )
+    .all(orgId) as {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    created_at: string;
+    verified: number;
+    last_decision_at: string | null;
+  }[];
+  const groups = db
+    .query(
+      `SELECT g.id, g.name, g.purpose, g.created_at,
+         (SELECT COUNT(*) FROM group_memberships m WHERE m.group_id = g.id) AS member_count
+       FROM groups g WHERE g.org_id = ? ORDER BY g.name`,
+    )
+    .all(orgId) as {
+    id: string;
+    name: string;
+    purpose: string;
+    created_at: string;
+    member_count: number;
+  }[];
+  const memberships = db
+    .query(
+      `SELECT m.group_id, m.user_id, g.name AS group_name
+       FROM group_memberships m
+       JOIN groups g ON g.id = m.group_id
+       WHERE g.org_id = ?`,
+    )
+    .all(orgId) as { group_id: string; user_id: string; group_name: string }[];
+  const defaultPolicy = db
+    .query(
+      `SELECT group_id, tier, required_approvals, requester_can_approve, timeout_seconds
+       FROM org_default_policies WHERE org_id = ?`,
+    )
+    .get(orgId);
+  const kindPolicies = listKindPolicies(orgId);
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const policyCount = new Map<string, number>();
+  for (const policy of kindPolicies) {
+    for (const groupId of new Set(policy.paths.flat().map((line) => line.group_id))) {
+      policyCount.set(groupId, (policyCount.get(groupId) ?? 0) + 1);
+    }
+  }
+  const allowlist = db
+    .query(`SELECT id, url_prefix, created_at FROM endpoint_allowlist WHERE org_id = ?`)
+    .all(orgId);
+  return {
+    org,
+    me: {
+      id: session.user.id,
+      role: session.user.role,
+      email: session.user.email,
+      name: session.user.name,
+    },
+    permissions: perms,
+    users: users.map((user) => {
+      const mine = memberships.filter((m) => m.user_id === user.id);
+      return {
+        ...user,
+        verified: user.verified === 1,
+        group_ids: mine.map((m) => m.group_id),
+        groups: mine.map((m) => ({ id: m.group_id, name: m.group_name })),
+        device: deviceFor(user.id, user.role),
+        can_approve: canApprove(user.role),
+      };
+    }),
+    groups: groups.map((group) => ({
+      ...group,
+      policy_count: policyCount.get(group.id) ?? 0,
+    })),
+    memberships,
+    defaultPolicy,
+    kindPolicies: kindPolicies.map((policy) => ({
+      ...policy,
+      paths: policy.paths.map((path: PolicyPath) =>
+        path.map((line) => ({ ...line, group_name: groupName.get(line.group_id) ?? "—" })),
+      ),
+    })),
+    systems: perms.admin ? listSystems(orgId) : [],
+    settings: getOrgSettings(orgId),
+    allowlist,
+  };
 }

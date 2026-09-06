@@ -1,5 +1,6 @@
+import { isUserRole, type UserRole } from "@checkpoint/shared";
 import { config } from "./config";
-import { db, type SessionRow, type UserRow } from "./db";
+import { db, type ApiKeyRow, type SessionRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 
 export type AuthedOrg = { orgId: string; apiKeyId: string };
@@ -52,13 +53,112 @@ export function requireSession(req: Request): AuthedUser | null {
   return { user, deviceId: row.device_id, sessionId: row.id };
 }
 
-export function mintApiKey(orgId: string, name: string): string {
-  const token = `ck_${randomToken(24)}`;
+export type SystemInput = {
+  identifier?: string;
+  environment?: string;
+  /** Kinds this system may request; empty = any. */
+  kinds?: string[];
+};
+
+function newToken(): string {
+  return `ck_${randomToken(24)}`;
+}
+
+/**
+ * A System is an API key with a face: name, identifier, environment and the
+ * kinds it may request. The secret is returned once and stored hashed.
+ */
+export function mintApiKey(
+  orgId: string,
+  name: string,
+  system: SystemInput = {},
+): string {
+  return mintSystem(orgId, name, system).token;
+}
+
+export function mintSystem(
+  orgId: string,
+  name: string,
+  system: SystemInput = {},
+): { id: string; token: string } {
+  const token = newToken();
+  const keyId = id("key");
   db.query(
-    `INSERT INTO api_keys (id, org_id, name, token_hash, token_prefix, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id("key"), orgId, name, sha256Hex(token), token.slice(0, 12), nowIso());
-  return token;
+    `INSERT INTO api_keys (id, org_id, name, token_hash, token_prefix, identifier, environment, kinds, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    keyId,
+    orgId,
+    name,
+    sha256Hex(token),
+    token.slice(0, 12),
+    (system.identifier ?? "").trim(),
+    (system.environment ?? "").trim(),
+    JSON.stringify(normalizeKinds(system.kinds)),
+    nowIso(),
+  );
+  return { id: keyId, token };
+}
+
+export function normalizeKinds(kinds: unknown): string[] {
+  if (!Array.isArray(kinds)) return [];
+  return [...new Set(kinds.map((k) => String(k).trim()).filter(Boolean))].slice(0, 50);
+}
+
+/** Replace the secret in place; the old one stops working immediately. */
+export function rotateSystem(orgId: string, keyId: string): { token: string } | null {
+  const exists = db
+    .query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`)
+    .get(keyId, orgId);
+  if (!exists) return null;
+  const token = newToken();
+  db.query(
+    `UPDATE api_keys SET token_hash = ?, token_prefix = ?, rotated_at = ? WHERE id = ? AND org_id = ?`,
+  ).run(sha256Hex(token), token.slice(0, 12), nowIso(), keyId, orgId);
+  return { token };
+}
+
+export function updateSystem(
+  orgId: string,
+  keyId: string,
+  patch: { name?: string } & SystemInput,
+): { ok: true } | { error: string; status: number } {
+  const row = db
+    .query(`SELECT id, name, identifier, environment, kinds FROM api_keys WHERE id = ? AND org_id = ?`)
+    .get(keyId, orgId) as Pick<ApiKeyRow, "id" | "name" | "identifier" | "environment" | "kinds"> | undefined;
+  if (!row) return { error: "not found", status: 404 };
+  const name = patch.name !== undefined ? patch.name.trim() : row.name;
+  if (!name) return { error: "name is required", status: 400 };
+  db.query(
+    `UPDATE api_keys SET name = ?, identifier = ?, environment = ?, kinds = ? WHERE id = ?`,
+  ).run(
+    name,
+    patch.identifier !== undefined ? patch.identifier.trim() : row.identifier,
+    patch.environment !== undefined ? patch.environment.trim() : row.environment,
+    patch.kinds !== undefined ? JSON.stringify(normalizeKinds(patch.kinds)) : row.kinds,
+    keyId,
+  );
+  return { ok: true };
+}
+
+export function deleteSystem(orgId: string, keyId: string): { ok: true } | { error: string; status: number } {
+  const row = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(keyId, orgId);
+  if (!row) return { error: "not found", status: 404 };
+  db.query(`DELETE FROM api_keys WHERE id = ?`).run(keyId);
+  return { ok: true };
+}
+
+export function systemForKey(apiKeyId: string): ApiKeyRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, name, identifier, environment, kinds, token_prefix, rotated_at, last_used_at, created_at
+       FROM api_keys WHERE id = ?`,
+    )
+    .get(apiKeyId) as ApiKeyRow | undefined;
+}
+
+export function touchApiKey(apiKeyId: string): void {
+  db.query(`UPDATE api_keys SET last_used_at = ? WHERE id = ?`).run(nowIso(), apiKeyId);
 }
 
 export function listApiKeys(orgId: string): {
@@ -90,7 +190,7 @@ export function nameFromEmail(email: string): string {
 export function createInvite(
   orgId: string,
   email: string,
-  options: { name?: string; role?: "admin" | "approver" } = {},
+  options: { name?: string; role?: UserRole } = {},
 ): {
   userId: string;
   inviteToken: string;
@@ -104,8 +204,12 @@ export function createInvite(
     const existingAdmins = db
       .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
       .get(orgId) as { n: number };
-    const role =
-      options.role ?? (existingAdmins.n === 0 ? "admin" : "approver");
+    const role: UserRole =
+      options.role && isUserRole(options.role)
+        ? options.role
+        : existingAdmins.n === 0
+          ? "admin"
+          : "approver";
     const name = options.name?.trim() || nameFromEmail(normalized);
     db.query(
       `INSERT INTO users (id, org_id, email, name, role, created_at)

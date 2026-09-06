@@ -153,6 +153,9 @@ if (command === "seed") {
     await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
   );
 } else if (command === "bootstrap") {
+  // Mirrors the Claude Design canvas ("Checkpoint Desktop.dc.html") so the
+  // console can be reviewed against the design with real data. Alice and Bob
+  // are the two people you can sign in as; the others are set dressing.
   const listed = (await admin(
     `/v1/admin/orgs?name=${encodeURIComponent(config.orgName)}`,
     undefined,
@@ -165,68 +168,105 @@ if (command === "seed") {
       id: string;
       name: string;
     });
-  const group = (await admin("/v1/admin/groups", {
-    org_id: org.id,
-    name: "payments-ops",
-  })) as { id: string };
-  const alice = (await admin("/v1/admin/invites", {
-    org_id: org.id,
-    email: config.aliceEmail,
-    name: "Alice",
-    role: "admin",
-    bootstrap: true,
-  })) as { userId: string };
-  const bob = (await admin("/v1/admin/invites", {
-    org_id: org.id,
-    email: config.bobEmail,
-    name: "Bob",
-    role: "approver",
-    bootstrap: true,
-  })) as { userId: string };
-  await admin("/v1/admin/groups/members", {
-    group_id: group.id,
-    user_id: alice.userId,
-  });
-  await admin("/v1/admin/groups/members", {
-    group_id: group.id,
-    user_id: bob.userId,
-  });
+
+  const group = async (name: string, purpose: string) =>
+    (await admin("/v1/admin/groups", { org_id: org.id, name, purpose })) as { id: string };
+  const treasury = await group("Treasury Admins", "Signs treasury movements");
+  const platform = await group("Platform Admins", "Infrastructure and signing keys");
+  const security = await group("Security Leads", "Second approver on exposure changes");
+  const data = await group("Data Owners", "Owns customer datasets");
+
+  const person = async (email: string, name: string, role: string) =>
+    (await admin("/v1/admin/invites", { org_id: org.id, email, name, role, bootstrap: true })) as {
+      userId: string;
+    };
+  const alice = await person(config.aliceEmail, "Alice Nakamura", "admin");
+  const bob = await person(config.bobEmail, "Bob Reyes", "approver");
+  const marcus = await person(`marcus@${config.mailDomain}`, "Marcus Vogel", "approver");
+  const dana = await person(`dana@${config.mailDomain}`, "Dana Osei", "approver");
+  await person(`leo@${config.mailDomain}`, "Leo Whitaker", "viewer");
+
+  const memberships: [string, string][] = [
+    [treasury.id, alice.userId],
+    [platform.id, alice.userId],
+    [treasury.id, bob.userId],
+    [security.id, bob.userId],
+    [data.id, bob.userId],
+    [security.id, marcus.userId],
+    [platform.id, marcus.userId],
+    [data.id, dana.userId],
+  ];
+  for (const [group_id, user_id] of memberships) {
+    await admin("/v1/admin/groups/members", { group_id, user_id });
+  }
+
   await admin("/v1/admin/policies/default", {
     org_id: org.id,
-    group_id: group.id,
+    group_id: treasury.id,
     required_approvals: 1,
     timeout_seconds: 14400,
     tier: "routine",
     requester_can_approve: false,
   });
-  // One policy per kind used by `bun run example:seed`, mirroring the design canvas.
-  const kindPolicies = [
-    { kind: "refund", name: "Refunds", tier: "elevated", required: 1, timeout: 4 * 3600 },
-    { kind: "treasury.withdraw", name: "Large Withdrawal", tier: "critical", required: 2, timeout: 45 * 60 },
-    { kind: "iam.grant_temporary", name: "Customer Data Access", tier: "elevated", required: 1, timeout: 120 * 60 },
-    { kind: "comms.bulk_send", name: "Bulk Communication", tier: "elevated", required: 1, timeout: 90 * 60 },
-    { kind: "keys.rotate", name: "Key Rotation", tier: "routine", required: 1, timeout: 24 * 3600 },
+
+  // Policies as drawn on the canvas, plus the kinds `bun run example:seed` uses.
+  const policies: Json[] = [
+    {
+      kind: "treasury.withdraw", name: "Large Withdrawal", tier: "critical", environment: "Production",
+      timeout_seconds: 45 * 60,
+      condition_subject: "amount", condition_op: "gt", condition_value: "100,000 USDC",
+      paths: [
+        [{ group_id: treasury.id, n: 1 }, { group_id: security.id, n: 1 }],
+        [{ group_id: treasury.id, n: 2 }],
+      ],
+    },
+    {
+      kind: "network.allowlist_disable", name: "Network Exposure", tier: "critical", environment: "Production",
+      timeout_seconds: 30 * 60,
+      condition_subject: "exposure", condition_op: "is", condition_value: "public",
+      paths: [[{ group_id: platform.id, n: 1 }, { group_id: security.id, n: 1 }]],
+    },
+    {
+      kind: "iam.grant_temporary", name: "Customer Data Access", tier: "elevated", environment: "Production",
+      timeout_seconds: 2 * 3600,
+      condition_subject: "scope", condition_op: "in", condition_value: "customers, pii",
+      paths: [[{ group_id: data.id, n: 1 }], [{ group_id: security.id, n: 1 }]],
+    },
+    {
+      kind: "keys.rotate", name: "Key Rotation", tier: "routine", environment: "Staging",
+      timeout_seconds: 0,
+      paths: [[{ group_id: platform.id, n: 1 }]],
+    },
+    {
+      kind: "comms.bulk_send", name: "Bulk Communication", tier: "elevated", environment: "",
+      timeout_seconds: 90 * 60,
+      paths: [[{ group_id: treasury.id, n: 1 }]],
+    },
+    {
+      kind: "refund", name: "Refunds", tier: "elevated", environment: "",
+      timeout_seconds: 4 * 3600,
+      paths: [[{ group_id: treasury.id, n: 1 }]],
+    },
   ];
-  for (const policy of kindPolicies) {
-    await admin("/v1/admin/policies/kind", {
-      org_id: org.id,
-      kind: policy.kind,
-      name: policy.name,
-      group_id: group.id,
-      required_approvals: policy.required,
-      timeout_seconds: policy.timeout,
-      tier: policy.tier,
-      requester_can_approve: false,
-    });
+  for (const policy of policies) {
+    await admin("/v1/admin/policies/kind", { org_id: org.id, requester_can_approve: false, ...policy });
   }
   await admin("/v1/admin/allowlist", {
     org_id: org.id,
     url_prefix: config.demoCallbackPrefix,
   });
-  const key = (await admin("/v1/admin/api-keys", {
-    org_id: org.id,
-    name: "payments",
-  })) as { token: string };
+
+  // Systems: the four on the canvas (each limited to its action) plus an
+  // unrestricted local SDK key that `.env` and `example:seed` use.
+  const system = async (name: string, identifier: string, environment: string, kinds: string[]) =>
+    (await admin("/v1/admin/api-keys", { org_id: org.id, name, identifier, environment, kinds })) as {
+      token: string;
+    };
+  await system("Treasury Agent", `treasury-agent@${config.mailDomain}`, "Production", ["treasury.withdraw"]);
+  await system("Support Copilot", `support-copilot@${config.mailDomain}`, "Production", ["iam.grant_temporary"]);
+  await system("Platform Agent", `platform-agent@${config.mailDomain}`, "Production", ["network.allowlist_disable"]);
+  await system("Platform CI", `platform-ci@${config.mailDomain}`, "Staging", ["keys.rotate"]);
+  const key = await system("Local SDK", `sdk@${config.mailDomain}`, "", []);
 
   upsertDotenv({
     CHECKPOINT_API_KEY: key.token,
@@ -239,7 +279,7 @@ if (command === "seed") {
     org_id: org.id,
     kind: "sandbox.pending",
     name: "Sandbox",
-    group_id: group.id,
+    group_id: treasury.id,
     required_approvals: 1,
     timeout_seconds: 10 * 365 * 24 * 3600,
     tier: "routine",
@@ -266,7 +306,7 @@ if (command === "seed") {
     JSON.stringify(
       {
         org,
-        group,
+        groups: { treasury, platform, security, data },
         alice: { userId: alice.userId, email: config.aliceEmail },
         bob: { userId: bob.userId, email: config.bobEmail },
         apiKey: key.token,

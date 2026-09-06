@@ -15,7 +15,7 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 | Piece | Role |
 | --- | --- |
 | `apps/api` | SQLite API, migrations in `apps/api/src/db/`, config in `config.ts` |
-| `apps/dashboard` | Static admin UI (`public/`) served on `:3001` |
+| `apps/dashboard` | Static console UI (`public/`) served on `:3001` — see `docs/adr/0002-desktop-console.md` |
 | `apps/mobile` | Expo app (Expo Go 54 / SDK notes in `apps/mobile/AGENTS.md`) |
 | `apps/cli` | Admin bootstrap / seed (optional; not required for the product loop) |
 | `packages/sdk` | Caller SDK (`create`, `wait`, `verifyCallback`) |
@@ -25,7 +25,7 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 ## Product loop (decided)
 
 1. **Dashboard creates the Organization.** Mobile does not create orgs. First signup user is Admin; signup creates a `default` Group, default Policy (N=1), and one API Key (shown once / Settings).
-2. **Calling system** uses `CHECKPOINT_API_KEY` for that org. Approvals are listed only for the session’s org — a stale `.env` key from another org looks like an empty Approvals table.
+2. **Calling system** uses `CHECKPOINT_API_KEY` for that org. A stale `.env` key from another org creates requests nobody in this org will see (and its System shows 0 “Requests 30d”).
 3. **Humans** join via dashboard invite (Admin sets role, default Approver) → enroll email with app deeplink, or type email + OTP once in the app. Dashboard login keeps using OTP on every visit.
 4. **Decide** on mobile: hold Approve/Reject → biometric (Passcode fallback) → challenge nonce → decide → Receipt. Inbox polls; Expo push is alert-only and is re-sent to remaining approvers after each partial approve. Subsequent app opens unlock with Face ID / fingerprint (Passcode fallback).
 5. **Terminal** statuses: `approved` (quorum), `rejected` (any eligible reject), `timed_out`. Intermediate votes do not webhook.
@@ -37,7 +37,7 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 - **Mobile first session** is email + OTP once (or Enroll Link `checkpoint://login?token=…` via `POST /v1/auth/magic`). After that the User sets a 6-digit Passcode on the device. Later opens use Face ID / fingerprint; OTP is not asked again until they sign out.
 - **Dashboard OTP stays for web sign-in and signup.** It is not the Passcode and is not used to confirm Decisions.
 - **Roles:** Admin vs Approver. Only Admin mutates users/groups/policies/keys and sees the Settings tab. Cannot delete your own User; cannot delete the last Admin.
-- **API Keys** are hashed at rest with a stored `token_prefix`. Full secret is available at mint/signup; Settings shows remembered full key for the browser session or prefix for older keys. Mint “New” when `.env` is stale.
+- **API Keys** are hashed at rest with a stored `token_prefix`. Full secret is shown once at signup, when a System is registered, and when it is rotated (Users → Systems). Rotate when `.env` is stale.
 
 ## Mail and local dev (decided)
 
@@ -45,9 +45,9 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 - **`CHECKPOINT_DEV=1`** (or tests / `CHECKPOINT_DEV_OTP=1`): skip Resend; print OTP and enroll links in the API terminal. Default in `.env.example` for local work.
 - User runs API/dashboard/mobile themselves; do not assume a long-lived agent-started API.
 
-## Dashboard UX (decided)
+## Console UX (decided 2026-09-06, supersedes the previous dashboard)
 
-Tabs: Approvals, Users, Policies, Groups, **Settings (Admin only)**. Light/dark in the header. Sign out is an icon. Create actions are `+`. User/group rows use an edit-icon menu (re-enroll / edit name / assign group / delete; groups rename/delete). Policies have **name**, kind, **tier**, required approvals, **timeout (minutes)**, group — no kind placeholder; empty group select if no groups. Approvals rows show `Tier · Environment · Requester · Policy` above the title. Create toasts are green. Table columns use fixed layout.
+The desktop console follows the Claude Design canvas `Checkpoint Desktop.dc.html`: sidebar (Policies, Groups, Users → People / Systems, Settings, account menu), card tables, row menus, modals. It is **configuration only** — there is no Approvals tab; requests are decided on the phone. Policies carry quorum paths, a condition, an environment and an expiry; Systems replace raw API keys; Settings is an org document. Everything it forced onto the API is in [`adr/0002-desktop-console.md`](./adr/0002-desktop-console.md).
 
 ## Mobile UX (decided 2026-09-05)
 

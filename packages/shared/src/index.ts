@@ -19,6 +19,49 @@ export type Tier = (typeof TIERS)[number];
 
 export type Identifiers = Record<string, string>;
 
+/**
+ * Who may sit at the console and what they may do. `admin` = Org admin.
+ * `viewer` and `auditor` can never sign a Decision (see `canApprove`).
+ */
+export const USER_ROLES = ["admin", "policy_admin", "approver", "auditor", "viewer"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === "string" && (USER_ROLES as readonly string[]).includes(value);
+}
+
+/** Roles that may decide an Approval Request when nominated. */
+export function canApprove(role: string | undefined | null): boolean {
+  return role !== "viewer" && role !== "auditor";
+}
+
+/**
+ * One line of a quorum path: `n` approvals from members of `group_id`.
+ * A path is satisfied when every line is; a Policy is satisfied when any
+ * path is ("1 of Treasury Admins and 1 of Security Leads, or 2 of Treasury
+ * Admins").
+ */
+export type PolicyRequirement = { group_id: string; n: number };
+export type PolicyPath = PolicyRequirement[];
+
+export const CONDITION_OPS = ["always", "gt", "gte", "is", "in"] as const;
+export type ConditionOp = (typeof CONDITION_OPS)[number];
+
+export function isConditionOp(value: unknown): value is ConditionOp {
+  return typeof value === "string" && (CONDITION_OPS as readonly string[]).includes(value);
+}
+
+/**
+ * When a Policy requires a human. `always` ignores subject/value. Otherwise
+ * `subject` names an identifier the caller sends; if it is missing or cannot
+ * be compared the request still requires approval (fail closed).
+ */
+export type PolicyCondition = {
+  subject: string;
+  op: ConditionOp;
+  value: string;
+};
+
 export type PolicySnapshot = {
   group_id: string;
   name: string;
@@ -26,6 +69,35 @@ export type PolicySnapshot = {
   required_approvals: number;
   requester_can_approve: boolean;
   timeout_seconds: number;
+  /** Full quorum rule. Absent on rows created before the console redesign. */
+  paths?: PolicyPath[];
+};
+
+/** Org-wide console settings. Stored as one JSON document per Organization. */
+export type OrgSettings = {
+  environments: string[];
+  sso_only: boolean;
+  default_expiry_seconds: number;
+  escalation: "nothing" | "group_owner" | "security_channel";
+  remind_half: boolean;
+  require_attested: boolean;
+  critical_ignore_quiet: boolean;
+  audit_export: boolean;
+  retention_months: number;
+  export_destination: string;
+};
+
+export const DEFAULT_ORG_SETTINGS: OrgSettings = {
+  environments: ["Production", "Staging", "Sandbox"],
+  sso_only: false,
+  default_expiry_seconds: 45 * 60,
+  escalation: "nothing",
+  remind_half: true,
+  require_attested: false,
+  critical_ignore_quiet: true,
+  audit_export: false,
+  retention_months: 24,
+  export_destination: "",
 };
 
 export type Approval = {
@@ -47,6 +119,8 @@ export type Approval = {
   decided_at: string | null;
   decided_by: string | null;
   approved_count: number;
+  /** True when the Policy condition did not match and no human was asked. */
+  auto_approved?: boolean;
   policy: PolicySnapshot;
 };
 

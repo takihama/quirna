@@ -9,15 +9,19 @@ The tenant that owns users, groups, policies, API keys, and approval requests. S
 _Avoid_: Tenant, workspace, account
 
 **User**:
-A person belonging to one Organization, with a role of Admin or Approver. The same email may belong to multiple Organizations as separate Users.
+A person belonging to one Organization, with one Role. The same email may belong to multiple Organizations as separate Users.
 _Avoid_: Member, account, operator
 
+**Role**:
+What a User may do: Org admin (everything), Policy admin (policies and groups), Approver (decide only), Auditor and Viewer (read the Console, never decide). Only Org admin and Policy admin write in the Console.
+_Avoid_: Permission level, access level
+
 **Admin**:
-A User who may manage people, groups, policies, and API keys for their Organization in the dashboard.
+Short for Org admin — a User who may manage people, groups, policies, Systems and Settings for their Organization in the Console.
 _Avoid_: Owner (except informally for “first signup”)
 
 **Approver**:
-A User who may decide Approval Requests they are eligible for. Default role when invited.
+A User who may decide Approval Requests they are eligible for. Default role when invited. Auditors and Viewers can never approve, even when in a nominated Group.
 _Avoid_: Reviewer, signer
 
 **Group**:
@@ -25,8 +29,28 @@ A named set of Users used by a Policy to decide who is nominated to approve.
 _Avoid_: Team, role (role is Admin/Approver)
 
 **Policy**:
-Rules for an Approval Request: which Group is nominated, how many approvals are required, timeout, and whether the requester may approve. Kind Policies override the Organization default for a given Kind.
+Rules for an Approval Request: the Quorum Paths that nominate Groups, the Condition that decides whether a human is needed, the Environment it applies to, expiry, and whether the requester may approve. Kind Policies override the Organization default for a given Kind (and Environment).
 _Avoid_: Rule, workflow
+
+**Quorum Path**:
+One way to satisfy a Policy: a list of lines, each "n approvals from members of Group". A Policy holds one or more paths; any satisfied path approves the request ("1 of Treasury Admins and 1 of Security Leads, or 2 of Treasury Admins").
+_Avoid_: Approval chain, signature set, "required approvals" (that is the legacy single-line form)
+
+**Condition**:
+The "Require approval when" rule on a Policy: a subject (an identifier key), an operator (`always`, `>`, `≥`, `is`, `in`) and a value. When it does not match, the request is Auto-approved. Missing or incomparable values fail closed (a human is asked).
+_Avoid_: Trigger (informal only), filter, threshold alone
+
+**Auto-approved**:
+An Approval Request whose Policy Condition did not match: stored as `approved` with no Decision, webhook fired at once, never pushed to a phone and never listed in Activity.
+_Avoid_: Skipped, bypassed, silent approval
+
+**Console**:
+The desktop web app (`apps/dashboard`) where admins configure Policies, Groups, People, Systems and Settings. Configuration only — it never decides an Approval Request.
+_Avoid_: Dashboard (in new prose; the code path is still `apps/dashboard`), admin panel
+
+**System**:
+A calling service registered in the Console: a name, an Identifier, an Environment, the Kinds it may request, and one API Key shown once at registration or rotation. "Requests 30d" counts what it created.
+_Avoid_: Agent (in prose — a System may be an agent), integration, client, key alone
 
 **Kind**:
 A string label for the type of action being approved (for example `refund`, `treasury.withdraw`). Used to look up a Kind Policy, else the default Policy. The phone shows it humanised (`Treasury withdraw`).
@@ -37,7 +61,7 @@ Risk level of an Approval Request: `routine`, `elevated` or `critical`. Set on t
 _Avoid_: Severity, priority (that is the push field), risk level (informal only)
 
 **Environment**:
-Free-text deployment label a caller attaches to an Approval Request (`Production`, `Staging`). Display only; not part of Policy resolution.
+Deployment label (`Production`, `Staging`, `Sandbox` — the Organization's list lives in Settings). A caller attaches one to an Approval Request; a Kind Policy may be scoped to one, and a Policy scoped to "All" is the fallback for that Kind. A System also declares the Environment it runs in.
 _Avoid_: Env (in prose), stage
 
 **Requester Name**:
@@ -65,7 +89,7 @@ The caller-supplied id (often an email) of who initiated the action. Used for el
 _Avoid_: Originator (except in older docs)
 
 **API Key**:
-Org-scoped secret used by the SDK / calling system. Stored hashed; the full secret is shown only at mint/signup time.
+The secret behind a System. Stored hashed with a visible prefix; the full secret is shown only when the System is registered, rotated, or at signup.
 _Avoid_: Token (prefer Session Token or API Key)
 
 **Session**:

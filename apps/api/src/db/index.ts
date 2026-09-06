@@ -14,7 +14,8 @@ db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA foreign_keys = ON;");
 migrate(db);
 
-export type UserRole = "admin" | "approver";
+import type { UserRole } from "@checkpoint/shared";
+export type { UserRole };
 export type OrgRow = { id: string; name: string; created_at: string };
 export type UserRow = {
   id: string;
@@ -28,15 +29,35 @@ export type GroupRow = {
   id: string;
   org_id: string;
   name: string;
+  purpose?: string;
   created_at: string;
 };
 export type PolicyRow = {
+  id?: string;
+  kind?: string;
+  environment?: string;
   group_id: string;
   name: string;
   tier: string;
   required_approvals: number;
   requester_can_approve: number;
   timeout_seconds: number;
+  paths?: string;
+  condition_subject?: string;
+  condition_op?: string;
+  condition_value?: string;
+};
+export type ApiKeyRow = {
+  id: string;
+  org_id: string;
+  name: string;
+  identifier: string;
+  environment: string;
+  kinds: string;
+  token_prefix: string;
+  rotated_at: string;
+  last_used_at: string;
+  created_at: string;
 };
 export type ApprovalRow = {
   id: string;
@@ -54,6 +75,10 @@ export type ApprovalRow = {
   policy_name: string;
   policy_required_approvals: number;
   policy_requester_can_approve: number;
+  policy_paths: string;
+  api_key_id: string;
+  auto_approved: number;
+  reminded_at: string | null;
   timeout_at: string;
   event_id: string | null;
   callback_attempts: number;

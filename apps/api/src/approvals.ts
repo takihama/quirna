@@ -11,10 +11,32 @@ import {
 import { audit } from "./audit";
 import { validateCallbackUrl } from "./allowlist";
 import { config } from "./config";
-import { isEligible, tierOf } from "./policy";
+import {
+  conditionRequiresApproval,
+  effectiveTimeoutSeconds,
+  isEligible,
+  parsePaths,
+  pathGroupIds,
+  quorumReached,
+  resolvePolicy,
+  tierOf,
+} from "./policy";
 import { db, type ApprovalRow, type UserRow } from "./db";
 import { id, nowIso, sha256Hex } from "./ids";
-import { resolvePolicy } from "./policy";
+import { getOrgSettings } from "./settings";
+import type { PolicyPath } from "@checkpoint/shared";
+
+/** Quorum rule snapshotted on the request (legacy rows: one group, N approvals). */
+export function pathsOf(row: ApprovalRow): PolicyPath[] {
+  return parsePaths(row.policy_paths, {
+    group_id: row.policy_group_id,
+    required_approvals: row.policy_required_approvals,
+  });
+}
+
+function nominatedGroupIds(row: ApprovalRow): string[] {
+  return pathGroupIds(pathsOf(row));
+}
 
 /**
  * Display name for a requester. Prefers what the caller sent, then a User in
@@ -68,6 +90,7 @@ export function rowToApproval(row: ApprovalRow): Approval {
     decided_at: row.decided_at,
     decided_by: row.decided_by,
     approved_count: approvedCount,
+    auto_approved: row.auto_approved === 1,
     policy: {
       group_id: row.policy_group_id,
       name: row.policy_name || row.kind,
@@ -77,6 +100,7 @@ export function rowToApproval(row: ApprovalRow): Approval {
       timeout_seconds: Math.round(
         (Date.parse(row.timeout_at) - Date.parse(row.created_at)) / 1000,
       ),
+      paths: pathsOf(row),
     },
   };
 }
@@ -87,9 +111,15 @@ function allowInsecure(): boolean {
 
 const MAX_LABEL = 120;
 
+export type CreateApprovalOptions = {
+  /** System (API key) that asked; recorded for the console's "Requests 30d". */
+  apiKeyId?: string;
+};
+
 export function createApproval(
   orgId: string,
   input: CreateApprovalInput,
+  options: CreateApprovalOptions = {},
 ): { approval: Approval } | { error: string; status: number } {
   if (!input.kind?.trim()) return { error: "kind is required", status: 400 };
   if (!input.message?.trim()) return { error: "message is required", status: 400 };
@@ -114,12 +144,12 @@ export function createApproval(
     return { error: "requester_name must be a string", status: 400 };
   }
 
-  const policy = resolvePolicy(orgId, input.kind.trim());
+  const environment = (input.environment ?? "").trim().slice(0, MAX_LABEL);
+  const policy = resolvePolicy(orgId, input.kind.trim(), environment);
   if ("error" in policy) return { error: policy.error, status: 400 };
 
   // The Policy sets the floor; a caller may flag a request as riskier, never safer.
   const tier = input.tier ? maxTier(policy.tier, input.tier) : policy.tier;
-  const environment = (input.environment ?? "").trim().slice(0, MAX_LABEL);
   const requesterName = requesterDisplayName(
     orgId,
     input.requester_id.trim(),
@@ -143,17 +173,23 @@ export function createApproval(
 
   const created = nowIso();
   const timeoutAt = new Date(
-    Date.parse(created) + policy.timeout_seconds * 1000,
+    Date.parse(created) + effectiveTimeoutSeconds(policy.timeout_seconds) * 1000,
   ).toISOString();
   const approvalId = id("apr");
+
+  // A Policy whose condition does not match this request needs no human:
+  // record it as approved by nobody so the caller (and the audit log) still
+  // see it, but no phone is paged and Activity never lists it.
+  const needsHuman = conditionRequiresApproval(policy.condition, input.identifiers);
 
   db.query(
     `INSERT INTO approval_requests (
       id, org_id, kind, identifiers, message, requester_id, requester_name, environment, tier,
       status, callback_url,
       policy_group_id, policy_name, policy_required_approvals, policy_requester_can_approve,
+      policy_paths, api_key_id, auto_approved, event_id, decided_at,
       timeout_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     approvalId,
     orgId,
@@ -164,16 +200,25 @@ export function createApproval(
     requesterName,
     environment,
     tier,
+    needsHuman ? "pending" : "approved",
     callbackUrl,
     policy.group_id,
     policy.name,
     policy.required_approvals,
     policy.requester_can_approve ? 1 : 0,
+    JSON.stringify(policy.paths),
+    options.apiKeyId ?? "",
+    needsHuman ? 0 : 1,
+    needsHuman ? null : id("evt"),
+    needsHuman ? null : created,
     timeoutAt,
     created,
   );
 
   audit(orgId, "created", { kind: input.kind, tier, environment }, approvalId);
+  if (!needsHuman) {
+    audit(orgId, "auto_approved", { condition: policy.condition }, approvalId);
+  }
   const row = db
     .query(`SELECT * FROM approval_requests WHERE id = ?`)
     .get(approvalId) as ApprovalRow;
@@ -206,7 +251,7 @@ export function inboxFor(user: UserRow): Approval[] {
       return isEligible(
         user,
         row.requester_id,
-        row.policy_group_id,
+        nominatedGroupIds(row),
         row.policy_requester_can_approve === 1,
       );
     })
@@ -221,30 +266,36 @@ export function inboxFor(user: UserRow): Approval[] {
  * screen.
  */
 export function activityFor(user: UserRow, limit = 100): ActivityItem[] {
-  const rows = db
+  const myGroups = new Set(
+    (
+      db
+        .query(`SELECT group_id FROM group_memberships WHERE user_id = ?`)
+        .all(user.id) as { group_id: string }[]
+    ).map((m) => m.group_id),
+  );
+  const candidates = db
     .query(
       `SELECT a.*, d.decision AS my_decision, d.created_at AS my_decided_at
        FROM approval_requests a
        LEFT JOIN decisions d ON d.approval_id = a.id AND d.user_id = ?
        WHERE a.org_id = ?
-         AND (
-           a.status != 'pending'
-           AND (
-             d.id IS NOT NULL
-             OR EXISTS (
-               SELECT 1 FROM group_memberships m
-               WHERE m.group_id = a.policy_group_id AND m.user_id = ?
-             )
-           )
-           OR (a.status = 'pending' AND d.id IS NOT NULL)
-         )
+         AND a.auto_approved = 0
+         AND (a.status != 'pending' OR d.id IS NOT NULL)
        ORDER BY COALESCE(a.decided_at, d.created_at) DESC
        LIMIT ?`,
     )
-    .all(user.id, user.org_id, user.id, limit) as (ApprovalRow & {
+    .all(user.id, user.org_id, limit * 4) as (ApprovalRow & {
     my_decision: string | null;
     my_decided_at: string | null;
   })[];
+
+  const rows = candidates
+    .filter(
+      (row) =>
+        row.my_decision !== null ||
+        nominatedGroupIds(row).some((groupId) => myGroups.has(groupId)),
+    )
+    .slice(0, limit);
 
   return rows.map((row) => ({
     id: row.id,
@@ -327,15 +378,17 @@ export function listForOrg(orgId: string): DashboardApproval[] {
          ORDER BY d.created_at ASC`,
       )
       .all(row.id) as DashboardDecision[];
+    const groupIds = nominatedGroupIds(row);
     const members = db
       .query(
-        `SELECT u.id AS user_id, u.email, u.name
+        `SELECT DISTINCT u.id AS user_id, u.email, u.name
          FROM group_memberships m
          JOIN users u ON u.id = m.user_id
-         WHERE m.group_id = ?
+         WHERE m.group_id IN (${groupIds.map(() => "?").join(",")})
+           AND u.role NOT IN ('viewer', 'auditor')
          ORDER BY u.name, u.email`,
       )
-      .all(row.policy_group_id) as DashboardApprover[];
+      .all(...groupIds) as DashboardApprover[];
     const decided = new Map(decisions.map((d) => [d.user_id, d]));
     const requesterCanApprove = row.policy_requester_can_approve === 1;
     const waiting = members.filter((member) => {
@@ -391,7 +444,7 @@ export function createChallenge(user: UserRow, approvalId: string): { nonce: str
     !isEligible(
       user,
       row.requester_id,
-      row.policy_group_id,
+      nominatedGroupIds(row),
       row.policy_requester_can_approve === 1,
     )
   ) {
@@ -439,7 +492,7 @@ export function applyDecision(
     !isEligible(
       user,
       row.requester_id,
-      row.policy_group_id,
+      nominatedGroupIds(row),
       row.policy_requester_can_approve === 1,
     )
   ) {
@@ -469,12 +522,10 @@ export function applyDecision(
   } else {
     const yeses = (
       db
-        .query(
-          `SELECT COUNT(*) AS n FROM decisions WHERE approval_id = ? AND decision = 'approved'`,
-        )
-        .get(approvalId) as { n: number }
-    ).n;
-    if (yeses >= row.policy_required_approvals) {
+        .query(`SELECT user_id FROM decisions WHERE approval_id = ? AND decision = 'approved'`)
+        .all(approvalId) as { user_id: string }[]
+    ).map((d) => d.user_id);
+    if (quorumReached(pathsOf(row), yeses)) {
       db.query(
         `UPDATE approval_requests
          SET status = 'approved', decided_at = ?, decided_by = ?, event_id = ?
@@ -511,4 +562,29 @@ export function expireTimeouts(now = nowIso()): Approval[] {
     expired.push(rowToApproval(updated));
   }
   return expired;
+}
+
+/**
+ * Pending requests past half of their window that have not been reminded
+ * yet, for Organizations with "Remind outstanding approvers" on. Marks them
+ * reminded so each request nags at most once.
+ */
+export function dueReminders(now = nowIso()): Approval[] {
+  const rows = db
+    .query(
+      `SELECT * FROM approval_requests
+       WHERE status = 'pending' AND reminded_at IS NULL AND auto_approved = 0`,
+    )
+    .all() as ApprovalRow[];
+  const due: Approval[] = [];
+  const nowMs = Date.parse(now);
+  for (const row of rows) {
+    const half = (Date.parse(row.created_at) + Date.parse(row.timeout_at)) / 2;
+    if (nowMs < half) continue;
+    db.query(`UPDATE approval_requests SET reminded_at = ? WHERE id = ?`).run(now, row.id);
+    if (!getOrgSettings(row.org_id).remind_half) continue;
+    audit(row.org_id, "reminded", {}, row.id);
+    due.push(rowToApproval(row));
+  }
+  return due;
 }

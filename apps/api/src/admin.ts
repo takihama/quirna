@@ -1,8 +1,15 @@
-import type { Tier } from "@checkpoint/shared";
-import { db, type GroupRow, type OrgRow, type UserRow } from "./db";
-import { createInvite, deliverOtp, mintApiKey, requireAdmin } from "./auth";
+import {
+  isUserRole,
+  type ConditionOp,
+  type PolicyCondition,
+  type PolicyPath,
+  type Tier,
+  type UserRole,
+} from "@checkpoint/shared";
+import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
+import { createInvite, deliverOtp, mintSystem, normalizeKinds, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
-import { tierOf } from "./policy";
+import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
 import { buildSlackInstallUrl, registerSlackIntegration } from "./slack";
 
 export function findOrgByName(name: string): OrgRow | undefined {
@@ -33,12 +40,42 @@ export function createOrg(name: string): OrgRow {
   return org;
 }
 
-export function createGroup(orgId: string, name: string): GroupRow {
-  const group = { id: id("grp"), org_id: orgId, name, created_at: nowIso() };
+export function createGroup(orgId: string, name: string, purpose = ""): GroupRow {
+  const group = { id: id("grp"), org_id: orgId, name, purpose: purpose.trim(), created_at: nowIso() };
   db.query(
-    `INSERT INTO groups (id, org_id, name, created_at) VALUES (?, ?, ?, ?)`,
-  ).run(group.id, group.org_id, group.name, group.created_at);
+    `INSERT INTO groups (id, org_id, name, purpose, created_at) VALUES (?, ?, ?, ?, ?)`,
+  ).run(group.id, group.org_id, group.name, group.purpose, group.created_at);
   return group;
+}
+
+/** Replace a user's group set (the console's multi-group picker). */
+export function setUserGroups(orgId: string, userId: string, groupIds: string[]): void {
+  db.query(
+    `DELETE FROM group_memberships
+     WHERE user_id = ?
+       AND group_id IN (SELECT id FROM groups WHERE org_id = ?)`,
+  ).run(userId, orgId);
+  for (const groupId of new Set(groupIds)) addMember(groupId, userId);
+}
+
+export function updateUserRole(
+  orgId: string,
+  userId: string,
+  role: unknown,
+): { ok: true } | { error: string; status: number } {
+  if (!isUserRole(role)) return { error: "invalid role", status: 400 };
+  const user = db
+    .query(`SELECT id, role FROM users WHERE id = ? AND org_id = ?`)
+    .get(userId, orgId) as { id: string; role: UserRole } | undefined;
+  if (!user) return { error: "not found", status: 404 };
+  if (user.role === "admin" && role !== "admin") {
+    const admins = db
+      .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
+      .get(orgId) as { n: number };
+    if (admins.n <= 1) return { error: "cannot demote the last admin", status: 409 };
+  }
+  db.query(`UPDATE users SET role = ? WHERE id = ? AND org_id = ?`).run(role, userId, orgId);
+  return { ok: true };
 }
 
 export function addMember(groupId: string, userId: string): void {
@@ -110,19 +147,21 @@ export function renameGroup(
   orgId: string,
   groupId: string,
   name: string,
+  purpose?: string,
 ): { ok: true } | { error: string; status: number } {
   const trimmed = name.trim();
   if (!trimmed) return { error: "name is required", status: 400 };
   const group = db
-    .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-    .get(groupId, orgId);
+    .query(`SELECT id, purpose FROM groups WHERE id = ? AND org_id = ?`)
+    .get(groupId, orgId) as { id: string; purpose: string } | undefined;
   if (!group) return { error: "not found", status: 404 };
   const clash = db
     .query(`SELECT id FROM groups WHERE org_id = ? AND name = ? AND id != ?`)
     .get(orgId, trimmed, groupId);
   if (clash) return { error: "a group with that name already exists", status: 409 };
-  db.query(`UPDATE groups SET name = ? WHERE id = ? AND org_id = ?`).run(
+  db.query(`UPDATE groups SET name = ?, purpose = ? WHERE id = ? AND org_id = ?`).run(
     trimmed,
+    purpose !== undefined ? purpose.trim() : group.purpose,
     groupId,
     orgId,
   );
@@ -137,9 +176,9 @@ export function deleteGroup(
     .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
     .get(groupId, orgId);
   if (!group) return { error: "not found", status: 404 };
-  const usedByPolicy = db
-    .query(`SELECT id FROM kind_policies WHERE org_id = ? AND group_id = ?`)
-    .get(orgId, groupId);
+  const usedByPolicy = listKindPolicies(orgId).some((policy) =>
+    policy.paths.some((path) => path.some((line) => line.group_id === groupId)),
+  );
   if (usedByPolicy) return { error: "group is used by a policy", status: 409 };
   const usedByDefault = db
     .query(`SELECT org_id FROM org_default_policies WHERE org_id = ? AND group_id = ?`)
@@ -178,6 +217,19 @@ export function setDefaultPolicy(
   );
 }
 
+export type KindPolicyOptions = {
+  /** '' (or omitted) = applies to every environment. */
+  environment?: string;
+  /** Full quorum rule; defaults to one line of `groupId` × `requiredApprovals`. */
+  paths?: PolicyPath[];
+  condition?: Partial<PolicyCondition>;
+};
+
+/**
+ * Create or replace the Policy for (kind, environment). `groupId` and
+ * `requiredApprovals` remain the legacy single-line rule and mirror the
+ * first line of `paths` so older callers and the phone keep working.
+ */
 export function upsertKindPolicy(
   orgId: string,
   kind: string,
@@ -187,30 +239,179 @@ export function upsertKindPolicy(
   timeoutSeconds: number,
   name = "",
   tier: Tier = "routine",
-): void {
+  options: KindPolicyOptions = {},
+): { id: string } {
   const policyName = name.trim() || kind;
+  const paths = normalizePaths(options.paths);
+  const effectivePaths = paths.length
+    ? paths
+    : [[{ group_id: groupId, n: Math.max(1, Math.floor(requiredApprovals) || 1) }]];
+  const primary = effectivePaths[0]![0]!;
+  const environment = (options.environment ?? "").trim();
+  const condition = normalizeCondition(options.condition);
+  const policyId = id("knd");
   db.query(
     `INSERT INTO kind_policies
-      (id, org_id, kind, name, group_id, required_approvals, requester_can_approve, timeout_seconds, tier)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(org_id, kind) DO UPDATE SET
+      (id, org_id, kind, name, environment, group_id, required_approvals, requester_can_approve,
+       timeout_seconds, tier, paths, condition_subject, condition_op, condition_value, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(org_id, kind, environment) DO UPDATE SET
       name = excluded.name,
       group_id = excluded.group_id,
       required_approvals = excluded.required_approvals,
       requester_can_approve = excluded.requester_can_approve,
       timeout_seconds = excluded.timeout_seconds,
-      tier = excluded.tier`,
+      tier = excluded.tier,
+      paths = excluded.paths,
+      condition_subject = excluded.condition_subject,
+      condition_op = excluded.condition_op,
+      condition_value = excluded.condition_value`,
   ).run(
-    id("knd"),
+    policyId,
     orgId,
     kind,
     policyName,
-    groupId,
-    requiredApprovals,
+    environment,
+    primary.group_id,
+    primary.n,
     requesterCanApprove ? 1 : 0,
-    timeoutSeconds,
+    Math.max(0, Math.floor(timeoutSeconds) || 0),
     tierOf(tier),
+    JSON.stringify(effectivePaths),
+    condition.subject,
+    condition.op,
+    condition.value,
+    nowIso(),
   );
+  const row = db
+    .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ?`)
+    .get(orgId, kind, environment) as { id: string };
+  return { id: row.id };
+}
+
+export function normalizeCondition(value: Partial<PolicyCondition> | undefined): PolicyCondition {
+  const op: ConditionOp = conditionOpOf(value?.op);
+  return {
+    subject: op === "always" ? "" : String(value?.subject ?? "").trim().slice(0, 80),
+    op,
+    value: op === "always" ? "" : String(value?.value ?? "").trim().slice(0, 200),
+  };
+}
+
+export type KindPolicyView = {
+  id: string;
+  kind: string;
+  name: string;
+  environment: string;
+  tier: Tier;
+  group_id: string;
+  required_approvals: number;
+  requester_can_approve: boolean;
+  timeout_seconds: number;
+  paths: PolicyPath[];
+  condition: PolicyCondition;
+};
+
+export function listKindPolicies(orgId: string): KindPolicyView[] {
+  const rows = db
+    .query(
+      `SELECT id, kind, name, environment, tier, group_id, required_approvals, requester_can_approve,
+              timeout_seconds, paths, condition_subject, condition_op, condition_value
+       FROM kind_policies WHERE org_id = ? ORDER BY name, kind, environment`,
+    )
+    .all(orgId) as Required<PolicyRow>[];
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    name: row.name || row.kind,
+    environment: row.environment,
+    tier: tierOf(row.tier),
+    group_id: row.group_id,
+    required_approvals: row.required_approvals,
+    requester_can_approve: row.requester_can_approve === 1,
+    timeout_seconds: row.timeout_seconds,
+    paths: parsePaths(row.paths, row),
+    condition: {
+      subject: row.condition_subject,
+      op: conditionOpOf(row.condition_op),
+      value: row.condition_value,
+    },
+  }));
+}
+
+export function findKindPolicy(orgId: string, policyId: string): KindPolicyView | undefined {
+  return listKindPolicies(orgId).find((policy) => policy.id === policyId);
+}
+
+export function deleteKindPolicy(
+  orgId: string,
+  policyId: string,
+): { ok: true } | { error: string; status: number } {
+  const row = db
+    .query(`SELECT id FROM kind_policies WHERE id = ? AND org_id = ?`)
+    .get(policyId, orgId);
+  if (!row) return { error: "not found", status: 404 };
+  db.query(`DELETE FROM kind_policies WHERE id = ?`).run(policyId);
+  return { ok: true };
+}
+
+/** Edit an existing Policy in place (the id survives, kind/env may change). */
+export function updateKindPolicy(
+  orgId: string,
+  policyId: string,
+  patch: {
+    kind?: string;
+    name?: string;
+    environment?: string;
+    tier?: unknown;
+    requester_can_approve?: boolean;
+    timeout_seconds?: number;
+    paths?: unknown;
+    condition?: Partial<PolicyCondition>;
+  },
+): { ok: true } | { error: string; status: number } {
+  const current = findKindPolicy(orgId, policyId);
+  if (!current) return { error: "not found", status: 404 };
+  const kind = (patch.kind ?? current.kind).trim();
+  if (!kind) return { error: "kind is required", status: 400 };
+  const name = (patch.name ?? current.name).trim();
+  if (!name) return { error: "name is required", status: 400 };
+  const environment = (patch.environment ?? current.environment).trim();
+  const paths = patch.paths !== undefined ? normalizePaths(patch.paths) : current.paths;
+  if (!paths.length) return { error: "at least one approver group is required", status: 400 };
+  for (const line of paths.flat()) {
+    const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(line.group_id, orgId);
+    if (!group) return { error: "group not found", status: 404 };
+  }
+  const clash = db
+    .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ? AND id != ?`)
+    .get(orgId, kind, environment, policyId);
+  if (clash) return { error: "a policy for that action and environment already exists", status: 409 };
+  const condition = normalizeCondition(patch.condition ?? current.condition);
+  const primary = paths[0]![0]!;
+  db.query(
+    `UPDATE kind_policies SET
+       kind = ?, name = ?, environment = ?, tier = ?, group_id = ?, required_approvals = ?,
+       requester_can_approve = ?, timeout_seconds = ?, paths = ?,
+       condition_subject = ?, condition_op = ?, condition_value = ?
+     WHERE id = ? AND org_id = ?`,
+  ).run(
+    kind,
+    name,
+    environment,
+    tierOf(patch.tier ?? current.tier),
+    primary.group_id,
+    primary.n,
+    (patch.requester_can_approve ?? current.requester_can_approve) ? 1 : 0,
+    Math.max(0, Math.floor(patch.timeout_seconds ?? current.timeout_seconds) || 0),
+    JSON.stringify(paths),
+    condition.subject,
+    condition.op,
+    condition.value,
+    policyId,
+    orgId,
+  );
+  return { ok: true };
 }
 
 export function addAllowlist(orgId: string, urlPrefix: string): void {
@@ -267,7 +468,11 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
 
   if (req.method === "POST" && url.pathname === "/v1/admin/groups") {
     const existing = findGroupByName(str("org_id"), str("name"));
-    return Response.json(existing ?? createGroup(str("org_id"), str("name")));
+    if (existing && str("purpose")) {
+      db.query(`UPDATE groups SET purpose = ? WHERE id = ?`).run(str("purpose").trim(), existing.id);
+      existing.purpose = str("purpose").trim();
+    }
+    return Response.json(existing ?? createGroup(str("org_id"), str("name"), str("purpose")));
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/groups/members") {
@@ -280,7 +485,7 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
     const email = str("email");
     const result = createInvite(orgId, email, {
       name: typeof body.name === "string" ? body.name : undefined,
-      role: body.role === "admin" || body.role === "approver" ? body.role : undefined,
+      role: isUserRole(body.role) ? body.role : undefined,
     });
     const policy = db
       .query(`SELECT group_id FROM org_default_policies WHERE org_id = ?`)
@@ -310,7 +515,7 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/policies/kind") {
-    upsertKindPolicy(
+    const created = upsertKindPolicy(
       str("org_id"),
       str("kind"),
       str("group_id"),
@@ -319,8 +524,17 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
       Number(body.timeout_seconds ?? 14400),
       str("name") || str("kind"),
       tierOf(body.tier),
+      {
+        environment: str("environment"),
+        paths: normalizePaths(body.paths),
+        condition: {
+          subject: str("condition_subject"),
+          op: conditionOpOf(body.condition_op),
+          value: str("condition_value"),
+        },
+      },
     );
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, id: created.id });
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/allowlist") {
@@ -329,8 +543,12 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/api-keys") {
-    const token = mintApiKey(str("org_id"), str("name") || "default");
-    return Response.json({ token });
+    const minted = mintSystem(str("org_id"), str("name") || "default", {
+      identifier: str("identifier"),
+      environment: str("environment"),
+      kinds: normalizeKinds(body.kinds),
+    });
+    return Response.json({ token: minted.token, id: minted.id });
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/slack-integrations") {

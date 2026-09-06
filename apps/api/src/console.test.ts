@@ -1,0 +1,446 @@
+/**
+ * Behaviour the desktop console (docs/adr/0002-desktop-console.md) added to
+ * the API: quorum paths, conditions, environments, roles, systems, settings.
+ */
+import { afterEach, expect, test } from "bun:test";
+import {
+  addMember,
+  createGroup,
+  createOrg,
+  setDefaultPolicy,
+  upsertKindPolicy,
+} from "./admin";
+import { activityFor, applyDecision, createApproval, inboxFor } from "./approvals";
+import { createInvite } from "./auth";
+import { pushTargets } from "./callbacks";
+import { db, type UserRow } from "./db";
+import { conditionRequiresApproval, resolvePolicy } from "./policy";
+import { handle } from "./routes";
+
+afterEach(() => {
+  db.exec(`
+    DELETE FROM decisions;
+    DELETE FROM decide_challenges;
+    DELETE FROM approval_requests;
+    DELETE FROM audit_events;
+    DELETE FROM group_memberships;
+    DELETE FROM kind_policies;
+    DELETE FROM org_default_policies;
+    DELETE FROM endpoint_allowlist;
+    DELETE FROM groups;
+    DELETE FROM sessions;
+    DELETE FROM devices;
+    DELETE FROM invites;
+    DELETE FROM otps;
+    DELETE FROM api_keys;
+    DELETE FROM org_settings;
+    DELETE FROM magic_links;
+    DELETE FROM users;
+    DELETE FROM orgs;
+  `);
+});
+
+function user(id: string, orgId: string, email: string, role: UserRow["role"] = "approver"): UserRow {
+  return { id, org_id: orgId, email, role, created_at: "" };
+}
+
+async function adminSession(orgId: string, email: string) {
+  process.env.CHECKPOINT_DEV_OTP = "1";
+  const requested = await handle(
+    new Request("http://checkpoint.test/v1/auth/otp/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, org_id: orgId }),
+    }),
+  );
+  const { dev_otp } = (await requested.json()) as { dev_otp: string };
+  const verified = await handle(
+    new Request("http://checkpoint.test/v1/auth/otp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, code: dev_otp }),
+    }),
+  );
+  const { token } = (await verified.json()) as { token: string };
+  return { authorization: `Bearer ${token}`, "content-type": "application/json" };
+}
+
+test("quorum: 1 of Treasury and 1 of Security, or 2 of Treasury", () => {
+  const org = createOrg("Quorum");
+  const treasury = createGroup(org.id, "Treasury Admins");
+  const security = createGroup(org.id, "Security Leads");
+  const alice = createInvite(org.id, "alice@q.test");
+  const bob = createInvite(org.id, "bob@q.test");
+  const carol = createInvite(org.id, "carol@q.test");
+  addMember(treasury.id, alice.userId);
+  addMember(treasury.id, carol.userId);
+  addMember(security.id, bob.userId);
+  setDefaultPolicy(org.id, treasury.id, 1, false, 600);
+  upsertKindPolicy(org.id, "treasury.withdraw", treasury.id, 1, false, 2700, "Large Withdrawal", "critical", {
+    paths: [
+      [
+        { group_id: treasury.id, n: 1 },
+        { group_id: security.id, n: 1 },
+      ],
+      [{ group_id: treasury.id, n: 2 }],
+    ],
+  });
+
+  const resolved = resolvePolicy(org.id, "treasury.withdraw");
+  if ("error" in resolved) throw new Error(resolved.error);
+  expect(resolved.required_approvals).toBe(2);
+  expect(resolved.paths).toHaveLength(2);
+
+  const input = {
+    kind: "treasury.withdraw",
+    identifiers: { amount: "250000" },
+    message: "Withdraw",
+    requester_id: "agent@q.test",
+  };
+
+  // Path A: treasury + security.
+  const first = createApproval(org.id, input);
+  if ("error" in first) throw new Error(first.error);
+  expect(first.approval.policy.paths).toHaveLength(2);
+  // Everyone in either group is nominated.
+  expect(inboxFor(user(bob.userId, org.id, "bob@q.test")).map((a) => a.id)).toEqual([first.approval.id]);
+  const a1 = applyDecision(user(alice.userId, org.id, "alice@q.test"), first.approval.id, "approved");
+  if ("error" in a1) throw new Error(a1.error);
+  expect(a1.becameTerminal).toBe(false);
+  expect(a1.approval.status).toBe("pending");
+  const b1 = applyDecision(user(bob.userId, org.id, "bob@q.test"), first.approval.id, "approved");
+  if ("error" in b1) throw new Error(b1.error);
+  expect(b1.becameTerminal).toBe(true);
+  expect(b1.approval.status).toBe("approved");
+
+  // Path B: two treasury admins, no security lead.
+  const second = createApproval(org.id, input);
+  if ("error" in second) throw new Error(second.error);
+  applyDecision(user(alice.userId, org.id, "alice@q.test"), second.approval.id, "approved");
+  const c2 = applyDecision(user(carol.userId, org.id, "carol@q.test"), second.approval.id, "approved");
+  if ("error" in c2) throw new Error(c2.error);
+  expect(c2.approval.status).toBe("approved");
+});
+
+test("condition: requests below the threshold are approved without paging anyone", () => {
+  const org = createOrg("Condition");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@c.test");
+  addMember(group.id, alice.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 600);
+  upsertKindPolicy(org.id, "treasury.withdraw", group.id, 1, false, 2700, "Large Withdrawal", "critical", {
+    condition: { subject: "amount", op: "gt", value: "100,000 USDC" },
+  });
+
+  const small = createApproval(org.id, {
+    kind: "treasury.withdraw",
+    identifiers: { amount: "5,000.00 USDC" },
+    message: "Small",
+    requester_id: "agent@c.test",
+  });
+  if ("error" in small) throw new Error(small.error);
+  expect(small.approval.status).toBe("approved");
+  expect(small.approval.auto_approved).toBe(true);
+  expect(small.approval.decided_by).toBeNull();
+  expect(pushTargets(small.approval)).toEqual([]);
+  const me = user(alice.userId, org.id, "alice@c.test");
+  expect(inboxFor(me)).toEqual([]);
+  expect(activityFor(me)).toEqual([]);
+
+  const large = createApproval(org.id, {
+    kind: "treasury.withdraw",
+    identifiers: { amount: "250,000.00 USDC" },
+    message: "Large",
+    requester_id: "agent@c.test",
+  });
+  if ("error" in large) throw new Error(large.error);
+  expect(large.approval.status).toBe("pending");
+  expect(large.approval.auto_approved).toBe(false);
+
+  // Missing subject fails closed.
+  const unknown = createApproval(org.id, {
+    kind: "treasury.withdraw",
+    identifiers: { to: "0xabc" },
+    message: "No amount",
+    requester_id: "agent@c.test",
+  });
+  if ("error" in unknown) throw new Error(unknown.error);
+  expect(unknown.approval.status).toBe("pending");
+});
+
+test("condition operators", () => {
+  const ids = { amount: "1,500", scope: "customers.profile · pii", env: "Production" };
+  expect(conditionRequiresApproval({ subject: "", op: "always", value: "" }, ids)).toBe(true);
+  expect(conditionRequiresApproval({ subject: "amount", op: "gte", value: "1500" }, ids)).toBe(true);
+  expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "1500" }, ids)).toBe(false);
+  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "production" }, ids)).toBe(true);
+  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "staging" }, ids)).toBe(false);
+  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "pii, secrets" }, ids)).toBe(true);
+  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "billing" }, ids)).toBe(false);
+  expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "abc" }, ids)).toBe(true);
+});
+
+test("environment picks the matching policy, then the catch-all, then the default", () => {
+  const org = createOrg("Env");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@e.test");
+  addMember(group.id, alice.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 600);
+  upsertKindPolicy(org.id, "keys.rotate", group.id, 1, false, 3600, "Rotation anywhere", "routine");
+  upsertKindPolicy(org.id, "keys.rotate", group.id, 2, false, 1800, "Rotation in prod", "critical", {
+    environment: "Production",
+  });
+
+  const prod = resolvePolicy(org.id, "keys.rotate", "production");
+  if ("error" in prod) throw new Error(prod.error);
+  expect(prod.name).toBe("Rotation in prod");
+  const staging = resolvePolicy(org.id, "keys.rotate", "Staging");
+  if ("error" in staging) throw new Error(staging.error);
+  expect(staging.name).toBe("Rotation anywhere");
+  const other = resolvePolicy(org.id, "unknown.kind", "Production");
+  if ("error" in other) throw new Error(other.error);
+  expect(other.name).toBe("Default policy");
+});
+
+test("viewers and auditors are never nominated", () => {
+  const org = createOrg("Roles");
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, "alice@r.test", { role: "approver" });
+  const leo = createInvite(org.id, "leo@r.test", { role: "viewer" });
+  addMember(group.id, alice.userId);
+  addMember(group.id, leo.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 600);
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund",
+    requester_id: "agent@r.test",
+  });
+  if ("error" in created) throw new Error(created.error);
+  expect(inboxFor(user(leo.userId, org.id, "leo@r.test", "viewer"))).toEqual([]);
+  const denied = applyDecision(user(leo.userId, org.id, "leo@r.test", "viewer"), created.approval.id, "approved");
+  expect("error" in denied && denied.status).toBe(403);
+  expect(inboxFor(user(alice.userId, org.id, "alice@r.test"))).toHaveLength(1);
+});
+
+test("systems: allowed kinds are enforced, requests are counted, rotation revokes the old secret", async () => {
+  const org = createOrg("Systems");
+  const group = createGroup(org.id, "ops");
+  const admin = createInvite(org.id, "admin@s.test", { role: "admin" });
+  addMember(group.id, admin.userId);
+  setDefaultPolicy(org.id, group.id, 1, true, 600);
+  const headers = await adminSession(org.id, "admin@s.test");
+
+  const created = await handle(
+    new Request("http://checkpoint.test/v1/dashboard/systems", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: "Treasury Agent",
+        identifier: "treasury-agent@northwind",
+        environment: "Production",
+        kinds: ["treasury.withdraw"],
+      }),
+    }),
+  );
+  expect(created.status).toBe(200);
+  const system = (await created.json()) as { id: string; token: string };
+  expect(system.token.startsWith("ck_")).toBe(true);
+
+  const keyHeaders = { authorization: `Bearer ${system.token}`, "content-type": "application/json" };
+  const denied = await handle(
+    new Request("http://checkpoint.test/v1/approvals", {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ kind: "refund", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+    }),
+  );
+  expect(denied.status).toBe(403);
+  const allowed = await handle(
+    new Request("http://checkpoint.test/v1/approvals", {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        kind: "treasury.withdraw",
+        identifiers: {},
+        message: "Withdraw",
+        requester_id: "a@s.test",
+      }),
+    }),
+  );
+  expect(allowed.status).toBe(201);
+
+  const listed = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const { systems } = (await listed.json()) as {
+    systems: { id: string; requests_30d: number; kinds: string[]; rotate_soon: boolean }[];
+  };
+  expect(systems[0]?.requests_30d).toBe(1);
+  expect(systems[0]?.kinds).toEqual(["treasury.withdraw"]);
+  expect(systems[0]?.rotate_soon).toBe(false);
+
+  const rotated = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/rotate`, {
+      method: "POST",
+      headers,
+    }),
+  );
+  const { token: fresh } = (await rotated.json()) as { token: string };
+  expect(fresh).not.toBe(system.token);
+  const stale = await handle(
+    new Request("http://checkpoint.test/v1/approvals", {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+    }),
+  );
+  expect(stale.status).toBe(401);
+
+  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const data = (await overview.json()) as { systems: unknown[]; settings: { environments: string[] } };
+  expect(data.systems).toHaveLength(1);
+  expect(data.settings.environments).toEqual(["Production", "Staging", "Sandbox"]);
+});
+
+test("dashboard: policies with paths and conditions can be created, edited and deleted", async () => {
+  const org = createOrg("Console");
+  const treasury = createGroup(org.id, "Treasury Admins");
+  const security = createGroup(org.id, "Security Leads");
+  const admin = createInvite(org.id, "admin@p.test", { role: "policy_admin" });
+  addMember(treasury.id, admin.userId);
+  setDefaultPolicy(org.id, treasury.id, 1, false, 600);
+  const headers = await adminSession(org.id, "admin@p.test");
+
+  const created = await handle(
+    new Request("http://checkpoint.test/v1/dashboard/policies/kind", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: "Large Withdrawal",
+        kind: "treasury.withdraw",
+        tier: "critical",
+        environment: "Production",
+        timeout_seconds: 2700,
+        condition: { subject: "amount", op: "gt", value: "100000" },
+        paths: [
+          [
+            { group_id: treasury.id, n: 1 },
+            { group_id: security.id, n: 1 },
+          ],
+          [{ group_id: treasury.id, n: 2 }],
+        ],
+      }),
+    }),
+  );
+  expect(created.status).toBe(200);
+  const { id } = (await created.json()) as { id: string };
+
+  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const data = (await overview.json()) as {
+    permissions: { admin: boolean; policyAdmin: boolean };
+    kindPolicies: {
+      id: string;
+      environment: string;
+      condition: { op: string };
+      paths: { group_name: string; n: number }[][];
+    }[];
+    groups: { id: string; policy_count: number }[];
+  };
+  expect(data.permissions).toEqual({ admin: false, policyAdmin: true });
+  const policy = data.kindPolicies.find((p) => p.id === id)!;
+  expect(policy.environment).toBe("Production");
+  expect(policy.condition.op).toBe("gt");
+  expect(policy.paths[0]?.[1]?.group_name).toBe("Security Leads");
+  expect(data.groups.find((g) => g.id === security.id)?.policy_count).toBe(1);
+
+  const edited = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/policies/${id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ name: "Big Withdrawal", paths: [[{ group_id: security.id, n: 1 }]] }),
+    }),
+  );
+  expect(edited.status).toBe(200);
+  const editedBody = (await edited.json()) as { policy: { name: string; group_id: string } };
+  expect(editedBody.policy.name).toBe("Big Withdrawal");
+  expect(editedBody.policy.group_id).toBe(security.id);
+
+  // A group that a policy references cannot be deleted.
+  const blocked = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/groups/${security.id}`, { method: "DELETE", headers }),
+  );
+  expect(blocked.status).toBe(409);
+
+  // Policy admins cannot mint systems.
+  const forbidden = await handle(
+    new Request("http://checkpoint.test/v1/dashboard/systems", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "x" }),
+    }),
+  );
+  expect(forbidden.status).toBe(403);
+
+  const deleted = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/policies/${id}`, { method: "DELETE", headers }),
+  );
+  expect(deleted.status).toBe(200);
+});
+
+test("dashboard: invites carry a name, role and several groups; settings persist", async () => {
+  const org = createOrg("People");
+  const treasury = createGroup(org.id, "Treasury Admins", "Signs treasury movements");
+  const security = createGroup(org.id, "Security Leads");
+  createInvite(org.id, "admin@u.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@u.test");
+
+  const invited = await handle(
+    new Request("http://checkpoint.test/v1/dashboard/invites", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: "Marcus Vogel",
+        email: "marcus@u.test",
+        role: "approver",
+        group_ids: [treasury.id, security.id],
+      }),
+    }),
+  );
+  expect(invited.status).toBe(200);
+  const { userId } = (await invited.json()) as { userId: string };
+
+  const demoted = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/users/${userId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ role: "viewer", group_ids: [security.id] }),
+    }),
+  );
+  expect(demoted.status).toBe(200);
+
+  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const data = (await overview.json()) as {
+    users: { id: string; name: string; role: string; groups: { name: string }[]; device: { state: string } }[];
+    groups: { id: string; purpose: string; member_count: number }[];
+  };
+  const marcus = data.users.find((u) => u.id === userId)!;
+  expect(marcus.name).toBe("Marcus Vogel");
+  expect(marcus.role).toBe("viewer");
+  expect(marcus.groups.map((g) => g.name)).toEqual(["Security Leads"]);
+  expect(marcus.device.state).toBe("cannot_approve");
+  expect(data.groups.find((g) => g.id === treasury.id)?.purpose).toBe("Signs treasury movements");
+  expect(data.groups.find((g) => g.id === security.id)?.member_count).toBe(1);
+
+  const saved = await handle(
+    new Request("http://checkpoint.test/v1/dashboard/settings", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ remind_half: false, retention_months: 84, escalation: "bogus", nope: 1 }),
+    }),
+  );
+  const { settings } = (await saved.json()) as {
+    settings: { remind_half: boolean; retention_months: number; escalation: string };
+  };
+  expect(settings.remind_half).toBe(false);
+  expect(settings.retention_months).toBe(84);
+  expect(settings.escalation).toBe("nothing");
+});

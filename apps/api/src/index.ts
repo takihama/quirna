@@ -1,5 +1,5 @@
-import { expireTimeouts } from "./approvals";
-import { deliverCallback } from "./callbacks";
+import { dueReminders, expireTimeouts } from "./approvals";
+import { deliverCallback, notifyPush } from "./callbacks";
 import { config } from "./config";
 import { handle } from "./routes";
 import { getPlatformKey } from "./keys";
@@ -12,6 +12,10 @@ setInterval(() => {
   const expired = expireTimeouts();
   for (const approval of expired) {
     void deliverCallback(approval);
+  }
+  // "Remind outstanding approvers": one more push at half of the window.
+  for (const approval of dueReminders()) {
+    void notifyPush(approval);
   }
 }, 10_000);
 
