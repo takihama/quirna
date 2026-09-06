@@ -8,6 +8,8 @@ import { resetRateLimits } from "./rate-limit";
 import {
   buildSlackInstallUrl,
   handleSlackCommand,
+  handleSlackEvents,
+  handleSlackInteractive,
   handleSlackOAuthCallback,
   notifySlack,
   registerSlackIntegration,
@@ -462,4 +464,327 @@ test("updateSlackMessage is a no-op for a request that never went through Slack"
   } finally {
     restore();
   }
+});
+
+// --- Events API + interactivity: mention, modal, shortcut, cancel --------
+
+function signedRawRequest(path: string, rawBody: string, timestamp = String(Math.floor(Date.now() / 1000))) {
+  return new Request(`http://local${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": path.endsWith("/events") ? "application/json" : "application/x-www-form-urlencoded",
+      "x-slack-request-timestamp": timestamp,
+      "x-slack-signature": sign(rawBody, timestamp),
+    },
+    body: rawBody,
+  });
+}
+
+function eventRequest(event: Record<string, unknown>, teamId = "TBOT") {
+  return signedRawRequest(
+    "/v1/slack/events",
+    JSON.stringify({ type: "event_callback", team_id: teamId, event }),
+  );
+}
+
+function interactiveRequest(payload: Record<string, unknown>) {
+  return signedRawRequest("/v1/slack/interactive", `payload=${encodeURIComponent(JSON.stringify(payload))}`);
+}
+
+test("events: answers the url_verification handshake without a signature", async () => {
+  const res = await handleSlackEvents(
+    new Request("http://local/v1/slack/events", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "url_verification", challenge: "abc123" }),
+    }),
+  );
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ challenge: "abc123" });
+});
+
+test("events: app_mention for a routine kind creates the request directly, no clarify step", async () => {
+  const { org } = seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackEvents(
+      eventRequest({
+        type: "app_mention",
+        text: "<@UBOT1> refund $500 for order #9",
+        user: "U1",
+        channel: "C1",
+        ts: "1700000000.000001",
+      }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    restore();
+  }
+  // Routine tier (seedWithBot's refund policy) — straight to the card, no ephemeral ask.
+  expect(calls.some((c) => c.method === "chat.postEphemeral")).toBe(false);
+  const posted = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "C1");
+  expect(posted).toBeTruthy();
+  const row = db
+    .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
+    .get(org.id) as { kind: string; message: string; identifiers: string } | undefined;
+  expect(row?.kind).toBe("refund");
+  expect(JSON.parse(row?.identifiers ?? "{}")).toMatchObject({ amount: "500", reference: "9" });
+});
+
+test("events: app_mention for a tier that needs a reason asks first, in a draft", async () => {
+  const org = createOrg("Mention Elevated Org");
+  const group = createGroup(org.id, "finance");
+  const approver = createInvite(org.id, "approver@mention-test.com");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 3600, "Wire transfer", "elevated");
+  registerSlackIntegration(org.id, "TELEV", SECRET, "wire", "Elevated Workspace", "xoxb-elev", "UBOT2");
+
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    await handleSlackEvents(
+      eventRequest(
+        { type: "app_mention", text: "<@UBOT2> wire $10,000 to acme", user: "U1", channel: "C1", ts: "1700000000.000002" },
+        "TELEV",
+      ),
+    );
+  } finally {
+    restore();
+  }
+  const ephemeral = calls.find((c) => c.method === "chat.postEphemeral");
+  expect(ephemeral).toBeTruthy();
+  expect(JSON.stringify(ephemeral?.body)).toContain("finish_request");
+  expect(calls.some((c) => c.method === "chat.postMessage")).toBe(false);
+
+  const draft = db.query(`SELECT * FROM slack_drafts WHERE team_id = ?`).get("TELEV") as
+    | { kind: string; message: string }
+    | undefined;
+  expect(draft?.kind).toBe("wire");
+});
+
+test("events: a bad signature is rejected", async () => {
+  seedWithBot();
+  const res = await handleSlackEvents(
+    signedRawRequest(
+      "/v1/slack/events",
+      JSON.stringify({ type: "event_callback", team_id: "TBOT", event: { type: "app_mention" } }),
+      "1",
+    ),
+  );
+  expect(res.status).toBe(401);
+});
+
+test("interactive: finish_request opens the modal prefilled from the draft", async () => {
+  const org = createOrg("Finish Org");
+  const group = createGroup(org.id, "ops");
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 3600, "Wire transfer", "elevated");
+  registerSlackIntegration(org.id, "TFIN", SECRET, "wire", "Finish Org Workspace", "xoxb-fin", "UBOTF");
+  const draftId = db
+    .query(
+      `INSERT INTO slack_drafts (id, team_id, channel_id, user_id, user_name, kind, tier, environment, message, identifiers, source_message_ts, created_at)
+       VALUES ('skd_test', 'TFIN', 'C1', 'U1', 'grace', 'wire', '', '', 'wire $10,000 to acme', '{}', '', datetime('now'))
+       RETURNING id`,
+    )
+    .get() as { id: string };
+
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackInteractive(
+      interactiveRequest({
+        type: "block_actions",
+        team: { id: "TFIN" },
+        user: { id: "U1", name: "grace" },
+        trigger_id: "trig1",
+        actions: [{ action_id: "finish_request", value: draftId.id }],
+      }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    restore();
+  }
+  const opened = calls.find((c) => c.method === "views.open");
+  expect(opened).toBeTruthy();
+  expect(JSON.stringify(opened?.body)).toContain("wire $10,000 to acme");
+  expect(JSON.stringify(opened?.body)).toContain("checkpoint_request_modal");
+});
+
+test("interactive: discard_request removes the draft", async () => {
+  seedWithBot();
+  db.query(
+    `INSERT INTO slack_drafts (id, team_id, channel_id, user_id, user_name, kind, tier, environment, message, identifiers, source_message_ts, created_at)
+     VALUES ('skd_discard', 'TBOT', 'C1', 'U1', 'grace', 'refund', '', '', 'refund $50', '{}', '', datetime('now'))`,
+  ).run();
+
+  const { restore } = stubSlackWebApi();
+  try {
+    await handleSlackInteractive(
+      interactiveRequest({
+        type: "block_actions",
+        team: { id: "TBOT" },
+        user: { id: "U1", name: "grace" },
+        trigger_id: "trig1",
+        response_url: "https://hooks.slack.test/discard",
+        actions: [{ action_id: "discard_request", value: "skd_discard" }],
+      }),
+    );
+  } finally {
+    restore();
+  }
+  expect(db.query(`SELECT id FROM slack_drafts WHERE id = 'skd_discard'`).get()).toBeFalsy();
+});
+
+test("interactive: view_submission creates the request and posts the card", async () => {
+  const { org } = seedWithBot();
+  db.query(
+    `INSERT INTO slack_drafts (id, team_id, channel_id, user_id, user_name, kind, tier, environment, message, identifiers, source_message_ts, created_at)
+     VALUES ('skd_submit', 'TBOT', 'C1', 'U1', 'grace', '', '', '', '', '{}', '', datetime('now'))`,
+  ).run();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackInteractive(
+      interactiveRequest({
+        type: "view_submission",
+        team: { id: "TBOT" },
+        user: { id: "U1", name: "grace" },
+        view: {
+          private_metadata: "skd_submit",
+          state: {
+            values: {
+              kind: { value: { value: "refund" } },
+              message: { value: { value: "Refund 500 USD order #9" } },
+              environment: { value: { value: "" } },
+              reason: { value: { value: "" } },
+            },
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    restore();
+  }
+  const row = db
+    .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
+    .get(org.id) as { kind: string; message: string } | undefined;
+  expect(row?.kind).toBe("refund");
+  expect(row?.message).toBe("Refund 500 USD order #9");
+  expect(calls.some((c) => c.method === "chat.postMessage")).toBe(true);
+  expect(db.query(`SELECT id FROM slack_drafts WHERE id = 'skd_submit'`).get()).toBeFalsy();
+});
+
+test("interactive: view_submission is rejected when the policy needs a reason and none was given", async () => {
+  const org = createOrg("Modal Elevated Org");
+  const group = createGroup(org.id, "finance");
+  const approver = createInvite(org.id, "approver@modal-test.com");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 3600, "Wire transfer", "elevated");
+  registerSlackIntegration(org.id, "TMODAL", SECRET, "wire", "Modal Org", "xoxb-modal", "UBOTM");
+
+  const { restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackInteractive(
+      interactiveRequest({
+        type: "view_submission",
+        team: { id: "TMODAL" },
+        user: { id: "U1", name: "grace" },
+        view: {
+          private_metadata: "",
+          state: {
+            values: {
+              kind: { value: { value: "wire" } },
+              message: { value: { value: "Wire $10,000" } },
+              environment: { value: { value: "" } },
+              reason: { value: { value: "" } },
+            },
+          },
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { response_action: string; errors: Record<string, string> };
+    expect(body.response_action).toBe("errors");
+    expect(body.errors.reason).toBeTruthy();
+  } finally {
+    restore();
+  }
+  expect(db.query(`SELECT id FROM approval_requests`).get()).toBeFalsy();
+});
+
+test("interactive: cancel_request cancels the approval and rewrites its message", async () => {
+  const { org } = seedWithBot();
+  const { calls, restore: restoreFirst } = stubSlackWebApi();
+  const { createApproval } = await import("./approvals");
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { slack_team_id: "TBOT", slack_channel_id: "C1" },
+    message: "Refund 500 USD",
+    requester_id: "slack:TBOT:U1",
+    requester_name: "grace",
+  });
+  if ("error" in created) throw new Error(created.error);
+  await notifySlack(created.approval);
+  restoreFirst();
+
+  const { calls: calls2, restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackInteractive(
+      interactiveRequest({
+        type: "block_actions",
+        team: { id: "TBOT" },
+        user: { id: "U1", name: "grace" },
+        trigger_id: "trig2",
+        response_url: "https://hooks.slack.test/cancel",
+        actions: [{ action_id: "cancel_request", value: created.approval.id }],
+      }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    restore();
+  }
+  const row = db
+    .query(`SELECT status FROM approval_requests WHERE id = ?`)
+    .get(created.approval.id) as { status: string } | undefined;
+  expect(row?.status).toBe("cancelled");
+  const updated = calls2.find((c) => c.method === "chat.update");
+  expect(JSON.stringify(updated?.body)).toContain("Cancelled");
+});
+
+test("interactive: message shortcut opens a modal prefilled with the source message", async () => {
+  seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const res = await handleSlackInteractive(
+      interactiveRequest({
+        type: "message_action",
+        callback_id: "request_approval",
+        team: { id: "TBOT" },
+        user: { id: "U1", name: "grace" },
+        channel: { id: "C1" },
+        trigger_id: "trig3",
+        message: { text: "customer wants a $75 refund", ts: "1700000000.000003" },
+      }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    restore();
+  }
+  const opened = calls.find((c) => c.method === "views.open");
+  expect(opened).toBeTruthy();
+  expect(JSON.stringify(opened?.body)).toContain("customer wants a $75 refund");
+
+  const draft = db.query(`SELECT * FROM slack_drafts WHERE source_message_ts = ?`).get("1700000000.000003") as
+    | { channel_id: string }
+    | undefined;
+  expect(draft?.channel_id).toBe("C1");
+});
+
+test("interactive: a bad signature is rejected", async () => {
+  seedWithBot();
+  const res = await handleSlackInteractive(
+    signedRawRequest(
+      "/v1/slack/interactive",
+      `payload=${encodeURIComponent(JSON.stringify({ type: "block_actions", team: { id: "TBOT" }, actions: [] }))}`,
+      "1",
+    ),
+  );
+  expect(res.status).toBe(401);
 });

@@ -30,7 +30,14 @@ import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 import { checkRateLimit } from "./rate-limit";
-import { handleSlackCommand, handleSlackOAuthCallback, notifySlack, updateSlackMessage } from "./slack";
+import {
+  handleSlackCommand,
+  handleSlackEvents,
+  handleSlackInteractive,
+  handleSlackOAuthCallback,
+  notifySlack,
+  updateSlackMessage,
+} from "./slack";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -81,6 +88,12 @@ export async function handle(req: Request): Promise<Response> {
   }
   if (req.method === "GET" && url.pathname === "/v1/slack/oauth/callback") {
     return withCors(await handleSlackOAuthCallback(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/slack/events") {
+    return withCors(await handleSlackEvents(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/slack/interactive") {
+    return withCors(await handleSlackInteractive(req), req);
   }
   if (req.method === "GET" && url.pathname === "/v1/me") {
     return withCors(await me(req), req);
