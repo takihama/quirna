@@ -189,6 +189,26 @@ function statusClass(status) {
   return "muted";
 }
 
+const TIERS = ["routine", "elevated", "critical"];
+
+function tierLabel(tier) {
+  if (tier === "critical") return "Critical";
+  if (tier === "elevated") return "Elevated";
+  return "Routine";
+}
+
+function tierPill(tier) {
+  const cls = tier === "critical" ? "deny" : tier === "elevated" ? "warn" : "ok";
+  return `<span class="pill ${cls}">${tierLabel(tier)}</span>`;
+}
+
+function tierOptions(selected = "routine") {
+  return TIERS.map(
+    (tier) =>
+      `<option value="${tier}" ${tier === selected ? "selected" : ""}>${tierLabel(tier)}</option>`,
+  ).join("");
+}
+
 function when(iso) {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return "";
@@ -303,12 +323,13 @@ function renderOverview() {
           (policy) => `<tr>
             <td>${escapeHtml(policy.name || policy.kind)}</td>
             <td>${escapeHtml(policy.kind)}</td>
+            <td>${tierPill(policy.tier)}</td>
             <td>${escapeHtml(String(policy.required_approvals ?? 1))}</td>
             <td>${escapeHtml(groupName(policy.group_id))}</td>
           </tr>`,
         )
         .join("")
-    : `<tr><td colspan="4" class="empty">No policies yet.</td></tr>`;
+    : `<tr><td colspan="5" class="empty">No policies yet.</td></tr>`;
 
   const groups = overview?.groups ?? [];
   groupsBody.innerHTML = groups.length
@@ -356,11 +377,18 @@ function renderApprovals() {
           person.state === "approved" ? "done" : person.state === "rejected" ? "rejected" : "";
         return `<li class="nominee ${state}">${escapeHtml(person.name || person.email)}</li>`;
       });
+      const meta = [
+        tierLabel(row.tier),
+        row.environment,
+        row.requester_name,
+        row.policy_name && row.policy_name !== row.kind ? row.policy_name : row.kind,
+      ]
+        .filter(Boolean)
+        .map(escapeHtml)
+        .join(" · ");
       return `<tr>
         <td>
-          <span class="request-kind">${escapeHtml(row.kind)}${
-            row.group_name ? ` · ${escapeHtml(row.group_name)}` : ""
-          }</span>
+          <span class="request-kind">${meta}</span>
           <div class="request-title">${escapeHtml(row.message)}</div>
         </td>
         <td><span class="pill ${statusClass(row.status)}">${statusLabel(row.status)}</span></td>
@@ -716,7 +744,11 @@ document.getElementById("new-policy")?.addEventListener("click", () => {
     "New policy",
     `<label>Name <input name="name" required /></label>
      <label>Kind <input name="kind" required /></label>
+     <label>Tier
+       <select name="tier">${tierOptions()}</select>
+     </label>
      <label>Required approvals <input name="required_approvals" type="number" min="1" value="1" required /></label>
+     <label>Timeout (minutes) <input name="timeout_minutes" type="number" min="1" value="240" required /></label>
      <label>Group
        <select name="group_id" ${groups.length ? "required" : "disabled"}>
          ${groups.length ? groupOptions() : ""}
@@ -729,7 +761,9 @@ document.getElementById("new-policy")?.addEventListener("click", () => {
         body: JSON.stringify({
           name: String(form.get("name") ?? "").trim(),
           kind: String(form.get("kind") ?? "").trim(),
+          tier: String(form.get("tier") ?? "routine"),
           required_approvals: Number(form.get("required_approvals") || 1),
+          timeout_seconds: Math.max(60, Number(form.get("timeout_minutes") || 240) * 60),
           group_id: form.get("group_id"),
         }),
       });

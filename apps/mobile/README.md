@@ -1,56 +1,32 @@
-# Welcome to your Expo app 👋
+# Checkpoint mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Expo Router app that implements the Claude Design canvas for Checkpoint approvals. Decisions and rationale: [`../../docs/mobile-design.md`](../../docs/mobile-design.md).
 
 ```bash
-npm run reset-project
+cp .env.example .env          # EXPO_PUBLIC_API_URL = http://<your LAN IP>:3000
+bun run start                 # from this folder, or `bun run mobile` at the repo root
+bunx tsc --noEmit             # typecheck
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Layout
 
-### Other setup steps
+```
+src/
+  app/                 expo-router routes (no tab bar; Pending is home)
+    _layout.tsx        fonts, prefs, auth, Launch overlay, notification taps
+    (app)/             index (Pending), activity, settings
+    approval/[id].tsx  request detail + receipt
+    login / setup-pin / change-pin
+  screens/             one component per canvas screen
+  components/          ui.tsx (Card, chips, buttons, toggle), request-card, hold-button, confirm-pin, pin-pad, logo
+  theme/               tokens.ts (canvas palette), fonts.ts (Instrument Sans / JetBrains Mono)
+  i18n/strings.ts      en / es / pt
+  utils/               api, prefs (theme + language), auth, pin, biometrics, push, approval-copy
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Rules
 
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Colors come from `useTokens()`; text styles from `sans()` / `mono()`. No literal hex in screens except the canvas exceptions already in `tokens.ts`.
+- Copy comes from `usePrefs().t`. Add a key to all three languages.
+- Nothing is decided from a notification. The decide path is hold → biometric (passcode fallback) → challenge → decide.
+- Expo Go 54 only; see `AGENTS.md` for version constraints.

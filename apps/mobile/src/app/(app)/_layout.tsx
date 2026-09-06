@@ -1,23 +1,20 @@
-import { Tabs } from "expo-router";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { brandColors } from "@/theme/colors";
+import { Stack } from "expo-router";
+import { useTokens } from "@/utils/prefs";
 
-export default function AppTabs() {
-  const brand = brandColors(useColorScheme());
-
+/** The design has no tab bar: Pending is home, Activity and Settings push on top. */
+export default function AppStack() {
+  const t = useTokens();
   return (
-    <Tabs
+    <Stack
       screenOptions={{
-        headerShadowVisible: false,
-        headerStyle: { backgroundColor: brand.canvas },
-        headerTitleStyle: { color: brand.ink },
-        tabBarActiveTintColor: brand.accent,
-        tabBarInactiveTintColor: brand.mute,
-        tabBarStyle: { backgroundColor: brand.card },
+        headerShown: false,
+        contentStyle: { backgroundColor: t.paper },
+        animation: "slide_from_right",
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Inbox" }} />
-      <Tabs.Screen name="account" options={{ title: "Account" }} />
-    </Tabs>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="activity" />
+      <Stack.Screen name="settings" />
+    </Stack>
   );
 }

@@ -6,7 +6,8 @@
   "scripts": {
     "wait": "bun run src/wait.ts",
     "webhook": "bun run src/webhook.ts",
-    "approve": "bun run src/approve-once.ts"
+    "approve": "bun run src/approve-once.ts",
+    "seed": "bun run src/seed.ts"
   },
   "dependencies": {
     "@checkpoint/sdk": "workspace:*",

@@ -18,7 +18,9 @@ function executeRefund(body: WebhookBody): void {
   const refundId = body.identifiers.refund_id ?? body.approval_id;
   if (body.decision === "approved") {
     pending.set(refundId, { status: "executed" });
-    console.log(`[webhook] executed refund ${refundId}`);
+    console.log(
+      `[webhook] executed refund ${refundId} (${body.tier}, ${body.environment ?? "no environment"}, decided by ${body.decided_by})`,
+    );
   } else {
     pending.set(refundId, { status: "failed", reason: body.decision });
     console.log(`[webhook] refund ${refundId} not executed: ${body.decision}`);
@@ -58,8 +60,10 @@ Bun.serve({
             amount: input.amount ?? "50.00",
             currency: input.currency ?? "USD",
           },
-          message: `Refund ${refundId} for ${input.amount ?? "50.00"} ${input.currency ?? "USD"}`,
+          message: `Refund ${input.amount ?? "50.00"} ${input.currency ?? "USD"}`,
           requester_id: requesterId,
+          requester_name: "Billing Agent",
+          environment: config.environment,
           callback_url: `http://127.0.0.1:${PORT}/hooks/checkpoint`,
         });
       } catch (err) {

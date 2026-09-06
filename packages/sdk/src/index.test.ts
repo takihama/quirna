@@ -10,6 +10,9 @@ function approval(status: Approval["status"]): Approval {
     identifiers: { refund_id: "re_1" },
     message: "Refund",
     requester_id: "support@example.com",
+    requester_name: "Support",
+    environment: "Production",
+    tier: "elevated",
     status,
     callback_url: "http://127.0.0.1/hooks/checkpoint",
     created_at: new Date().toISOString(),
@@ -19,6 +22,8 @@ function approval(status: Approval["status"]): Approval {
     approved_count: status === "approved" ? 2 : 0,
     policy: {
       group_id: "grp_1",
+      name: "Refunds",
+      tier: "elevated",
       required_approvals: 2,
       requester_can_approve: false,
       timeout_seconds: 60,

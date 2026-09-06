@@ -22,6 +22,9 @@ export async function deliverCallback(approval: Approval): Promise<void> {
     kind: approval.kind,
     identifiers: approval.identifiers,
     message: approval.message,
+    requester_id: approval.requester_id,
+    environment: approval.environment,
+    tier: approval.tier,
     decision: decisionOf(approval),
     decided_by: approval.decided_by,
     decided_at: approval.decided_at ?? timestamp,
@@ -68,20 +71,77 @@ export async function deliverCallback(approval: Approval): Promise<void> {
   }
 }
 
-export async function notifyPush(approval: Approval): Promise<void> {
-  const tokens = db
+/** Expo push tokens of devices that should hear about this request right now. */
+export function pushTargets(approval: Approval): string[] {
+  return db
     .query(
-      `SELECT d.push_token FROM devices d
+      `SELECT DISTINCT d.push_token FROM devices d
        JOIN group_memberships m ON m.user_id = d.user_id
        JOIN users u ON u.id = d.user_id
-       WHERE m.group_id = ? AND d.push_token IS NOT NULL`,
+       WHERE m.group_id = ?
+         AND d.push_token IS NOT NULL
+         AND d.push_enabled = 1
+         AND EXISTS (SELECT 1 FROM sessions s WHERE s.device_id = d.id AND s.expires_at > ?)
+         AND NOT EXISTS (
+           SELECT 1 FROM decisions x WHERE x.approval_id = ? AND x.user_id = u.id
+         )
+         AND (? = 1 OR (u.id != ? AND u.email != ?))`,
     )
-    .all(approval.policy.group_id)
+    .all(
+      approval.policy.group_id,
+      nowIso(),
+      approval.id,
+      approval.policy.requester_can_approve ? 1 : 0,
+      approval.requester_id,
+      approval.requester_id,
+    )
     .map((r) => (r as { push_token: string }).push_token)
     .filter(Boolean);
+}
 
+function minutesLeft(approval: Approval): string {
+  const ms = Date.parse(approval.timeout_at) - Date.now();
+  if (ms <= 0) return "expired";
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) return `${Math.max(minutes, 1)}m`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h ${String(rest).padStart(2, "0")}m` : `${hours}h`;
+}
+
+/**
+ * Push body mirrors the phone's lock-screen card:
+ *   Approval needed: Withdraw 250,000 USDC
+ *   Treasury Agent · Production · 1 of 2 approvals collected
+ * Actions are never performed from the notification; tapping opens the request.
+ */
+export function pushMessage(approval: Approval): {
+  title: string;
+  body: string;
+  subtitle: string;
+} {
+  const parts = [approval.requester_name];
+  if (approval.environment) parts.push(approval.environment);
+  parts.push(
+    `${approval.approved_count} of ${approval.policy.required_approvals} approvals collected`,
+  );
+  return {
+    title: `Approval needed: ${approval.message}`,
+    body: parts.join(" · "),
+    subtitle: `Expires in ${minutesLeft(approval)}`,
+  };
+}
+
+/**
+ * Fire-and-forget. Called on create and again after each non-terminal approve
+ * so the remaining approvers see "1 of 2 approvals collected".
+ */
+export async function notifyPush(approval: Approval): Promise<void> {
+  if (approval.status !== "pending") return;
+  const tokens = pushTargets(approval);
   if (tokens.length === 0) return;
 
+  const message = pushMessage(approval);
   try {
     await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
@@ -89,10 +149,14 @@ export async function notifyPush(approval: Approval): Promise<void> {
       body: JSON.stringify(
         tokens.map((to) => ({
           to,
-          title: "Approval needed",
-          body: approval.message,
-          data: { approvalId: approval.id },
+          title: message.title,
+          subtitle: message.subtitle,
+          body: message.body,
+          data: { approvalId: approval.id, tier: approval.tier },
           sound: "default",
+          priority: approval.tier === "critical" ? "high" : "default",
+          channelId: "approvals",
+          categoryId: "approval",
         })),
       ),
     });

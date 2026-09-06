@@ -32,6 +32,8 @@ export type GroupRow = {
 };
 export type PolicyRow = {
   group_id: string;
+  name: string;
+  tier: string;
   required_approvals: number;
   requester_can_approve: number;
   timeout_seconds: number;
@@ -43,9 +45,13 @@ export type ApprovalRow = {
   identifiers: string;
   message: string;
   requester_id: string;
+  requester_name: string;
+  environment: string;
+  tier: string;
   status: string;
   callback_url: string;
   policy_group_id: string;
+  policy_name: string;
   policy_required_approvals: number;
   policy_requester_can_approve: number;
   timeout_at: string;

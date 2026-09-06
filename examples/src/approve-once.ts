@@ -79,6 +79,8 @@ try {
     },
     message: "Refund 50.00 USD",
     requester_id: config.requesterId,
+    requester_name: "Billing Agent",
+    environment: config.environment,
   });
 } catch (err) {
   staleKeyHint(err);

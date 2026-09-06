@@ -15,16 +15,20 @@ try {
       refund_id: refundId,
       amount,
       currency: "USD",
+      customer: "cus_71204",
     },
-    message: `Refund ${refundId} for ${amount} USD`,
+    // `message` is the headline on the phone: keep it short and imperative.
+    message: `Refund ${amount} USD to customer 71204`,
     requester_id: requesterId,
+    requester_name: "Billing Agent",
+    environment: config.environment,
   });
 } catch (err) {
   staleKeyHint(err);
 }
 
 console.log(
-  `[wait] created ${approval.id} for org ${approval.org_id} (${refundId}). Approve on the phone, then this process continues.`,
+  `[wait] created ${approval.id} (${approval.tier}, ${approval.policy.name}) for org ${approval.org_id}. Decide on the phone; this process continues when it is terminal.`,
 );
 console.log(
   `[wait] Dashboard only lists this if you are signed into that org. Mint a key from dashboard Settings if .env is stale.`,

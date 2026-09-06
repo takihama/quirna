@@ -220,6 +220,28 @@ CREATE TABLE IF NOT EXISTS magic_links (
       addColumn(database, "api_keys", "token_prefix", "TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    id: "006_tier_environment_requester",
+    up(database) {
+      addColumn(database, "kind_policies", "tier", "TEXT NOT NULL DEFAULT 'routine'");
+      addColumn(
+        database,
+        "org_default_policies",
+        "tier",
+        "TEXT NOT NULL DEFAULT 'routine'",
+      );
+      addColumn(database, "approval_requests", "tier", "TEXT NOT NULL DEFAULT 'routine'");
+      addColumn(database, "approval_requests", "environment", "TEXT NOT NULL DEFAULT ''");
+      addColumn(
+        database,
+        "approval_requests",
+        "requester_name",
+        "TEXT NOT NULL DEFAULT ''",
+      );
+      addColumn(database, "approval_requests", "policy_name", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "devices", "push_enabled", "INTEGER NOT NULL DEFAULT 1");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

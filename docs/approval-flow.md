@@ -12,11 +12,11 @@ sequenceDiagram
     actor Approver as Approver (mobile)
     participant Hook as Client webhook
 
-    Caller->>SDK: approvals.create({ kind, identifiers, message, requester_id, callback_url? })
+    Caller->>SDK: approvals.create({ kind, identifiers, message, requester_id, requester_name?, environment?, tier?, callback_url? })
     SDK->>API: POST /v1/approvals (Bearer API key)
-    API->>API: Resolve policy for kind, insert pending approval
-    API-->>Expo: notifyPush() to devices in the policy group
-    Expo-->>Approver: "Approval needed" + approvalId
+    API->>API: Resolve policy for kind (name, tier, quorum, timeout), insert pending approval
+    API-->>Expo: notifyPush() to eligible devices in the policy group
+    Expo-->>Approver: "Approval needed: <message>" + approvalId
     API-->>SDK: 201 Approval (status: pending)
     SDK-->>Caller: approval.id
 
@@ -30,7 +30,7 @@ sequenceDiagram
     and Approver decides
         Approver->>API: GET /v1/approvals (inbox, polled every 4s)
         API-->>Approver: pending items this user can decide
-        Approver->>Approver: Local biometric
+        Approver->>Approver: Hold Approve/Reject → biometric (Passcode fallback)
         Approver->>API: POST /v1/approvals/:id/challenge
         API-->>Approver: nonce (2 min TTL)
         Approver->>API: POST /v1/approvals/:id/decide { decision, nonce }
@@ -39,6 +39,7 @@ sequenceDiagram
             API->>Hook: POST callback_url (signed WebhookBody)
             Note over Hook: verifyCallback() via JWKS
         else Still pending (e.g. 1 of 2 approved)
+            API-->>Expo: notifyPush() again: "1 of 2 approvals collected"
             API-->>Approver: Approval still pending
         end
     end
@@ -54,35 +55,80 @@ sequenceDiagram
 {
   kind: "refund",
   identifiers: { refund_id: "re_1", amount: "50.00" },
-  message: "Refund 50 USD",
+  message: "Refund 50 USD",              // headline on the phone: short, imperative
   requester_id: "support@acme.com",
+  requester_name: "Billing Agent",      // optional display name
+  environment: "Production",            // optional label
+  tier: "elevated",                     // optional; may only raise the policy's tier
   callback_url: "https://you.example/webhooks/checkpoint", // optional
 }
 ```
 
-The API resolves the org policy for `kind` (kind-specific, else org default), snapshots quorum and timeout onto the row, and stores `status: pending`. If `callback_url` is set, it must match the org's endpoint allowlist (HTTPS unless insecure callbacks are enabled).
+The API resolves the org policy for `kind` (kind-specific, else org default), snapshots its name, tier, quorum and timeout onto the row, and stores `status: pending`. `tier` from the caller is merged with `maxTier(policy.tier, input.tier)`. If `callback_url` is set, it must match the org's endpoint allowlist (HTTPS unless insecure callbacks are enabled).
 
 ### 2. API → mobile push
 
-After insert, `notifyPush()` is fire-and-forget. It looks up Expo push tokens for devices whose users are in the policy group, then POSTs to Expo:
+After insert, `notifyPush()` is fire-and-forget. `pushTargets()` selects devices whose users are in the policy group, have a live session and `push_enabled = 1`, have not decided yet, and are not the requester (unless the policy allows self-approval). It POSTs to Expo:
 
-- title: `Approval needed`
-- body: the approval `message`
-- data: `{ approvalId }`
+- title: `Approval needed: <message>`
+- body: `<requester_name> · <environment> · <approved_count> of <required> approvals collected`
+- subtitle: `Expires in <countdown>`
+- data: `{ approvalId, tier }`, `channelId: "approvals"`, `categoryId: "approval"` (Review / Later actions), `priority: "high"` for critical
 
-Push is an alert. The inbox itself is refreshed by polling `GET /v1/approvals` every 4 seconds.
+It runs again after every **non-terminal** approve so the remaining approvers see the updated count. Push is an alert; tapping Review opens the request, Later does nothing. The inbox itself is refreshed by polling `GET /v1/approvals` every 4 seconds.
 
 ### 3. Approver → API (decide)
 
-Deciding is three steps, session-authenticated:
+Deciding is four steps, session-authenticated:
 
-1. **Biometric** on device (`LocalAuthentication`) — not verified server-side.
-2. **`POST /v1/approvals/:id/challenge`** — API issues a nonce (2 minute TTL).
-3. **`POST /v1/approvals/:id/decide`** `{ decision: "approved" | "rejected", nonce }` — API consumes the nonce and records the vote.
+1. **Hold** Approve or Reject for 900 ms on the phone (releasing early cancels).
+2. **Biometric** on device (`LocalAuthentication`) — not verified server-side. If the phone has no biometrics enrolled, or the OS prompt is cancelled, the local 6-digit **Passcode** is asked instead (never sent to the API).
+3. **`POST /v1/approvals/:id/challenge`** — API issues a nonce (2 minute TTL).
+4. **`POST /v1/approvals/:id/decide`** `{ decision: "approved" | "rejected", nonce }` — API consumes the nonce and records the vote. The phone then shows the Receipt.
 
 Any eligible reject immediately terminals the request as `rejected`. Approvals count toward `policy.required_approvals`; the request stays `pending` until the quorum is met.
 
 A background job every 10 seconds calls `expireTimeouts()`. Past `timeout_at` with no terminal decision becomes `timed_out`.
+
+### Who decided? (Bob vs Alice)
+
+The API never trusts the client to name the approver. The decide body has no `user_id` or email — only `{ decision, nonce }`. Identity is the **session Bearer token**.
+
+When Bob taps Approve:
+
+1. The phone sends `Authorization: Bearer <Bob's session token>` (SecureStore, issued at OTP login).
+2. `requireSession()` hashes the token, looks it up in `sessions`, and loads that row's `user_id` → Bob.
+3. `applyDecision(session.user, …)` inserts `decisions.user_id = Bob`.
+
+Alice cannot “claim to be Bob.” Her token writes Alice. If she is not in the policy group, she gets `403 not eligible`. If she reuses Bob’s challenge nonce, it fails: nonces are stored as `(approval_id, user_id, nonce_hash)` and consumed against the **session’s** user.
+
+Org API keys cannot decide. Create uses the API key; challenge/decide require a user session.
+
+```mermaid
+sequenceDiagram
+    participant Phone as Bob's phone
+    participant API as Checkpoint API
+    participant DB as sessions / decisions
+
+    Phone->>API: POST /v1/approvals/:id/decide<br/>Authorization: Bearer ses_bob<br/>{ decision, nonce }
+    API->>DB: hash(ses_bob) → sessions.user_id
+    DB-->>API: user = Bob
+    API->>API: consumeChallenge(Bob, approval, nonce)
+    API->>DB: INSERT decisions (user_id = Bob)
+    Note over API: decided_by is Bob, not a name from the body
+```
+
+**Where impersonation is real:** whoever holds Bob’s session token *is* Bob.
+
+- Steal the phone / SecureStore / intercept the token → approve as Bob.
+- Read Bob’s email OTP → mint a new session as Bob.
+- Skip Face ID or the Passcode. Both run only on the device and are not sent to the server. `examples/src/approve-once.ts` decides with HTTP: challenge, then decide. The “biometric challenge” is a 2-minute nonce proving a recent `POST /challenge` from that same session.
+
+Sessions last 30 days. There is no device-bound key or server-verified biometric.
+
+### 3b. Phone → API (Activity)
+
+`GET /v1/activity` (session) lists terminal requests the user was nominated for or decided on, newest first, with `my_decision`. It powers the Activity screen and never includes pending rows.
 
 ### 4. API → caller
 
@@ -116,6 +162,7 @@ Webhook body (timeouts are mapped to `decision: "rejected"`):
 ```ts
 {
   approval_id, kind, identifiers, message,
+  requester_id, environment, tier,
   decision: "approved" | "rejected",
   decided_by, decided_at, event_id, timestamp
 }
@@ -128,7 +175,7 @@ flowchart TB
     create["SDK create()"]
     api["API stores pending"]
     push["Expo push to policy group"]
-    decide["Mobile: biometric → challenge → decide"]
+    decide["Mobile: hold → biometric (passcode fallback) → challenge → decide"]
     terminal{"Terminal?"}
     webhook["POST callback_url if set"]
     poll["SDK wait() / get()"]

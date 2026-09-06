@@ -1,5 +1,6 @@
 import type { CreateApprovalInput, DecisionValue } from "@checkpoint/shared";
 import {
+  activityFor,
   applyDecision,
   consumeChallenge,
   createApproval,
@@ -70,6 +71,12 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "GET" && url.pathname === "/v1/approvals") {
     return withCors(await inbox(req), req);
   }
+  if (req.method === "GET" && url.pathname === "/v1/activity") {
+    return withCors(await activity(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/auth/signout") {
+    return withCors(await signOut(req), req);
+  }
 
   const decide = url.pathname.match(/^\/v1\/approvals\/([^/]+)\/decide$/);
   if (decide && req.method === "POST") {
@@ -114,13 +121,47 @@ async function me(req: Request): Promise<Response> {
   const org = db
     .query(`SELECT id, name FROM orgs WHERE id = ?`)
     .get(session.user.org_id) as { id: string; name: string } | undefined;
-  return json({ user: session.user, org: org ?? null });
+  const device = db
+    .query(`SELECT push_token, push_enabled FROM devices WHERE id = ?`)
+    .get(session.deviceId) as
+    | { push_token: string | null; push_enabled: number }
+    | undefined;
+  return json({
+    user: {
+      id: session.user.id,
+      org_id: session.user.org_id,
+      email: session.user.email,
+      name: session.user.name ?? "",
+      role: session.user.role ?? "approver",
+    },
+    org: org ?? null,
+    device: {
+      id: session.deviceId,
+      push_enabled: device ? device.push_enabled === 1 : true,
+      push_registered: Boolean(device?.push_token),
+    },
+  });
 }
 
 async function inbox(req: Request): Promise<Response> {
   const session = requireSession(req);
   if (!session) return error("unauthorized", 401);
   return json({ approvals: inboxFor(session.user) });
+}
+
+async function activity(req: Request): Promise<Response> {
+  const session = requireSession(req);
+  if (!session) return error("unauthorized", 401);
+  return json({ items: activityFor(session.user) });
+}
+
+/** Revoke this device's session and stop pushing to it. Idempotent. */
+async function signOut(req: Request): Promise<Response> {
+  const session = requireSession(req);
+  if (!session) return json({ ok: true });
+  db.query(`DELETE FROM sessions WHERE id = ?`).run(session.sessionId);
+  db.query(`UPDATE devices SET push_token = NULL WHERE id = ?`).run(session.deviceId);
+  return json({ ok: true });
 }
 
 async function challengeApproval(req: Request, approvalId: string): Promise<Response> {
@@ -148,6 +189,9 @@ async function decideApproval(req: Request, approvalId: string): Promise<Respons
   if ("error" in result) return error(result.error, result.status);
   if (result.becameTerminal) {
     void deliverCallback(result.approval);
+  } else {
+    // Still pending (for example 1 of 2): tell the remaining approvers.
+    void notifyPush(result.approval);
   }
   return json(result.approval);
 }
@@ -275,13 +319,38 @@ async function verifyMagic(req: Request): Promise<Response> {
   return json(issueSession(user, body?.push_token));
 }
 
+/**
+ * Register or update this device. `push_token` stores the Expo token;
+ * `push_enabled: false` mutes pushes without forgetting the token so the
+ * Settings toggle can flip back on without asking the OS again.
+ */
 async function registerDevice(req: Request): Promise<Response> {
   const session = requireSession(req);
   if (!session) return error("unauthorized", 401);
-  const body = (await readJson(req)) as { push_token?: string } | null;
-  db.query(`UPDATE devices SET push_token = ? WHERE id = ?`).run(
-    body?.push_token ?? null,
-    session.deviceId,
-  );
-  return json({ ok: true });
+  const body = (await readJson(req)) as {
+    push_token?: string | null;
+    push_enabled?: boolean;
+  } | null;
+  if (body && "push_token" in body) {
+    db.query(`UPDATE devices SET push_token = ? WHERE id = ?`).run(
+      body.push_token ?? null,
+      session.deviceId,
+    );
+  }
+  if (typeof body?.push_enabled === "boolean") {
+    db.query(`UPDATE devices SET push_enabled = ? WHERE id = ?`).run(
+      body.push_enabled ? 1 : 0,
+      session.deviceId,
+    );
+  }
+  const device = db
+    .query(`SELECT push_token, push_enabled FROM devices WHERE id = ?`)
+    .get(session.deviceId) as
+    | { push_token: string | null; push_enabled: number }
+    | undefined;
+  return json({
+    ok: true,
+    push_enabled: device ? device.push_enabled === 1 : true,
+    push_registered: Boolean(device?.push_token),
+  });
 }
