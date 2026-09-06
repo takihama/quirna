@@ -7,6 +7,8 @@ const API =
   localStorage.getItem("checkpoint_api_url") ??
   "http://127.0.0.1:3000";
 
+const GOOGLE_CLIENT_ID = window.CHECKPOINT_GOOGLE_CLIENT_ID ?? "";
+
 const KEYS = {
   token: "checkpoint_dashboard_token",
   email: "checkpoint_dashboard_email",
@@ -16,7 +18,7 @@ const KEYS = {
 
 const ROLES = [
   ["approver", "Approver"],
-  ["admin", "Org admin"],
+  ["admin", "Admin"],
   ["policy_admin", "Policy admin"],
   ["auditor", "Auditor"],
   ["viewer", "Viewer"],
@@ -82,7 +84,18 @@ const store = {
   secret: null, // { title, token }
   toast: null,
   busy: false,
-  login: { step: "email", email: localStorage.getItem(KEYS.email) ?? "", orgs: [], orgId: "", orgName: "", code: "", error: "", sent: false },
+  login: {
+    step: "email",
+    method: "otp",
+    email: localStorage.getItem(KEYS.email) ?? "",
+    orgs: [],
+    orgId: "",
+    orgName: "",
+    code: "",
+    credential: "",
+    error: "",
+    sent: false,
+  },
 };
 
 let toastTimer = 0;
@@ -280,12 +293,24 @@ function signOutLocal() {
   store.acctOpen = false;
   store.area = "policies";
   store.query = "";
-  store.login = { ...store.login, step: "email", orgs: [], orgId: "", orgName: "", code: "", error: "", sent: false };
+  store.login = {
+    ...store.login,
+    step: "email",
+    method: "otp",
+    orgs: [],
+    orgId: "",
+    orgName: "",
+    code: "",
+    credential: "",
+    error: "",
+    sent: false,
+  };
   renderAll();
 }
 
 async function boot() {
   applyTheme();
+  initGoogleSignIn();
   if (!store.token) {
     renderAll();
     return;
@@ -310,9 +335,10 @@ function loginCopy() {
       cta: "Open console",
     };
   }
-  if (l.step === "org") return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta: "Send code" };
-  if (l.step === "signup") return { headline: "Create your organization", sub: "You will be its first admin.", cta: "Send code" };
-  return { headline: "Sign in to Checkpoint", sub: "", cta: "Send code" };
+  const cta = l.method === "google" ? "Continue" : "Send code";
+  if (l.step === "org") return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
+  if (l.step === "signup") return { headline: "Create your organization", sub: "You will be its first admin.", cta };
+  return { headline: "Sign in to Checkpoint", sub: "", cta };
 }
 
 function renderLogin() {
@@ -338,6 +364,7 @@ function renderLogin() {
         <div class="login-brand"><span class="mark lg"></span>Checkpoint</div>
         <div class="login-headline">${esc(copy.headline)}</div>
         <div class="login-sub">${esc(copy.sub)}</div>
+        ${l.step === "email" ? `<div id="google-btn" class="google-btn-slot"></div><div class="login-divider"><span>or</span></div>` : ""}
         <div class="login-form">
           ${field()}
           ${l.error ? `<div class="login-error">${esc(l.error)}</div>` : ""}
@@ -361,9 +388,123 @@ function renderLogin() {
   </div>`;
 }
 
+/**
+ * Finishes either login method: stores the session, loads the console, and
+ * surfaces the one-time signing key a fresh signup mints.
+ */
+async function finishLogin(session, { email, orgId } = {}) {
+  store.token = session.token;
+  localStorage.setItem(KEYS.token, session.token);
+  const resolvedEmail = email ?? session.user?.email;
+  if (resolvedEmail) {
+    localStorage.setItem(KEYS.email, resolvedEmail);
+    store.email = resolvedEmail;
+  }
+  if (orgId) localStorage.setItem(KEYS.org, orgId);
+  await loadOverview();
+  startPolling();
+  if (session.api_key) {
+    store.secret = {
+      title: "Your first signing key",
+      body: "This key lets a system create approval requests. It is shown once — store it now, or register a system later from Users → Systems.",
+      token: session.api_key,
+    };
+  }
+}
+
+/** Decodes a Google ID token's payload without verifying it — display only, purely to fill in the email shown on the org/signup steps; the server verifies the real thing. */
+function decodeGoogleEmail(credential) {
+  try {
+    const payload = JSON.parse(atob(credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof payload.email === "string" ? payload.email : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Continues the Google flow with whatever disambiguates the account (org_id / org_name), mirroring /v1/auth/otp/request + /v1/auth/otp in one round trip. */
+async function googleContinue(extra = {}) {
+  const l = store.login;
+  const body = { credential: l.credential, ...extra };
+  const result = await api("/v1/auth/google", { method: "POST", body: JSON.stringify(body) });
+  if (result.token) {
+    await finishLogin(result, { email: l.email, orgId: extra.org_id });
+    return;
+  }
+  if (result.orgs?.length) {
+    l.orgs = result.orgs;
+    l.orgId = result.orgs[0].id;
+    l.step = "org";
+    return;
+  }
+  if (result.can_signup) {
+    l.step = "signup";
+    return;
+  }
+  throw new Error("Google sign-in failed");
+}
+
+/** GIS calls this once the user picks an account; drives the same store.login state machine the OTP form uses. */
+async function handleGoogleCredential(credential) {
+  const l = store.login;
+  l.credential = credential;
+  l.method = "google";
+  l.error = "";
+  l.email = decodeGoogleEmail(credential) || l.email;
+  await withBusy(async () => {
+    try {
+      await googleContinue();
+    } catch (err) {
+      l.error = err instanceof Error ? err.message : "Google sign-in failed";
+    }
+  });
+  renderAll();
+}
+
+function initGoogleSignIn() {
+  if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id) return;
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: (response) => void handleGoogleCredential(response.credential),
+  });
+}
+
+function renderGoogleButton() {
+  if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id) return;
+  const el = document.getElementById("google-btn");
+  if (!el) return;
+  el.innerHTML = "";
+  window.google.accounts.id.renderButton(el, {
+    theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+    size: "large",
+    text: "continue_with",
+    width: 356,
+  });
+}
+
 async function loginSubmit() {
   const l = store.login;
   l.error = "";
+
+  if (l.method === "google") {
+    if (l.step === "org") {
+      l.orgId = document.getElementById("login-org")?.value ?? l.orgId;
+      if (l.orgId === "__new__") {
+        l.step = "signup";
+        return;
+      }
+      await googleContinue({ org_id: l.orgId });
+      return;
+    }
+    if (l.step === "signup") {
+      l.orgName = (document.getElementById("login-orgname")?.value ?? "").trim();
+      if (!l.orgName) throw new Error("Enter an organization name");
+      await googleContinue({ org_name: l.orgName });
+      return;
+    }
+    return;
+  }
+
   const email = (document.getElementById("login-email")?.value ?? l.email).trim().toLowerCase();
   l.email = email;
   if (!email) throw new Error("Enter your email");
@@ -385,20 +526,7 @@ async function loginSubmit() {
     const body = { email, code: l.code };
     if (l.orgId && l.orgId !== "__new__") body.org_id = l.orgId;
     const session = await api("/v1/auth/otp", { method: "POST", body: JSON.stringify(body) });
-    store.token = session.token;
-    localStorage.setItem(KEYS.token, session.token);
-    localStorage.setItem(KEYS.email, email);
-    store.email = email;
-    if (body.org_id) localStorage.setItem(KEYS.org, body.org_id);
-    await loadOverview();
-    startPolling();
-    if (session.api_key) {
-      store.secret = {
-        title: "Your first signing key",
-        body: "This key lets a system create approval requests. It is shown once — store it now, or register a system later from Users → Systems.",
-        token: session.api_key,
-      };
-    }
+    await finishLogin(session, { email, orgId: body.org_id });
     return;
   }
 
@@ -1116,6 +1244,7 @@ function renderAll() {
   if (!store.token || !store.overview) {
     root.innerHTML = `${renderLogin()}<div id="confirm-host"></div><div id="toast-host"></div>`;
     renderConfirm();
+    renderGoogleButton();
     document.getElementById("login-email")?.focus();
     document.getElementById("login-code")?.focus();
     document.getElementById("login-orgname")?.focus();
@@ -1394,7 +1523,18 @@ const actions = {
     renderContent();
   },
   "login-back"() {
-    store.login = { ...store.login, step: "email", orgs: [], orgId: "", orgName: "", code: "", error: "", sent: false };
+    store.login = {
+      ...store.login,
+      step: "email",
+      method: "otp",
+      orgs: [],
+      orgId: "",
+      orgName: "",
+      code: "",
+      credential: "",
+      error: "",
+      sent: false,
+    };
     renderAll();
   },
 };
