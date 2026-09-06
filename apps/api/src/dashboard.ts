@@ -20,6 +20,7 @@ import {
 import {
   createInvite,
   deleteSystem,
+  deleteSystemKey,
   deliverEnrollLink,
   deprecateSystemKey,
   listApiKeys,
@@ -343,6 +344,13 @@ async function dispatchDashboard(
   );
   if (req.method === "POST" && systemKeyDeprecate) {
     const result = deprecateSystemKey(orgId, systemKeyDeprecate[1]!, systemKeyDeprecate[2]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
+  }
+
+  const systemKeyPath = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)\/keys\/([^/]+)$/);
+  if (req.method === "DELETE" && systemKeyPath) {
+    const result = deleteSystemKey(orgId, systemKeyPath[1]!, systemKeyPath[2]!);
     if ("error" in result) return error(result.error, result.status);
     return json({ ok: true });
   }
