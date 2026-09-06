@@ -82,4 +82,13 @@ export const config = {
   get publicBaseUrl() {
     return env.CHECKPOINT_PUBLIC_URL ?? `http://localhost:${this.port}`;
   },
+  /**
+   * The Google OAuth "Web application" client id whose ID tokens we accept
+   * for Sign in with Google. Public (not a secret) — Google Identity
+   * Services puts it in the dashboard's page source. Its ID tokens are
+   * verified against Google's own JWKS, so no client secret is needed here.
+   */
+  get googleClientId() {
+    return env.CHECKPOINT_GOOGLE_CLIENT_ID;
+  },
 };

@@ -27,11 +27,12 @@ export function takeSignup(email: string): string | null {
 export function completeSignup(
   email: string,
   orgName: string,
+  name?: string,
 ): { user: UserRow; apiKey: string } {
   const org = createOrg(orgName.trim());
   const group = createGroup(org.id, "default");
   setDefaultPolicy(org.id, group.id, 1, false, 14400);
-  const { userId } = createInvite(org.id, email, { role: "admin" });
+  const { userId } = createInvite(org.id, email, { role: "admin", name });
   addMember(group.id, userId);
   const user = db
     .query(

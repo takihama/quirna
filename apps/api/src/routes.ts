@@ -24,6 +24,7 @@ import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./sig
 import { deliverCallback, notifyPush } from "./callbacks";
 import { config } from "./config";
 import { db, type UserRow } from "./db";
+import { verifyGoogleIdToken } from "./google";
 import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
@@ -62,6 +63,9 @@ export async function handle(req: Request): Promise<Response> {
   }
   if (req.method === "POST" && url.pathname === "/v1/auth/magic") {
     return withCors(await verifyMagic(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/auth/google") {
+    return withCors(await verifyGoogle(req), req);
   }
   if (req.method === "POST" && url.pathname === "/v1/devices") {
     return withCors(await registerDevice(req), req);
@@ -349,6 +353,59 @@ async function verifyMagic(req: Request): Promise<Response> {
   const user = claimMagicLink(token);
   if (!user) return error("invalid or expired link", 401);
   return json(issueSession(user, body?.push_token));
+}
+
+/**
+ * Sign in with Google: `credential` is the ID token Google Identity
+ * Services hands the dashboard after the user picks an account. We verify
+ * it ourselves (see ./google.ts) rather than trusting the client — Google
+ * already proved the email, so this replaces the OTP request+verify pair
+ * with one round trip. `org_id`/`org_name` disambiguate exactly like
+ * `/v1/auth/otp/request` does when an email spans multiple orgs or has none.
+ */
+async function verifyGoogle(req: Request): Promise<Response> {
+  const body = (await readJson(req)) as {
+    credential?: string;
+    org_id?: string;
+    org_name?: string;
+    push_token?: string;
+  } | null;
+  const credential = body?.credential?.trim();
+  if (!credential) return error("credential is required", 400);
+
+  const identity = await verifyGoogleIdToken(credential);
+  if (!identity) return error("invalid Google credential", 401);
+  const email = identity.email;
+
+  if (body?.org_name?.trim()) {
+    const created = completeSignup(email, body.org_name, identity.name);
+    return json({
+      ...issueSession(created.user, body.push_token),
+      api_key: created.apiKey,
+    });
+  }
+
+  if (body?.org_id) {
+    const user = db
+      .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
+      .get(body.org_id, email) as UserRow | undefined;
+    if (!user) return error("user not found", 404);
+    return json(issueSession(user, body.push_token));
+  }
+
+  const users = findUsersByEmail(email);
+  if (users.length === 0) return json({ ok: true, can_signup: true });
+  if (users.length > 1) {
+    const orgs = users.map((user) => {
+      const org = db.query(`SELECT id, name FROM orgs WHERE id = ?`).get(user.org_id) as {
+        id: string;
+        name: string;
+      };
+      return { id: org.id, name: org.name };
+    });
+    return json({ ok: true, orgs });
+  }
+  return json(issueSession(users[0]!, body?.push_token));
 }
 
 /**
