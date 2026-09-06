@@ -7,6 +7,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { id, nowIso } from "./ids";
 import { inferKind } from "./kind-inference";
+import { pathGroupIds } from "./policy";
 import { checkRateLimit } from "./rate-limit";
 
 export type SlackIntegration = {
@@ -16,6 +17,10 @@ export type SlackIntegration = {
   team_name: string;
   signing_secret: string;
   default_kind: string;
+  /** Bot token (xoxb-…) from the OAuth install — empty for integrations registered before it existed, or for a manually-registered one that never went through OAuth. Needed for anything beyond replying to the slash command: posting/updating messages, DMs, opening modals. */
+  bot_token: string;
+  /** The bot's own Slack user id, so an @mention event can tell "this is us" apart from any other mention. */
+  bot_user_id: string;
   created_at: string;
 };
 
@@ -28,7 +33,13 @@ const MAX_TIMESTAMP_SKEW_SECONDS = 60 * 5;
 // the Slack workspace; short enough that a leaked link isn't useful for long.
 const INSTALL_STATE_TTL_MS = 10 * 60_000;
 
-const SLACK_OAUTH_SCOPES = "commands";
+// app_mentions:read — hear @mentions. chat:write/.public — post and update
+// the one request message, including channels the bot hasn't been /invited
+// to. users:read.email — map an approver's Checkpoint email to their Slack
+// user id so we can DM them. im:write — open that DM. commands — the
+// slash command, unchanged from before this flow existed.
+const SLACK_OAUTH_SCOPES =
+  "commands app_mentions:read chat:write chat:write.public users:read users:read.email im:write";
 
 export function registerSlackIntegration(
   orgId: string,
@@ -36,6 +47,8 @@ export function registerSlackIntegration(
   signingSecret: string,
   defaultKind: string,
   teamName = "",
+  botToken = "",
+  botUserId = "",
 ): SlackIntegration {
   const existing = getSlackIntegrationByTeam(teamId);
   const row: SlackIntegration = {
@@ -45,17 +58,31 @@ export function registerSlackIntegration(
     team_name: teamName,
     signing_secret: signingSecret,
     default_kind: defaultKind,
+    bot_token: botToken || existing?.bot_token || "",
+    bot_user_id: botUserId || existing?.bot_user_id || "",
     created_at: existing?.created_at ?? nowIso(),
   };
   db.query(
-    `INSERT INTO slack_integrations (id, org_id, team_id, team_name, signing_secret, default_kind, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO slack_integrations (id, org_id, team_id, team_name, signing_secret, default_kind, bot_token, bot_user_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(team_id) DO UPDATE SET
        org_id = excluded.org_id,
        team_name = excluded.team_name,
        signing_secret = excluded.signing_secret,
-       default_kind = excluded.default_kind`,
-  ).run(row.id, row.org_id, row.team_id, row.team_name, row.signing_secret, row.default_kind, row.created_at);
+       default_kind = excluded.default_kind,
+       bot_token = excluded.bot_token,
+       bot_user_id = excluded.bot_user_id`,
+  ).run(
+    row.id,
+    row.org_id,
+    row.team_id,
+    row.team_name,
+    row.signing_secret,
+    row.default_kind,
+    row.bot_token,
+    row.bot_user_id,
+    row.created_at,
+  );
   return row;
 }
 
@@ -198,7 +225,7 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   // Never fall back straight to the integration's fixed default: a message
   // that names one of the org's own kinds ("refund $2,500 order #124") should
   // create that kind, not whatever the workspace happened to be set up with.
-  // See docs/adr/0005-slack-full-flow.md — this was the "everything shows up
+  // See docs/adr/0006-slack-full-flow.md — this was the "everything shows up
   // as refund" bug.
   const kind = parsed.kind || inferKind(integration.org_id, parsed.message) || integration.default_kind;
 
@@ -207,7 +234,11 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
     message: parsed.message,
     requester_id: `slack:${integration.team_id}:${userId}`,
     requester_name: userName || undefined,
-    identifiers: { slack_user_id: userId, slack_channel_id: channelId },
+    identifiers: {
+      slack_team_id: integration.team_id,
+      slack_user_id: userId,
+      slack_channel_id: channelId,
+    },
     tier: parsed.tier as CreateApprovalInput["tier"],
     environment: parsed.environment,
   });
@@ -219,6 +250,17 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   void notifyPush(result.approval);
   audit(integration.org_id, "slack_command", { team_id: integration.team_id }, result.approval.id);
 
+  // One message per request (see docs/adr/0006-slack-full-flow.md): when the
+  // bot can post on its own (OAuth install, chat:write), that single card —
+  // posted by notifySlack, kept up to date by updateSlackMessage — *is* the
+  // channel's record, so the command reply itself stays ephemeral. Without a
+  // bot token (a manually-registered integration, signing-secret only) there
+  // is no other way to give the channel visibility, so fall back to the old
+  // static in_channel text.
+  if (integration.bot_token) {
+    void notifySlack(result.approval);
+    return ephemeral(`Request created — see the card in the channel.`);
+  }
   return inChannel(formatSlackConfirmation(result.approval));
 }
 
@@ -226,6 +268,7 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
  * The `in_channel` confirmation for a created request — spells out the
  * resolved kind/tier/environment/message so the channel has real visibility
  * into what was requested, not just a checkmark and a mobile-only deep link.
+ * Fallback for integrations without a bot token; see handleSlackCommand.
  */
 function formatSlackConfirmation(approval: Approval): string {
   const details = [`tier: \`${approval.tier}\``];
@@ -236,6 +279,337 @@ function formatSlackConfirmation(approval: Approval): string {
     `> ${approval.message}`,
     `Approvers were notified in the Checkpoint app. ${link}`,
   ].join("\n");
+}
+
+// --- Message lifecycle ----------------------------------------------------
+//
+// One message per request (canvas rule 02): posted once by notifySlack,
+// rewritten in place by updateSlackMessage as the request moves through its
+// life, with the detail of each transition going to the thread instead of a
+// new channel message. Approvers are told directly (rule 05: they never see
+// each other) — a DM, never a Slack button (rule 01: Slack starts requests,
+// it never settles them).
+
+type SlackBlock = Record<string, unknown>;
+
+function shortReqId(approvalId: string): string {
+  return `REQ-${approvalId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase()}`;
+}
+
+function statusLabel(approval: Approval): string {
+  switch (approval.status) {
+    case "pending":
+      return "Waiting on approvers";
+    case "approved":
+      return "Approved";
+    case "rejected":
+      return "Rejected";
+    case "cancelled":
+      return "Cancelled";
+    case "timed_out":
+      return "Expired";
+  }
+}
+
+/** Matches the canvas's accent colors (root tokens --ok/--warn/--crit/--bad). */
+function accentFor(approval: Approval): string {
+  switch (approval.status) {
+    case "approved":
+      return "#1F5C46";
+    case "rejected":
+      return "#8E2B1C";
+    case "cancelled":
+      return "#6B6255";
+    case "timed_out":
+      return "#9A6816";
+    case "pending":
+      return approval.tier === "critical"
+        ? "#B4331F"
+        : approval.tier === "elevated"
+          ? "#9A6816"
+          : "#1F5C46";
+  }
+}
+
+function formatWhen(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "—";
+  return new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/**
+ * The single message posted for a request and rewritten in place on every
+ * transition. Mirrors the canvas's posted card: status + REQ id, the
+ * request's own headline, a facts grid, and a link out — never a decision
+ * button.
+ */
+function buildRequestCard(approval: Approval): { text: string; attachments: SlackBlock[] } {
+  const link = `${config.appScheme}://approval/${approval.id}`;
+  const whenField =
+    approval.status === "pending"
+      ? { type: "mrkdwn", text: `*Expires*\n${formatWhen(approval.timeout_at)}` }
+      : {
+          type: "mrkdwn",
+          text: `*Decided*\n${formatWhen(approval.decided_at ?? approval.timeout_at)}`,
+        };
+  const blocks: SlackBlock[] = [
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: `*${statusLabel(approval)}* · \`${shortReqId(approval.id)}\``,
+      },
+    },
+    { type: "section", text: { type: "mrkdwn", text: `*${approval.message}*` } },
+    {
+      type: "section",
+      fields: [
+        { type: "mrkdwn", text: `*Environment*\n${approval.environment || "—"}` },
+        { type: "mrkdwn", text: `*Requested by*\n${approval.requester_name}` },
+        { type: "mrkdwn", text: `*Risk tier*\n${approval.tier}` },
+        whenField,
+      ],
+    },
+    {
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          text: { type: "plain_text", text: "Open in Checkpoint" },
+          url: link,
+          action_id: "open_checkpoint",
+        },
+      ],
+    },
+  ];
+  return {
+    text: `${statusLabel(approval)}: ${approval.message}`,
+    attachments: [{ color: accentFor(approval), blocks }],
+  };
+}
+
+/** Thread reply for a transition — the channel's message never gets a second post, this does. */
+function transitionText(approval: Approval): string {
+  switch (approval.status) {
+    case "approved":
+      return `✅ Approved — released to \`${approval.kind}\`. Signed by ${approval.approved_count} approver${approval.approved_count === 1 ? "" : "s"} on attested devices.`;
+    case "rejected":
+      return "❌ Rejected. Nothing was executed.";
+    case "cancelled":
+      return "↩️ Cancelled by the requester before anyone decided.";
+    case "timed_out":
+      return "⌛ Expired — nobody decided in time. Nothing was executed.";
+    case "pending":
+      return `One approval signed · ${approval.approved_count} of ${approval.policy.required_approvals} collected.`;
+  }
+}
+
+/** No approve/reject affordance, ever — the copy is deliberately the canvas's. */
+function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock[] } {
+  const link = `${config.appScheme}://approval/${approval.id}`;
+  const details = [approval.tier, approval.environment || null, `expires ${formatWhen(approval.timeout_at)}`]
+    .filter(Boolean)
+    .join(" · ");
+  const text = "A request is waiting for you. Open Checkpoint on your phone to review it.";
+  return {
+    text,
+    blocks: [
+      { type: "section", text: { type: "mrkdwn", text: `*${text}*` } },
+      { type: "context", elements: [{ type: "mrkdwn", text: details }] },
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "button",
+            text: { type: "plain_text", text: "Open Checkpoint" },
+            url: link,
+            action_id: "open_checkpoint",
+          },
+        ],
+      },
+      {
+        type: "context",
+        elements: [
+          {
+            type: "mrkdwn",
+            text: "No approve or reject button, here or anywhere else in Slack. A decision has to be signed by a device we can attest.",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+async function callSlackApi<T = Record<string, unknown>>(
+  token: string,
+  method: string,
+  payload: Record<string, unknown>,
+): Promise<({ ok: true } & T) | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`https://slack.com/api/${method}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json; charset=utf-8",
+      },
+      body: JSON.stringify(payload),
+    });
+    return (await res.json()) as ({ ok: true } & T) | { ok: false; error: string };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "network error" };
+  }
+}
+
+type SlackTarget = { integration: SlackIntegration; channelId: string };
+
+/** Resolves where (if anywhere) this approval's single Slack message lives. */
+function slackTargetFor(approval: Approval): SlackTarget | undefined {
+  const teamId = approval.identifiers.slack_team_id;
+  const channelId = approval.identifiers.slack_channel_id;
+  if (!teamId || !channelId) return undefined;
+  const integration = getSlackIntegrationByTeam(teamId);
+  if (!integration?.bot_token) return undefined;
+  return { integration, channelId };
+}
+
+type SlackMessageRow = {
+  approval_id: string;
+  team_id: string;
+  channel_id: string;
+  message_ts: string;
+  created_at: string;
+};
+
+/** Users eligible to decide this request, for the DM list — same shape as callbacks.ts's pushTargets, minus the device/session join. */
+function eligibleApproverEmails(approval: Approval): string[] {
+  const groupIds = approval.policy.paths?.length
+    ? pathGroupIds(approval.policy.paths)
+    : [approval.policy.group_id];
+  return db
+    .query(
+      `SELECT DISTINCT u.email FROM group_memberships m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.group_id IN (${groupIds.map(() => "?").join(",")})
+         AND u.role NOT IN ('viewer', 'auditor')
+         AND NOT EXISTS (SELECT 1 FROM decisions x WHERE x.approval_id = ? AND x.user_id = u.id)
+         AND (? = 1 OR (u.id != ? AND u.email != ?))`,
+    )
+    .all(
+      ...groupIds,
+      approval.id,
+      approval.policy.requester_can_approve ? 1 : 0,
+      approval.requester_id,
+      approval.requester_id,
+    )
+    .map((r) => (r as { email: string }).email)
+    .filter(Boolean);
+}
+
+/**
+ * DMs every eligible approver directly — sent once, at creation, never
+ * re-sent as other approvers decide (the channel card already carries
+ * progress). No decision affordance in the DM; see buildApproverDm.
+ */
+async function notifySlackApprovers(approval: Approval): Promise<void> {
+  const target = slackTargetFor(approval);
+  if (!target) return;
+  const { integration } = target;
+  const dm = buildApproverDm(approval);
+
+  for (const email of eligibleApproverEmails(approval)) {
+    const lookup = await callSlackApi<{ user: { id: string } }>(
+      integration.bot_token,
+      "users.lookupByEmail",
+      { email },
+    );
+    if (!lookup.ok || !lookup.user?.id) continue;
+    const opened = await callSlackApi<{ channel: { id: string } }>(
+      integration.bot_token,
+      "conversations.open",
+      { users: lookup.user.id },
+    );
+    if (!opened.ok || !opened.channel?.id) continue;
+    await callSlackApi(integration.bot_token, "chat.postMessage", {
+      channel: opened.channel.id,
+      text: dm.text,
+      blocks: dm.blocks,
+    });
+  }
+}
+
+/**
+ * Posts the one message for a newly-created request (fire-and-forget, same
+ * pattern as callbacks.ts's notifyPush) and kicks off the direct-to-approver
+ * DMs. A no-op for anything that didn't come in through Slack, or whose
+ * integration has no bot token yet.
+ */
+export async function notifySlack(approval: Approval): Promise<void> {
+  const target = slackTargetFor(approval);
+  if (!target) return;
+  const { integration, channelId } = target;
+  const card = buildRequestCard(approval);
+  try {
+    const posted = await callSlackApi<{ ts: string }>(integration.bot_token, "chat.postMessage", {
+      channel: channelId,
+      text: card.text,
+      attachments: card.attachments,
+    });
+    if (!posted.ok) {
+      audit(approval.org_id, "slack_post_failed", { error: posted.error }, approval.id);
+      return;
+    }
+    db.query(
+      `INSERT INTO slack_messages (approval_id, team_id, channel_id, message_ts, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(approval_id) DO NOTHING`,
+    ).run(approval.id, integration.team_id, channelId, posted.ts, nowIso());
+  } catch (err) {
+    audit(
+      approval.org_id,
+      "slack_post_failed",
+      { error: err instanceof Error ? err.message : "unknown" },
+      approval.id,
+    );
+    return;
+  }
+  await notifySlackApprovers(approval);
+}
+
+/**
+ * Rewrites the request's one message in place and posts the transition to
+ * its thread. Called after every decision, cancellation and timeout — a
+ * no-op when the request never had a Slack message (nothing was ever posted
+ * because it didn't come in through Slack).
+ */
+export async function updateSlackMessage(approval: Approval): Promise<void> {
+  const row = db
+    .query(`SELECT * FROM slack_messages WHERE approval_id = ?`)
+    .get(approval.id) as SlackMessageRow | undefined;
+  if (!row) return;
+  const integration = getSlackIntegrationByTeam(row.team_id);
+  if (!integration?.bot_token) return;
+
+  const card = buildRequestCard(approval);
+  try {
+    await callSlackApi(integration.bot_token, "chat.update", {
+      channel: row.channel_id,
+      ts: row.message_ts,
+      text: card.text,
+      attachments: card.attachments,
+    });
+    await callSlackApi(integration.bot_token, "chat.postMessage", {
+      channel: row.channel_id,
+      thread_ts: row.message_ts,
+      text: transitionText(approval),
+    });
+  } catch (err) {
+    audit(
+      approval.org_id,
+      "slack_update_failed",
+      { error: err instanceof Error ? err.message : "unknown" },
+      approval.id,
+    );
+  }
 }
 
 // --- OAuth install flow --------------------------------------------------
@@ -293,7 +667,7 @@ export function buildSlackInstallUrl(orgId: string, defaultKind: string): string
 }
 
 type SlackOAuthAccessResponse =
-  | { ok: true; team: { id: string; name: string } }
+  | { ok: true; team: { id: string; name: string }; access_token: string; bot_user_id: string }
   | { ok: false; error: string };
 
 /** Handles Slack's redirect back after the workspace owner approves the install. */
@@ -336,6 +710,8 @@ export async function handleSlackOAuthCallback(req: Request): Promise<Response> 
     "",
     state.default_kind,
     payload.team.name,
+    payload.access_token,
+    payload.bot_user_id,
   );
   audit(integration.org_id, "slack_installed", { team_id: integration.team_id });
 

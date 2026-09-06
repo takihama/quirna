@@ -30,7 +30,7 @@ import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 import { checkRateLimit } from "./rate-limit";
-import { handleSlackCommand, handleSlackOAuthCallback } from "./slack";
+import { handleSlackCommand, handleSlackOAuthCallback, notifySlack, updateSlackMessage } from "./slack";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -138,6 +138,7 @@ async function create(req: Request): Promise<Response> {
   const result = createApproval(auth.orgId, body, { apiKeyId: auth.apiKeyId });
   if ("error" in result) return error(result.error, result.status);
   touchApiKey(auth.keyId);
+  void notifySlack(result.approval); // no-op unless the request carries Slack identifiers
   if (result.approval.auto_approved) {
     void deliverCallback(result.approval);
   } else {
@@ -228,6 +229,7 @@ async function decideApproval(req: Request, approvalId: string): Promise<Respons
   }
   const result = applyDecision(session.user, approvalId, body.decision);
   if ("error" in result) return error(result.error, result.status);
+  void updateSlackMessage(result.approval); // no-op unless this request has a Slack message
   if (result.becameTerminal) {
     void deliverCallback(result.approval);
   } else {
@@ -242,6 +244,7 @@ async function cancelApprovalRoute(req: Request, approvalId: string): Promise<Re
   if (!session) return error("unauthorized", 401);
   const result = cancelApproval(session.user.org_id, approvalId, session.user.id);
   if ("error" in result) return error(result.error, result.status);
+  void updateSlackMessage(result.approval);
   void deliverCallback(result.approval);
   return json(result.approval);
 }

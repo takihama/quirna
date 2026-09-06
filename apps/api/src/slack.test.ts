@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, expect, test } from "bun:test";
 import { addMember, createGroup, createOrg, upsertKindPolicy } from "./admin";
+import { applyDecision, cancelApproval } from "./approvals";
 import { createInvite } from "./auth";
 import { db } from "./db";
 import { resetRateLimits } from "./rate-limit";
@@ -8,7 +9,9 @@ import {
   buildSlackInstallUrl,
   handleSlackCommand,
   handleSlackOAuthCallback,
+  notifySlack,
   registerSlackIntegration,
+  updateSlackMessage,
 } from "./slack";
 
 afterEach(() => {
@@ -24,6 +27,8 @@ afterEach(() => {
     DELETE FROM org_default_policies;
     DELETE FROM slack_integrations;
     DELETE FROM slack_install_states;
+    DELETE FROM slack_messages;
+    DELETE FROM slack_drafts;
     DELETE FROM groups;
     DELETE FROM users;
     DELETE FROM orgs;
@@ -269,6 +274,191 @@ test("OAuth callback surfaces a Slack-side error", async () => {
     expect(res.status).toBe(400);
     const body = await res.text();
     expect(body).toContain("invalid_code");
+  } finally {
+    restore();
+  }
+});
+
+// --- Message lifecycle: one message, updated in place --------------------
+
+type SlackApiCall = { method: string; body: Record<string, unknown> };
+
+function stubSlackWebApi(responses: Record<string, unknown> = {}) {
+  const calls: SlackApiCall[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    const match = /^https:\/\/slack\.com\/api\/([^/?]+)/.exec(url);
+    if (match) {
+      const method = match[1]!;
+      const body = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
+      calls.push({ method, body });
+      const canned = responses[method] ?? { ok: true, ts: "1700000000.000100" };
+      return new Response(JSON.stringify(canned), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return original(input, init);
+  }) as typeof fetch;
+  return {
+    calls,
+    restore: () => {
+      globalThis.fetch = original;
+    },
+  };
+}
+
+function seedWithBot() {
+  const org = createOrg("Bot Workspace Org");
+  const group = createGroup(org.id, "ops");
+  const approver = createInvite(org.id, "approver@bot-test.com");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "refund", group.id, 1, false, 3600, "Refund");
+  registerSlackIntegration(org.id, "TBOT", SECRET, "refund", "Bot Workspace", "xoxb-test-token", "UBOT1");
+  return { org, approver };
+}
+
+test("/checkpoint replies ephemeral (not in_channel) once the bot can post its own card", async () => {
+  seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const req = slackRequest({
+      team_id: "TBOT",
+      user_id: "U1",
+      user_name: "grace",
+      channel_id: "C1",
+      text: "refund $500 order #9",
+    });
+    const res = await handleSlackCommand(req);
+    expect(res.status).toBe(200);
+    expect(res.body.response_type).toBe("ephemeral");
+  } finally {
+    restore();
+  }
+  expect(calls.some((c) => c.method === "chat.postMessage")).toBe(true);
+});
+
+test("notifySlack posts one card and stores it, then DMs eligible approvers", async () => {
+  const { org } = seedWithBot();
+  const { calls, restore } = stubSlackWebApi({
+    "users.lookupByEmail": { ok: true, user: { id: "UAPPROVER" } },
+    "conversations.open": { ok: true, channel: { id: "DAPPROVER" } },
+  });
+  try {
+    const { createApproval } = await import("./approvals");
+    const created = createApproval(org.id, {
+      kind: "refund",
+      identifiers: { slack_team_id: "TBOT", slack_channel_id: "C1" },
+      message: "Refund 500 USD",
+      requester_id: "slack:TBOT:U1",
+      requester_name: "grace",
+    });
+    if ("error" in created) throw new Error(created.error);
+
+    await notifySlack(created.approval);
+
+    const posted = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "C1");
+    expect(posted).toBeTruthy();
+    expect(JSON.stringify(posted?.body)).toContain("Refund 500 USD");
+
+    const row = db
+      .query(`SELECT * FROM slack_messages WHERE approval_id = ?`)
+      .get(created.approval.id) as { channel_id: string; message_ts: string } | undefined;
+    expect(row?.channel_id).toBe("C1");
+    expect(row?.message_ts).toBeTruthy();
+
+    expect(calls.some((c) => c.method === "users.lookupByEmail" && c.body.email === "approver@bot-test.com")).toBe(
+      true,
+    );
+    const dm = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "DAPPROVER");
+    expect(dm).toBeTruthy();
+    expect(JSON.stringify(dm?.body)).not.toContain("action_id\":\"approve");
+    expect(JSON.stringify(dm?.body)).toContain("Open Checkpoint");
+  } finally {
+    restore();
+  }
+});
+
+test("updateSlackMessage rewrites the same message and posts to its thread on decision", async () => {
+  const { org, approver } = seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const { createApproval } = await import("./approvals");
+    const created = createApproval(org.id, {
+      kind: "refund",
+      identifiers: { slack_team_id: "TBOT", slack_channel_id: "C1" },
+      message: "Refund 500 USD",
+      requester_id: "slack:TBOT:U1",
+      requester_name: "grace",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await notifySlack(created.approval);
+    calls.length = 0;
+
+    const decided = applyDecision(
+      { id: approver.userId, org_id: org.id, email: "approver@bot-test.com", created_at: "" },
+      created.approval.id,
+      "approved",
+    );
+    if ("error" in decided) throw new Error(decided.error);
+    await updateSlackMessage(decided.approval);
+
+    const updated = calls.find((c) => c.method === "chat.update");
+    expect(updated?.body.channel).toBe("C1");
+    expect(updated?.body.ts).toBeTruthy();
+    expect(JSON.stringify(updated?.body)).toContain("Approved");
+
+    const reply = calls.find((c) => c.method === "chat.postMessage" && c.body.thread_ts);
+    expect(reply).toBeTruthy();
+    expect(reply?.body.text).toContain("released to");
+  } finally {
+    restore();
+  }
+});
+
+test("updateSlackMessage reflects a cancellation in the same message", async () => {
+  const { org } = seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const { createApproval } = await import("./approvals");
+    const created = createApproval(org.id, {
+      kind: "refund",
+      identifiers: { slack_team_id: "TBOT", slack_channel_id: "C1" },
+      message: "Refund 500 USD",
+      requester_id: "slack:TBOT:U1",
+      requester_name: "grace",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await notifySlack(created.approval);
+    calls.length = 0;
+
+    const cancelled = cancelApproval(org.id, created.approval.id, "slack:TBOT:U1");
+    if ("error" in cancelled) throw new Error(cancelled.error);
+    await updateSlackMessage(cancelled.approval);
+
+    const updated = calls.find((c) => c.method === "chat.update");
+    expect(JSON.stringify(updated?.body)).toContain("Cancelled");
+    const reply = calls.find((c) => c.method === "chat.postMessage" && c.body.thread_ts);
+    expect(reply?.body.text).toContain("Cancelled by the requester");
+  } finally {
+    restore();
+  }
+});
+
+test("updateSlackMessage is a no-op for a request that never went through Slack", async () => {
+  const { org } = seedWithBot();
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const { createApproval } = await import("./approvals");
+    const created = createApproval(org.id, {
+      kind: "refund",
+      identifiers: {},
+      message: "Refund via API",
+      requester_id: "sdk-caller",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await updateSlackMessage(created.approval);
+    expect(calls.length).toBe(0);
   } finally {
     restore();
   }

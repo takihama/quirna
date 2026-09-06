@@ -354,6 +354,44 @@ INSERT INTO system_keys (id, system_id, token_hash, token_prefix, status, create
 `);
     },
   },
+  {
+    // Full Slack flow (docs/adr/0006-slack-full-flow.md): the bot token lets
+    // the API post/update messages instead of only replying to slash-command
+    // invocations; slack_messages maps one approval to the single message
+    // that gets rewritten in place as it moves through its lifecycle;
+    // slack_drafts holds the short-lived state between an @mention (or the
+    // message shortcut) and the modal submit that actually creates the
+    // request.
+    id: "011_slack_flow",
+    up(database) {
+      addColumn(database, "slack_integrations", "bot_token", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "slack_integrations", "bot_user_id", "TEXT NOT NULL DEFAULT ''");
+      database.exec(`
+CREATE TABLE IF NOT EXISTS slack_messages (
+  approval_id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_ts TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS slack_drafts (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  user_name TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  tier TEXT NOT NULL DEFAULT '',
+  environment TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL,
+  identifiers TEXT NOT NULL DEFAULT '{}',
+  source_message_ts TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
