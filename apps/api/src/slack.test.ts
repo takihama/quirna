@@ -4,10 +4,17 @@ import { addMember, createGroup, createOrg, upsertKindPolicy } from "./admin";
 import { createInvite } from "./auth";
 import { db } from "./db";
 import { resetRateLimits } from "./rate-limit";
-import { handleSlackCommand, registerSlackIntegration } from "./slack";
+import {
+  buildSlackInstallUrl,
+  handleSlackCommand,
+  handleSlackOAuthCallback,
+  registerSlackIntegration,
+} from "./slack";
 
 afterEach(() => {
   resetRateLimits();
+  delete process.env.CHECKPOINT_SLACK_CLIENT_ID;
+  delete process.env.CHECKPOINT_SLACK_CLIENT_SECRET;
   db.exec(`
     DELETE FROM decisions;
     DELETE FROM approval_requests;
@@ -16,6 +23,7 @@ afterEach(() => {
     DELETE FROM kind_policies;
     DELETE FROM org_default_policies;
     DELETE FROM slack_integrations;
+    DELETE FROM slack_install_states;
     DELETE FROM groups;
     DELETE FROM users;
     DELETE FROM orgs;
@@ -126,4 +134,88 @@ test("rate limits repeated commands from the same workspace", async () => {
   const overLimit = slackRequest({ team_id: "T123", user_id: "U1", text: "one too many" });
   const res = await handleSlackCommand(overLimit);
   expect(res.status).toBe(429);
+});
+
+function stubSlackOAuthFetch(response: unknown) {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.startsWith("https://slack.com/api/oauth.v2.access")) {
+      return new Response(JSON.stringify(response), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return original(input, init);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+}
+
+test("OAuth install: builds an authorize URL and completes the callback", async () => {
+  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
+  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  const org = createOrg("OAuth Test Org");
+  const group = createGroup(org.id, "ops");
+  const approver = createInvite(org.id, "approver@oauth-test.com");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "slack.request", group.id, 1, true, 3600, "Slack request");
+
+  const installUrl = buildSlackInstallUrl(org.id, "slack.request");
+  expect(installUrl).toStartWith("https://slack.com/oauth/v2/authorize?");
+  const state = new URL(installUrl).searchParams.get("state");
+  expect(state).toBeTruthy();
+
+  const restore = stubSlackOAuthFetch({ ok: true, team: { id: "TOAUTH", name: "OAuth Workspace" } });
+  try {
+    const callbackReq = new Request(
+      `http://local/v1/slack/oauth/callback?code=abc&state=${state}`,
+    );
+    const res = await handleSlackOAuthCallback(callbackReq);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("OAuth Workspace");
+  } finally {
+    restore();
+  }
+
+  const row = db
+    .query(`SELECT * FROM slack_integrations WHERE team_id = ?`)
+    .get("TOAUTH") as { org_id: string; default_kind: string } | undefined;
+  expect(row?.org_id).toBe(org.id);
+  expect(row?.default_kind).toBe("slack.request");
+
+  // The state is one-time use.
+  const secondTry = await handleSlackOAuthCallback(
+    new Request(`http://local/v1/slack/oauth/callback?code=abc&state=${state}`),
+  );
+  expect(secondTry.status).toBe(400);
+});
+
+test("OAuth callback rejects an unknown or reused state", async () => {
+  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
+  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  const res = await handleSlackOAuthCallback(
+    new Request("http://local/v1/slack/oauth/callback?code=abc&state=nope"),
+  );
+  expect(res.status).toBe(400);
+});
+
+test("OAuth callback surfaces a Slack-side error", async () => {
+  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
+  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  const org = createOrg("OAuth Error Org");
+  const state = new URL(buildSlackInstallUrl(org.id, "slack.request")).searchParams.get("state");
+
+  const restore = stubSlackOAuthFetch({ ok: false, error: "invalid_code" });
+  try {
+    const res = await handleSlackOAuthCallback(
+      new Request(`http://local/v1/slack/oauth/callback?code=bad&state=${state}`),
+    );
+    expect(res.status).toBe(400);
+    const body = await res.text();
+    expect(body).toContain("invalid_code");
+  } finally {
+    restore();
+  }
 });

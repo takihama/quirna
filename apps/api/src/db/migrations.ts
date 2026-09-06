@@ -258,6 +258,19 @@ CREATE TABLE IF NOT EXISTS slack_integrations (
 `);
     },
   },
+  {
+    id: "008_slack_install_states",
+    up(database) {
+      database.exec(`
+CREATE TABLE IF NOT EXISTS slack_install_states (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  default_kind TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

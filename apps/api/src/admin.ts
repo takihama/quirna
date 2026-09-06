@@ -3,7 +3,7 @@ import { db, type GroupRow, type OrgRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintApiKey, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
 import { tierOf } from "./policy";
-import { registerSlackIntegration } from "./slack";
+import { buildSlackInstallUrl, registerSlackIntegration } from "./slack";
 
 export function findOrgByName(name: string): OrgRow | undefined {
   return db
@@ -342,6 +342,16 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
       str("team_name"),
     );
     return Response.json({ id: integration.id, team_id: integration.team_id });
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/admin/slack-install-link") {
+    try {
+      const urlStr = buildSlackInstallUrl(str("org_id"), str("default_kind") || "slack.request");
+      return Response.json({ url: urlStr });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "failed to build install link";
+      return Response.json({ error: message }, { status: 500 });
+    }
   }
 
   if (req.method === "GET" && url.pathname === "/v1/admin/users") {

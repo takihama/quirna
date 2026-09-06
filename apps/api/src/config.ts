@@ -68,4 +68,18 @@ export const config = {
   get slackRateWindowMs() {
     return Number(env.CHECKPOINT_SLACK_RATE_WINDOW_MS ?? 60_000);
   },
+  /** The one Slack App's signing secret — shared by every workspace that installs it. */
+  get slackSigningSecret() {
+    return env.CHECKPOINT_SLACK_SIGNING_SECRET;
+  },
+  get slackClientId() {
+    return env.CHECKPOINT_SLACK_CLIENT_ID;
+  },
+  get slackClientSecret() {
+    return env.CHECKPOINT_SLACK_CLIENT_SECRET;
+  },
+  /** Public origin this API is reachable at, used to build the OAuth redirect_uri (e.g. an ngrok URL in dev). */
+  get publicBaseUrl() {
+    return env.CHECKPOINT_PUBLIC_URL ?? `http://localhost:${this.port}`;
+  },
 };

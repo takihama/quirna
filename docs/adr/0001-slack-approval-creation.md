@@ -40,8 +40,19 @@ Two things were added to make it safe to expose this path to Slack:
 - The in-memory rate limiter resets on deploy/restart and doesn't survive a multi-instance deployment. Fine today (single process); revisit if the API ever runs behind a load balancer with more than one instance — would need a shared store (e.g. the existing SQLite file, or Redis) at that point.
 - Slack team → org mapping is manual (admin-token API call), matching how API keys are minted today. No Slack OAuth "Add to Slack" flow yet — that's a fine next step once a design partner asks for self-serve install.
 
+## OAuth install flow (2026-09-06)
+
+Manual registration (admin pastes a `team_id` + `signing_secret` into `POST /v1/admin/slack-integrations`) doesn't scale past our own testing — every real customer would need us to hand-hold a secret exchange. Added a proper "Add to Slack" flow instead:
+
+- **One Slack App, one signing secret.** Slack signs every slash-command request with the App's secret, not a per-workspace one — a single App installed into N workspaces still verifies with one secret. `config.slackSigningSecret` (`CHECKPOINT_SLACK_SIGNING_SECRET`) is that global secret; `verifySlackSignature` falls back to it whenever a `slack_integrations` row has no per-team override (`""`, which is what OAuth-created rows always have). This makes the earlier per-team `signing_secret` column effectively legacy — kept only so a manually-registered integration can still override it if we ever need to.
+- **Install link, not raw OAuth params.** `POST /v1/admin/slack-install-link` (admin-token protected, same as every other `/v1/admin/*` route) takes `{org_id, default_kind}` and returns a Slack `oauth/v2/authorize` URL. The org and the Kind the workspace will use are decided by us *before* the link is generated, not by whoever clicks it — clicking only proves "I own this Slack workspace", it doesn't let the clicker choose which Checkpoint org gets wired up.
+- **State is a one-time server-side token**, not a signed/encoded payload round-tripped through the browser. `slack_install_states` (migration `008`) stores `{id, org_id, default_kind, created_at}`; the link's `state` param is just that row's id. `GET /v1/slack/oauth/callback` consumes (deletes) the row on first use and rejects anything older than 10 minutes — standard OAuth CSRF-state hygiene, and it means a link can't be replayed even if it leaks.
+- **Callback exchanges `code` for the team** via `oauth.v2.access` (`client_id` + `client_secret` from config, same `redirect_uri` used in the authorize URL — Slack requires the two to match), then calls the same `registerSlackIntegration` the manual path uses, with `signing_secret: ""` (defer to the global secret) and `team_name`/`team_id` from Slack's response. Responds with a plain HTML page — this is a redirect target for a human's browser, not a JSON API.
+- **Scope requested**: `commands` — the only bot scope this integration needs, since decisions never happen in Slack.
+- New config: `CHECKPOINT_SLACK_CLIENT_ID`, `CHECKPOINT_SLACK_CLIENT_SECRET`, `CHECKPOINT_SLACK_SIGNING_SECRET`, `CHECKPOINT_PUBLIC_URL` (the origin Slack can reach this API at — an ngrok/cloudflared URL in dev, the real domain in prod; used to build `redirect_uri`).
+
 ## Not done yet
 
-- Slack OAuth install flow (`/oauth/authorize` → store `signing_secret`/team automatically instead of an admin pasting it in).
-- Per-command `kind`/`tier`/`environment` overrides in the slash-command text.
+- Per-command `kind`/`tier`/`environment` overrides in the slash-command text (today `kind` is fixed per integration at install time).
+- A dashboard page for "Connect Slack" (today the admin generates the install link via the HTTP API directly; no UI button yet).
 - Pricing validation with design-partner teams (still pending per the product ADR).

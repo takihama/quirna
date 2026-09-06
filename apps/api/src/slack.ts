@@ -21,6 +21,13 @@ export type SlackIntegration = {
 // Slack's own docs recommend. https://api.slack.com/authentication/verifying-requests-from-slack
 const MAX_TIMESTAMP_SKEW_SECONDS = 60 * 5;
 
+// How long an "Add to Slack" link stays valid before its one-time state
+// token expires. Long enough for an admin to hand the link to whoever owns
+// the Slack workspace; short enough that a leaked link isn't useful for long.
+const INSTALL_STATE_TTL_MS = 10 * 60_000;
+
+const SLACK_OAUTH_SCOPES = "commands";
+
 export function registerSlackIntegration(
   orgId: string,
   teamId: string,
@@ -101,8 +108,14 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const integration = teamId ? getSlackIntegrationByTeam(teamId) : undefined;
   if (!integration) return ephemeral("This Slack workspace isn't connected to Checkpoint.", 404);
 
+  // A manually-registered integration may carry its own secret; an
+  // OAuth-installed one relies on the app's single global signing secret,
+  // since Slack signs every request with the App's secret, not a per-team one.
+  const secret = integration.signing_secret || config.slackSigningSecret;
+  if (!secret) return ephemeral("Checkpoint's Slack app isn't configured.", 500);
+
   const valid = verifySlackSignature(
-    integration.signing_secret,
+    secret,
     req.headers.get("x-slack-request-timestamp"),
     req.headers.get("x-slack-signature"),
     rawBody,
@@ -145,5 +158,112 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const link = `${config.appScheme}://approval/${result.approval.id}`;
   return ephemeral(
     `✅ Request sent for approval. Approvers were notified in the Checkpoint app.\n${link}`,
+  );
+}
+
+// --- OAuth install flow --------------------------------------------------
+//
+// An org admin generates an "Add to Slack" link (POST
+// /v1/admin/slack-install-link); whoever owns the target Slack workspace
+// clicks it and approves the install; Slack redirects back to
+// GET /v1/slack/oauth/callback with a `code` we exchange for the team's id.
+// We never see or need a per-team signing secret this way — every request
+// Slack sends is signed with the one App's secret (config.slackSigningSecret).
+
+function html(body: string, status = 200): Response {
+  return new Response(
+    `<!doctype html><html><body style="font-family: system-ui; padding: 2rem; max-width: 32rem; margin: 0 auto;">${body}</body></html>`,
+    { status, headers: { "content-type": "text/html; charset=utf-8" } },
+  );
+}
+
+function createInstallState(orgId: string, defaultKind: string): string {
+  const stateId = id("sis");
+  db.query(
+    `INSERT INTO slack_install_states (id, org_id, default_kind, created_at) VALUES (?, ?, ?, ?)`,
+  ).run(stateId, orgId, defaultKind, nowIso());
+  return stateId;
+}
+
+function consumeInstallState(stateId: string): { org_id: string; default_kind: string } | null {
+  const row = db
+    .query(`SELECT org_id, default_kind, created_at FROM slack_install_states WHERE id = ?`)
+    .get(stateId) as { org_id: string; default_kind: string; created_at: string } | undefined;
+  if (!row) return null;
+  db.query(`DELETE FROM slack_install_states WHERE id = ?`).run(stateId);
+  const age = Date.now() - Date.parse(row.created_at);
+  if (age > INSTALL_STATE_TTL_MS) return null;
+  return { org_id: row.org_id, default_kind: row.default_kind };
+}
+
+/**
+ * Builds the "Add to Slack" URL for an org. `defaultKind` is the Kind every
+ * request created via this workspace's `/checkpoint` command will use —
+ * the org must already have a policy for it (`createApproval` fails closed
+ * otherwise).
+ */
+export function buildSlackInstallUrl(orgId: string, defaultKind: string): string {
+  if (!config.slackClientId) throw new Error("CHECKPOINT_SLACK_CLIENT_ID is not configured");
+  const state = createInstallState(orgId, defaultKind);
+  const redirectUri = `${config.publicBaseUrl}/v1/slack/oauth/callback`;
+  const params = new URLSearchParams({
+    client_id: config.slackClientId,
+    scope: SLACK_OAUTH_SCOPES,
+    redirect_uri: redirectUri,
+    state,
+  });
+  return `https://slack.com/oauth/v2/authorize?${params.toString()}`;
+}
+
+type SlackOAuthAccessResponse =
+  | { ok: true; team: { id: string; name: string } }
+  | { ok: false; error: string };
+
+/** Handles Slack's redirect back after the workspace owner approves the install. */
+export async function handleSlackOAuthCallback(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const err = url.searchParams.get("error");
+  if (err) return html(`<h1>Installation cancelled</h1><p>${err}</p>`, 200);
+
+  const code = url.searchParams.get("code");
+  const stateId = url.searchParams.get("state");
+  if (!code || !stateId) return html("<h1>Missing code or state.</h1>", 400);
+
+  const state = consumeInstallState(stateId);
+  if (!state) return html("<h1>This install link expired or was already used.</h1>", 400);
+
+  if (!config.slackClientId || !config.slackClientSecret) {
+    return html("<h1>Checkpoint's Slack app isn't configured.</h1>", 500);
+  }
+
+  const redirectUri = `${config.publicBaseUrl}/v1/slack/oauth/callback`;
+  const tokenRes = await fetch("https://slack.com/api/oauth.v2.access", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: config.slackClientId,
+      client_secret: config.slackClientSecret,
+      code,
+      redirect_uri: redirectUri,
+    }),
+  });
+  const payload = (await tokenRes.json()) as SlackOAuthAccessResponse;
+
+  if (!payload.ok) {
+    return html(`<h1>Couldn't connect Slack</h1><p>${payload.error}</p>`, 400);
+  }
+
+  const integration = registerSlackIntegration(
+    state.org_id,
+    payload.team.id,
+    "",
+    state.default_kind,
+    payload.team.name,
+  );
+  audit(integration.org_id, "slack_installed", { team_id: integration.team_id });
+
+  return html(
+    `<h1>Checkpoint is connected to ${payload.team.name}</h1>` +
+      `<p>Try <code>/checkpoint &lt;what you need approved&gt;</code> in any channel.</p>`,
   );
 }

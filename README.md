@@ -58,6 +58,10 @@ Raise N in dashboard Policies if more than one person must approve.
 
 Set in `.env`: `CHECKPOINT_DEV=0`, `RESEND_API_KEY`, `CHECKPOINT_INVITE_FROM` on a verified domain (for example `Checkpoint <otp@dbboardly.com>`), `CHECKPOINT_MAIL_DOMAIN`. Optionally pin the webhook signing key with `CHECKPOINT_SIGNING_PRIVATE_JWK`.
 
+## Slack
+
+Requests can be created from Slack via a `/checkpoint <message>` slash command — decisions still always happen in the app, never a Slack button. See `docs/adr/0001-slack-approval-creation.md`. To connect a real Slack workspace to your local API: `bash scripts/slack-oauth-setup.sh` (walks you through creating the Slack App, a dev tunnel, and the OAuth install).
+
 ## SDK
 
 The org sets quorum, timeout and tier in Policy. `create` never sends `approvalsRequired`; it may only raise `tier`.
