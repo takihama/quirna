@@ -223,7 +223,7 @@ test("viewers and auditors are never nominated", () => {
   expect(inboxFor(user(alice.userId, org.id, "alice@r.test"))).toHaveLength(1);
 });
 
-test("systems: allowed kinds are enforced, requests are counted, rotation revokes the old secret", async () => {
+test("systems: allowed kinds are enforced, requests are counted, rotation overlaps until deprecated", async () => {
   const org = createOrg("Systems");
   const group = createGroup(org.id, "ops");
   const admin = createInvite(org.id, "admin@s.test", { role: "admin" });
@@ -270,13 +270,23 @@ test("systems: allowed kinds are enforced, requests are counted, rotation revoke
   );
   expect(allowed.status).toBe(201);
 
-  const listed = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
-  const { systems } = (await listed.json()) as {
-    systems: { id: string; requests_30d: number; kinds: string[]; rotate_soon: boolean }[];
+  type SystemsListing = {
+    systems: {
+      id: string;
+      requests_30d: number;
+      kinds: string[];
+      can_rotate: boolean;
+      keys: { id: string; status: string; rotate_soon: boolean }[];
+    }[];
   };
+  const listed = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const { systems } = (await listed.json()) as SystemsListing;
   expect(systems[0]?.requests_30d).toBe(1);
   expect(systems[0]?.kinds).toEqual(["treasury.withdraw"]);
-  expect(systems[0]?.rotate_soon).toBe(false);
+  expect(systems[0]?.keys).toHaveLength(1);
+  expect(systems[0]?.keys[0]?.rotate_soon).toBe(false);
+  expect(systems[0]?.can_rotate).toBe(true);
+  const originalKeyId = systems[0]?.keys[0]?.id;
 
   const rotated = await handle(
     new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/rotate`, {
@@ -286,6 +296,41 @@ test("systems: allowed kinds are enforced, requests are counted, rotation revoke
   );
   const { token: fresh } = (await rotated.json()) as { token: string };
   expect(fresh).not.toBe(system.token);
+
+  // Overlap: the old key keeps working right after rotating, so a service
+  // that hasn't picked up the new secret yet isn't cut off mid-flight.
+  const stillLive = await handle(
+    new Request("http://checkpoint.test/v1/approvals", {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+    }),
+  );
+  expect(stillLive.status).toBe(201);
+
+  // A system can hold at most two active keys — rotating again before
+  // deprecating one is rejected.
+  const overRotate = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/rotate`, {
+      method: "POST",
+      headers,
+    }),
+  );
+  expect(overRotate.status).toBe(409);
+
+  const afterRotate = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const { systems: afterSystems } = (await afterRotate.json()) as SystemsListing;
+  expect(afterSystems[0]?.keys).toHaveLength(2);
+  expect(afterSystems[0]?.can_rotate).toBe(false);
+
+  // Deprecating the old key is what actually revokes it.
+  const deprecated = await handle(
+    new Request(
+      `http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${originalKeyId}/deprecate`,
+      { method: "POST", headers },
+    ),
+  );
+  expect(deprecated.status).toBe(200);
   const stale = await handle(
     new Request("http://checkpoint.test/v1/approvals", {
       method: "POST",

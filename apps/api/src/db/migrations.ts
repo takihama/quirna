@@ -326,6 +326,34 @@ CREATE TABLE IF NOT EXISTS org_settings (
       addColumn(database, "approval_requests", "reminded_at", "TEXT");
     },
   },
+  {
+    // Robust key rotation: a system can hold up to two active keys at once
+    // (auth.ts's MAX_ACTIVE_KEYS_PER_SYSTEM) so a rotate never has to be an
+    // instant cutover. api_keys stays the system's identity; system_keys now
+    // holds the credentials themselves, one row per minted secret. Existing
+    // secrets are carried over as each system's first active key.
+    id: "010_system_keys",
+    up(database) {
+      database.exec(`
+CREATE TABLE IF NOT EXISTS system_keys (
+  id TEXT PRIMARY KEY,
+  system_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  token_prefix TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  deprecated_at TEXT NOT NULL DEFAULT '',
+  last_used_at TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO system_keys (id, system_id, token_hash, token_prefix, status, created_at, last_used_at)
+  SELECT 'legacy_' || id, id, token_hash, token_prefix, 'active',
+         CASE WHEN rotated_at != '' THEN rotated_at ELSE created_at END,
+         last_used_at
+  FROM api_keys
+  WHERE token_hash != '';
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

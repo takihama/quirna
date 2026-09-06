@@ -21,7 +21,10 @@ import {
   createInvite,
   deleteSystem,
   deliverEnrollLink,
+  deprecateSystemKey,
   listApiKeys,
+  listSystemKeys,
+  MAX_ACTIVE_KEYS_PER_SYSTEM,
   mintSystem,
   normalizeKinds,
   requireSession,
@@ -331,7 +334,17 @@ async function dispatchDashboard(
   if (req.method === "POST" && systemRotate) {
     const rotated = rotateSystem(orgId, systemRotate[1]!);
     if (!rotated) return error("not found", 404);
+    if ("error" in rotated) return error(rotated.error, rotated.status);
     return json({ id: systemRotate[1], token: rotated.token });
+  }
+
+  const systemKeyDeprecate = url.pathname.match(
+    /^\/v1\/dashboard\/systems\/([^/]+)\/keys\/([^/]+)\/deprecate$/,
+  );
+  if (req.method === "POST" && systemKeyDeprecate) {
+    const result = deprecateSystemKey(orgId, systemKeyDeprecate[1]!, systemKeyDeprecate[2]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true });
   }
 
   const systemPath = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)$/);
@@ -398,26 +411,35 @@ function requireGroupId(orgId: string, requested: string): string | null {
   return group?.id ?? null;
 }
 
+export type SystemKeyView = {
+  id: string;
+  token_prefix: string;
+  status: "active" | "deprecated";
+  created_at: string;
+  deprecated_at: string | null;
+  last_used_at: string | null;
+  /** Days since this key was minted. */
+  credential_age_days: number;
+  rotate_soon: boolean;
+};
+
 export type SystemView = {
   id: string;
   name: string;
   identifier: string;
   environment: string;
   kinds: string[];
-  token_prefix: string;
   created_at: string;
-  rotated_at: string | null;
-  last_used_at: string | null;
-  /** Days since the secret was minted or last rotated. */
-  credential_age_days: number;
-  rotate_soon: boolean;
+  keys: SystemKeyView[];
+  /** False once the system already holds MAX_ACTIVE_KEYS_PER_SYSTEM active keys. */
+  can_rotate: boolean;
   requests_30d: number;
 };
 
 function listSystems(orgId: string): SystemView[] {
   const rows = db
     .query(
-      `SELECT id, org_id, name, identifier, environment, kinds, token_prefix, rotated_at, last_used_at, created_at
+      `SELECT id, org_id, name, identifier, environment, kinds, created_at
        FROM api_keys WHERE org_id = ? ORDER BY created_at ASC`,
     )
     .all(orgId) as ApiKeyRow[];
@@ -429,26 +451,36 @@ function listSystems(orgId: string): SystemView[] {
         `SELECT COUNT(*) AS n FROM approval_requests WHERE org_id = ? AND api_key_id = ? AND created_at >= ?`,
       )
       .get(orgId, row.id, since) as { n: number };
-    const mintedAt = Date.parse(row.rotated_at || row.created_at);
-    const ageDays = Number.isFinite(mintedAt) ? Math.floor((now - mintedAt) / 86_400_000) : 0;
     let kinds: string[] = [];
     try {
       kinds = JSON.parse(row.kinds || "[]") as string[];
     } catch {
       kinds = [];
     }
+    const keys = listSystemKeys(row.id).map((key) => {
+      const mintedAt = Date.parse(key.created_at);
+      const ageDays = Number.isFinite(mintedAt) ? Math.floor((now - mintedAt) / 86_400_000) : 0;
+      return {
+        id: key.id,
+        token_prefix: key.token_prefix,
+        status: key.status,
+        created_at: key.created_at,
+        deprecated_at: key.deprecated_at || null,
+        last_used_at: key.last_used_at || null,
+        credential_age_days: ageDays,
+        rotate_soon: key.status === "active" && ageDays >= ROTATE_AFTER_DAYS,
+      };
+    });
+    const activeCount = keys.filter((k) => k.status === "active").length;
     return {
       id: row.id,
       name: row.name,
       identifier: row.identifier,
       environment: row.environment,
       kinds,
-      token_prefix: row.token_prefix,
       created_at: row.created_at,
-      rotated_at: row.rotated_at || null,
-      last_used_at: row.last_used_at || null,
-      credential_age_days: ageDays,
-      rotate_soon: ageDays >= ROTATE_AFTER_DAYS,
+      keys,
+      can_rotate: activeCount < MAX_ACTIVE_KEYS_PER_SYSTEM,
       requests_30d: requests.n,
     };
   });

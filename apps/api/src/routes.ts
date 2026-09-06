@@ -132,7 +132,7 @@ async function create(req: Request): Promise<Response> {
   }
   const result = createApproval(auth.orgId, body, { apiKeyId: auth.apiKeyId });
   if ("error" in result) return error(result.error, result.status);
-  touchApiKey(auth.apiKeyId);
+  touchApiKey(auth.keyId);
   if (result.approval.auto_approved) {
     void deliverCallback(result.approval);
   } else {

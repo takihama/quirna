@@ -744,17 +744,31 @@ function tableHtml() {
   } else {
     cols = [col("System", "236px"), col("Environment", "130px"), col("May request", "auto"), col("Credential", "170px"), col("Requests 30d", "104px"), col("", "44px")];
     cols[4].style += ";text-align:right";
-    rows = list.map((s, i) => ({
-      id: s.id,
-      cells: [
-        `<div class="name-cell"><span class="tag">${esc(initials(s.name) || tagOf(s.name))}</span><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="name-sub">${esc(s.identifier || s.token_prefix)}</div></div></div>`,
-        `<div class="text">${esc(s.environment || "All")}</div>`,
-        `<div class="chips">${s.kinds.length ? s.kinds.map((k) => `<span class="chip">${esc(k)}</span>`).join("") : `<span class="chip">Any action</span>`}</div>`,
-        `<div class="dot-cell ${s.rotate_soon ? "c-warn" : "c-body"}"><span class="dot"></span><span>${esc(s.token_prefix)}${s.rotate_soon ? " · rotate soon" : ""}</span></div>`,
-        `<div class="mono-cell right">${esc(String(s.requests_30d))}</div>`,
-        actionsHtml(s.id, writable, [["Edit system", "edit"], ["Rotate signing key", "rotate"], ["Delete system", "delete", true]], i, list.length),
-      ],
-    }));
+    rows = list.map((s, i) => {
+      const activeKeys = s.keys.filter((k) => k.status === "active");
+      const firstPrefix = activeKeys[0]?.token_prefix ?? s.keys[0]?.token_prefix ?? "";
+      const items = [["Edit system", "edit"]];
+      if (s.can_rotate) items.push(["Rotate signing key", "rotate"]);
+      if (activeKeys.length > 1) items.push(["Deprecate old key", "deprecate"]);
+      items.push(["Delete system", "delete", true]);
+      return {
+        id: s.id,
+        cells: [
+          `<div class="name-cell"><span class="tag">${esc(initials(s.name) || tagOf(s.name))}</span><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="name-sub">${esc(s.identifier || firstPrefix)}</div></div></div>`,
+          `<div class="text">${esc(s.environment || "All")}</div>`,
+          `<div class="chips">${s.kinds.length ? s.kinds.map((k) => `<span class="chip">${esc(k)}</span>`).join("") : `<span class="chip">Any action</span>`}</div>`,
+          `<div class="key-stack">${s.keys
+            .map((k) => {
+              const status = k.status === "deprecated" ? "deprecated" : k.rotate_soon ? "rotate soon" : "active";
+              const tone = k.status === "deprecated" ? "c-muted" : k.rotate_soon ? "c-warn" : "c-body";
+              return `<div class="dot-cell ${tone}"><span class="dot"></span><span>${esc(k.token_prefix)} · ${status}</span></div>`;
+            })
+            .join("")}</div>`,
+          `<div class="mono-cell right">${esc(String(s.requests_30d))}</div>`,
+          actionsHtml(s.id, writable, items, i, list.length),
+        ],
+      };
+    });
   }
 
   if (!rows.length) {
@@ -1349,13 +1363,33 @@ const actions = {
     store.rowMenu = null;
     store.confirm = {
       title: "Rotate signing key?",
-      body: `${item?.name ?? "This system"} keeps working only after you install the new key. The current key stops working immediately.`,
+      body: `Mints a second active key for ${item?.name ?? "this system"}. The current key keeps working — install the new one, then deprecate the old key from this same menu once nothing depends on it.`,
       cta: "Rotate key",
-      danger: true,
       go: async () => {
         const rotated = await api(`/v1/dashboard/systems/${arg}/rotate`, { method: "POST" });
         store.confirm = null;
-        store.secret = { title: `New signing key for ${item?.name ?? "system"}`, body: "Shown once. Replace CHECKPOINT_API_KEY on that system now.", token: rotated.token };
+        store.secret = { title: `New signing key for ${item?.name ?? "system"}`, body: "Shown once. Both keys work until you deprecate the old one.", token: rotated.token };
+        await reload();
+        renderConfirm();
+      },
+    };
+    renderContent();
+    renderConfirm();
+  },
+  "row-deprecate"(arg) {
+    const { item } = currentRow(arg);
+    const oldest = (item?.keys ?? []).find((k) => k.status === "active");
+    if (!oldest) return;
+    store.rowMenu = null;
+    store.confirm = {
+      title: "Deprecate old key?",
+      body: `The older active key for ${item?.name ?? "this system"} (${oldest.token_prefix}…) stops working immediately. Make sure the system is using its newer key first.`,
+      cta: "Deprecate key",
+      danger: true,
+      go: async () => {
+        await api(`/v1/dashboard/systems/${arg}/keys/${oldest.id}/deprecate`, { method: "POST" });
+        store.confirm = null;
+        flash("Old key deprecated");
         await reload();
         renderConfirm();
       },
