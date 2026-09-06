@@ -54,10 +54,17 @@ export type ApiKeyRow = {
   identifier: string;
   environment: string;
   kinds: string;
-  token_prefix: string;
-  rotated_at: string;
-  last_used_at: string;
   created_at: string;
+};
+export type SystemKeyRow = {
+  id: string;
+  system_id: string;
+  token_hash: string;
+  token_prefix: string;
+  status: "active" | "deprecated";
+  created_at: string;
+  deprecated_at: string;
+  last_used_at: string;
 };
 export type ApprovalRow = {
   id: string;

@@ -606,6 +606,13 @@ input {
   line-height: 1.35;
 }
 
+.key-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .dot-cell > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;

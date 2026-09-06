@@ -1,9 +1,13 @@
 import { isUserRole, type UserRole } from "@checkpoint/shared";
 import { config } from "./config";
-import { db, type ApiKeyRow, type SessionRow, type UserRow } from "./db";
+import { db, type ApiKeyRow, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 
-export type AuthedOrg = { orgId: string; apiKeyId: string };
+/** A system may hold this many active keys at once, so a rotate can overlap
+ * with the key it replaces instead of cutting over instantly. */
+export const MAX_ACTIVE_KEYS_PER_SYSTEM = 2;
+
+export type AuthedOrg = { orgId: string; apiKeyId: string; keyId: string };
 export type AuthedUser = {
   user: UserRow;
   deviceId: string;
@@ -27,14 +31,15 @@ export function requireApiKey(req: Request): AuthedOrg | null {
   if (!token) return null;
   const row = db
     .query(
-      `SELECT k.id, k.org_id
-       FROM api_keys k
-       INNER JOIN orgs o ON o.id = k.org_id
-       WHERE k.token_hash = ?`,
+      `SELECT a.id AS system_id, a.org_id, sk.id AS key_id
+       FROM system_keys sk
+       INNER JOIN api_keys a ON a.id = sk.system_id
+       INNER JOIN orgs o ON o.id = a.org_id
+       WHERE sk.token_hash = ? AND sk.status = 'active'`,
     )
-    .get(sha256Hex(token)) as { id: string; org_id: string } | undefined;
+    .get(sha256Hex(token)) as { system_id: string; org_id: string; key_id: string } | undefined;
   if (!row) return null;
-  return { orgId: row.org_id, apiKeyId: row.id };
+  return { orgId: row.org_id, apiKeyId: row.system_id, keyId: row.key_id };
 }
 
 export function requireSession(req: Request): AuthedUser | null {
@@ -81,23 +86,32 @@ export function mintSystem(
   name: string,
   system: SystemInput = {},
 ): { id: string; token: string } {
-  const token = newToken();
-  const keyId = id("key");
+  const systemId = id("key");
+  // token_hash is legacy: the credential itself now lives in system_keys, but
+  // the column predates addColumn's DEFAULT '' and is still NOT NULL here.
   db.query(
-    `INSERT INTO api_keys (id, org_id, name, token_hash, token_prefix, identifier, environment, kinds, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO api_keys (id, org_id, name, token_hash, identifier, environment, kinds, created_at)
+     VALUES (?, ?, ?, '', ?, ?, ?, ?)`,
   ).run(
-    keyId,
+    systemId,
     orgId,
     name,
-    sha256Hex(token),
-    token.slice(0, 12),
     (system.identifier ?? "").trim(),
     (system.environment ?? "").trim(),
     JSON.stringify(normalizeKinds(system.kinds)),
     nowIso(),
   );
-  return { id: keyId, token };
+  const token = insertSystemKey(systemId);
+  return { id: systemId, token };
+}
+
+function insertSystemKey(systemId: string): string {
+  const token = newToken();
+  db.query(
+    `INSERT INTO system_keys (id, system_id, token_hash, token_prefix, status, created_at)
+     VALUES (?, ?, ?, ?, 'active', ?)`,
+  ).run(id("skey"), systemId, sha256Hex(token), token.slice(0, 12), nowIso());
+  return token;
 }
 
 export function normalizeKinds(kinds: unknown): string[] {
@@ -105,17 +119,51 @@ export function normalizeKinds(kinds: unknown): string[] {
   return [...new Set(kinds.map((k) => String(k).trim()).filter(Boolean))].slice(0, 50);
 }
 
-/** Replace the secret in place; the old one stops working immediately. */
-export function rotateSystem(orgId: string, keyId: string): { token: string } | null {
-  const exists = db
-    .query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`)
-    .get(keyId, orgId);
+/**
+ * Mint an additional active key for the system, so the previous one keeps
+ * working until it's explicitly deprecated. A system holds at most
+ * MAX_ACTIVE_KEYS_PER_SYSTEM active keys at once — deprecate one first to
+ * rotate again past that.
+ */
+export function rotateSystem(
+  orgId: string,
+  systemId: string,
+): { token: string } | { error: string; status: number } | null {
+  const exists = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
   if (!exists) return null;
-  const token = newToken();
-  db.query(
-    `UPDATE api_keys SET token_hash = ?, token_prefix = ?, rotated_at = ? WHERE id = ? AND org_id = ?`,
-  ).run(sha256Hex(token), token.slice(0, 12), nowIso(), keyId, orgId);
-  return { token };
+  const active = db
+    .query(`SELECT COUNT(*) AS n FROM system_keys WHERE system_id = ? AND status = 'active'`)
+    .get(systemId) as { n: number };
+  if (active.n >= MAX_ACTIVE_KEYS_PER_SYSTEM) {
+    return {
+      error: `this system already has ${MAX_ACTIVE_KEYS_PER_SYSTEM} active keys; deprecate one before rotating again`,
+      status: 409,
+    };
+  }
+  return { token: insertSystemKey(systemId) };
+}
+
+/** Deprecate one of a system's active keys. Idempotent, and deliberately
+ * allowed even when it's the system's only active key — that's the caller
+ * choosing to cut the system off, same as today's instant rotate did. */
+export function deprecateSystemKey(
+  orgId: string,
+  systemId: string,
+  keyId: string,
+): { ok: true } | { error: string; status: number } {
+  const system = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
+  if (!system) return { error: "not found", status: 404 };
+  const key = db
+    .query(`SELECT id, status FROM system_keys WHERE id = ? AND system_id = ?`)
+    .get(keyId, systemId) as { id: string; status: string } | undefined;
+  if (!key) return { error: "not found", status: 404 };
+  if (key.status === "active") {
+    db.query(`UPDATE system_keys SET status = 'deprecated', deprecated_at = ? WHERE id = ?`).run(
+      nowIso(),
+      keyId,
+    );
+  }
+  return { ok: true };
 }
 
 export function updateSystem(
@@ -144,21 +192,28 @@ export function updateSystem(
 export function deleteSystem(orgId: string, keyId: string): { ok: true } | { error: string; status: number } {
   const row = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(keyId, orgId);
   if (!row) return { error: "not found", status: 404 };
+  db.query(`DELETE FROM system_keys WHERE system_id = ?`).run(keyId);
   db.query(`DELETE FROM api_keys WHERE id = ?`).run(keyId);
   return { ok: true };
 }
 
-export function systemForKey(apiKeyId: string): ApiKeyRow | undefined {
+export function systemForKey(systemId: string): ApiKeyRow | undefined {
   return db
     .query(
-      `SELECT id, org_id, name, identifier, environment, kinds, token_prefix, rotated_at, last_used_at, created_at
+      `SELECT id, org_id, name, identifier, environment, kinds, created_at
        FROM api_keys WHERE id = ?`,
     )
-    .get(apiKeyId) as ApiKeyRow | undefined;
+    .get(systemId) as ApiKeyRow | undefined;
 }
 
-export function touchApiKey(apiKeyId: string): void {
-  db.query(`UPDATE api_keys SET last_used_at = ? WHERE id = ?`).run(nowIso(), apiKeyId);
+export function touchApiKey(keyId: string): void {
+  db.query(`UPDATE system_keys SET last_used_at = ? WHERE id = ?`).run(nowIso(), keyId);
+}
+
+export function listSystemKeys(systemId: string): SystemKeyRow[] {
+  return db
+    .query(`SELECT * FROM system_keys WHERE system_id = ? ORDER BY created_at ASC`)
+    .all(systemId) as SystemKeyRow[];
 }
 
 export function listApiKeys(orgId: string): {
@@ -169,7 +224,14 @@ export function listApiKeys(orgId: string): {
 }[] {
   return db
     .query(
-      `SELECT id, name, token_prefix, created_at FROM api_keys WHERE org_id = ? ORDER BY created_at DESC`,
+      `SELECT a.id AS id, a.name AS name, a.created_at AS created_at,
+              COALESCE(
+                (SELECT sk.token_prefix FROM system_keys sk
+                 WHERE sk.system_id = a.id AND sk.status = 'active'
+                 ORDER BY sk.created_at DESC LIMIT 1),
+                ''
+              ) AS token_prefix
+       FROM api_keys a WHERE a.org_id = ? ORDER BY a.created_at DESC`,
     )
     .all(orgId) as {
     id: string;
