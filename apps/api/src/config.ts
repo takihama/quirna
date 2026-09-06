@@ -56,4 +56,30 @@ export const config = {
   get signingKid() {
     return env.CHECKPOINT_SIGNING_KID ?? "env";
   },
+  get apiKeyRateLimit() {
+    return Number(env.CHECKPOINT_API_KEY_RATE_LIMIT ?? 60);
+  },
+  get apiKeyRateWindowMs() {
+    return Number(env.CHECKPOINT_API_KEY_RATE_WINDOW_MS ?? 60_000);
+  },
+  get slackRateLimit() {
+    return Number(env.CHECKPOINT_SLACK_RATE_LIMIT ?? 20);
+  },
+  get slackRateWindowMs() {
+    return Number(env.CHECKPOINT_SLACK_RATE_WINDOW_MS ?? 60_000);
+  },
+  /** The one Slack App's signing secret — shared by every workspace that installs it. */
+  get slackSigningSecret() {
+    return env.CHECKPOINT_SLACK_SIGNING_SECRET;
+  },
+  get slackClientId() {
+    return env.CHECKPOINT_SLACK_CLIENT_ID;
+  },
+  get slackClientSecret() {
+    return env.CHECKPOINT_SLACK_CLIENT_SECRET;
+  },
+  /** Public origin this API is reachable at, used to build the OAuth redirect_uri (e.g. an ngrok URL in dev). */
+  get publicBaseUrl() {
+    return env.CHECKPOINT_PUBLIC_URL ?? `http://localhost:${this.port}`;
+  },
 };

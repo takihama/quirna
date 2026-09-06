@@ -37,7 +37,7 @@ export function ConfirmPin({ title, detail, error, onCancel, onComplete }: Props
       }}
     >
       <Pressable style={{ flex: 1 }} onPress={onCancel} accessibilityLabel={s.cancel} />
-      <KeyboardAvoidingView behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView behavior={process.env.EXPO_OS === "ios" ? "padding" : "height"}>
         <View
           style={{
             backgroundColor: t.card,
