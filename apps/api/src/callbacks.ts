@@ -1,5 +1,6 @@
 import {
   WEBHOOK_HEADERS,
+  androidChannelForTier,
   type Approval,
   type WebhookBody,
 } from "@checkpoint/shared";
@@ -7,6 +8,7 @@ import { audit } from "./audit";
 import { db } from "./db";
 import { nowIso } from "./ids";
 import { signWebhook } from "./keys";
+import { pathGroupIds } from "./policy";
 
 function decisionOf(approval: Approval): "approved" | "rejected" {
   return approval.status === "approved" ? "approved" : "rejected";
@@ -73,12 +75,16 @@ export async function deliverCallback(approval: Approval): Promise<void> {
 
 /** Expo push tokens of devices that should hear about this request right now. */
 export function pushTargets(approval: Approval): string[] {
+  const groupIds = approval.policy.paths?.length
+    ? pathGroupIds(approval.policy.paths)
+    : [approval.policy.group_id];
   return db
     .query(
       `SELECT DISTINCT d.push_token FROM devices d
        JOIN group_memberships m ON m.user_id = d.user_id
        JOIN users u ON u.id = d.user_id
-       WHERE m.group_id = ?
+       WHERE m.group_id IN (${groupIds.map(() => "?").join(",")})
+         AND u.role NOT IN ('viewer', 'auditor')
          AND d.push_token IS NOT NULL
          AND d.push_enabled = 1
          AND EXISTS (SELECT 1 FROM sessions s WHERE s.device_id = d.id AND s.expires_at > ?)
@@ -88,7 +94,7 @@ export function pushTargets(approval: Approval): string[] {
          AND (? = 1 OR (u.id != ? AND u.email != ?))`,
     )
     .all(
-      approval.policy.group_id,
+      ...groupIds,
       nowIso(),
       approval.id,
       approval.policy.requester_can_approve ? 1 : 0,
@@ -155,7 +161,9 @@ export async function notifyPush(approval: Approval): Promise<void> {
           data: { approvalId: approval.id, tier: approval.tier },
           sound: "default",
           priority: approval.tier === "critical" ? "high" : "default",
-          channelId: "approvals",
+          // One Android channel per tier so a critical request rings/vibrates
+          // differently from a routine one — see androidChannelForTier's doc.
+          channelId: androidChannelForTier(approval.tier),
           categoryId: "approval",
         })),
       ),

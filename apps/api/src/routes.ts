@@ -17,6 +17,8 @@ import {
   requestOtpLogin,
   requireApiKey,
   requireSession,
+  systemForKey,
+  touchApiKey,
 } from "./auth";
 import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./signup";
 import { deliverCallback, notifyPush } from "./callbacks";
@@ -118,9 +120,20 @@ async function create(req: Request): Promise<Response> {
   }
   const body = (await readJson(req)) as CreateApprovalInput | null;
   if (!body) return error("invalid json", 400);
-  const result = createApproval(auth.orgId, body);
+  // A System registered with an explicit "May request" list is held to it.
+  const system = systemForKey(auth.apiKeyId);
+  const allowedKinds = system ? (JSON.parse(system.kinds || "[]") as string[]) : [];
+  if (allowedKinds.length && typeof body.kind === "string" && !allowedKinds.includes(body.kind.trim())) {
+    return error(`this system may not request ${body.kind.trim()}`, 403);
+  }
+  const result = createApproval(auth.orgId, body, { apiKeyId: auth.apiKeyId });
   if ("error" in result) return error(result.error, result.status);
-  void notifyPush(result.approval);
+  touchApiKey(auth.apiKeyId);
+  if (result.approval.auto_approved) {
+    void deliverCallback(result.approval);
+  } else {
+    void notifyPush(result.approval);
+  }
   return json(result.approval, 201);
 }
 
@@ -349,7 +362,15 @@ async function registerDevice(req: Request): Promise<Response> {
   const body = (await readJson(req)) as {
     push_token?: string | null;
     push_enabled?: boolean;
+    /** Optional human label ("iPhone 16 Pro") shown in the console. */
+    name?: string;
   } | null;
+  if (typeof body?.name === "string") {
+    db.query(`UPDATE devices SET name = ? WHERE id = ?`).run(
+      body.name.trim().slice(0, 80),
+      session.deviceId,
+    );
+  }
   if (body && "push_token" in body) {
     db.query(`UPDATE devices SET push_token = ? WHERE id = ?`).run(
       body.push_token ?? null,

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Approval, CreateApprovalInput } from "@checkpoint/shared";
 import { createApproval } from "./approvals";
 import { notifyPush } from "./callbacks";
 import { config } from "./config";
@@ -88,10 +89,59 @@ export function verifySlackSignature(
   return timingSafeEqual(a, b);
 }
 
-type SlackResponse = { status: number; body: { response_type: "ephemeral"; text: string } };
+type SlackResponse = {
+  status: number;
+  body: { response_type: "ephemeral" | "in_channel"; text: string };
+};
 
 function ephemeral(text: string, status = 200): SlackResponse {
   return { status, body: { response_type: "ephemeral", text } };
+}
+
+/** Posted to the whole channel — used only for a successfully created request. */
+function inChannel(text: string, status = 200): SlackResponse {
+  return { status, body: { response_type: "in_channel", text } };
+}
+
+const USAGE = "Usage: /checkpoint [kind=<kind>] [tier=<tier>] [environment=<env>] <what you need approved>";
+
+type ParsedCommandText = {
+  kind?: string;
+  tier?: string;
+  environment?: string;
+  message: string;
+};
+
+const OVERRIDE_KEYS = new Set(["kind", "tier", "environment"]);
+
+/**
+ * Parses `/checkpoint [key=value ...] <message>`. `kind`, `tier`, and
+ * `environment` may be overridden as leading `key=value` tokens, in any
+ * order; the first token that isn't one of those (or the value is empty)
+ * ends the override run, and everything from there on is the message.
+ * Values that don't validate (bad kind/tier) are left for `createApproval`
+ * to reject — this function only splits the text apart.
+ */
+export function parseSlackCommandText(text: string): ParsedCommandText {
+  const tokens = text.split(/\s+/);
+  const overrides: Record<string, string> = {};
+  let i = 0;
+  while (i < tokens.length) {
+    const token = tokens[i]!;
+    const eq = token.indexOf("=");
+    if (eq <= 0) break;
+    const key = token.slice(0, eq).toLowerCase();
+    const value = token.slice(eq + 1);
+    if (!OVERRIDE_KEYS.has(key) || !value) break;
+    overrides[key] = value;
+    i++;
+  }
+  return {
+    kind: overrides.kind,
+    tier: overrides.tier,
+    environment: overrides.environment,
+    message: tokens.slice(i).join(" ").trim(),
+  };
 }
 
 /**
@@ -99,7 +149,10 @@ function ephemeral(text: string, status = 200): SlackResponse {
  * creates the approval via the same path `POST /v1/approvals` uses, and
  * replies with a confirmation only — no approve/reject affordance. Slack is
  * strictly a door to *create* a request; the decision always happens in the
- * app (see docs/mobile-design.md and the Slack/API ADR).
+ * app (see docs/mobile-design.md and the Slack/API ADR). The confirmation is
+ * posted `in_channel` (not just to the caller) with the resolved kind/tier/
+ * environment/message so the team has visibility that a request exists —
+ * failures stay `ephemeral` since only the caller needs to see and fix them.
  */
 export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const rawBody = await req.text();
@@ -133,19 +186,22 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   }
 
   const text = (params.get("text") ?? "").trim();
-  if (!text) {
-    return ephemeral("Usage: /checkpoint <what you need approved>");
-  }
+  if (!text) return ephemeral(USAGE);
+  const parsed = parseSlackCommandText(text);
+  if (!parsed.message) return ephemeral(USAGE);
+
   const userId = params.get("user_id") ?? "";
   const userName = params.get("user_name") ?? "";
   const channelId = params.get("channel_id") ?? "";
 
   const result = createApproval(integration.org_id, {
-    kind: integration.default_kind,
-    message: text,
+    kind: parsed.kind || integration.default_kind,
+    message: parsed.message,
     requester_id: `slack:${integration.team_id}:${userId}`,
     requester_name: userName || undefined,
     identifiers: { slack_user_id: userId, slack_channel_id: channelId },
+    tier: parsed.tier as CreateApprovalInput["tier"],
+    environment: parsed.environment,
   });
 
   if ("error" in result) {
@@ -155,10 +211,23 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   void notifyPush(result.approval);
   audit(integration.org_id, "slack_command", { team_id: integration.team_id }, result.approval.id);
 
-  const link = `${config.appScheme}://approval/${result.approval.id}`;
-  return ephemeral(
-    `✅ Request sent for approval. Approvers were notified in the Checkpoint app.\n${link}`,
-  );
+  return inChannel(formatSlackConfirmation(result.approval));
+}
+
+/**
+ * The `in_channel` confirmation for a created request — spells out the
+ * resolved kind/tier/environment/message so the channel has real visibility
+ * into what was requested, not just a checkmark and a mobile-only deep link.
+ */
+function formatSlackConfirmation(approval: Approval): string {
+  const details = [`tier: \`${approval.tier}\``];
+  if (approval.environment) details.push(`env: \`${approval.environment}\``);
+  const link = `${config.appScheme}://approval/${approval.id}`;
+  return [
+    `✅ *${approval.kind}* request from *${approval.requester_name}* (${details.join(", ")})`,
+    `> ${approval.message}`,
+    `Approvers were notified in the Checkpoint app. ${link}`,
+  ].join("\n");
 }
 
 // --- OAuth install flow --------------------------------------------------

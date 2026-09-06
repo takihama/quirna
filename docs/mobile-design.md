@@ -16,7 +16,7 @@ accepted — 2026-09-05
 | Canvas screen | Route / file | Notes |
 | --- | --- | --- |
 | Launch (“Unlock”) | overlay in `src/app/_layout.tsx` → `screens/lock.tsx` | Shown whenever the app is signed in but locked (fresh start, back from background). Biometric prompt fires on mount; passcode sheet is the fallback. |
-| Push notification | `utils/push.ts` + API `pushMessage()` | Title `Approval needed: <message>`, body `<requester> · <env> · N of M approvals collected`, subtitle `Expires in …`. Actions **Review** / **Later**. Tapping opens `/approval/:id`. |
+| Push notification | `utils/push.ts` + API `pushMessage()` | Title `Approval needed: <message>`, body `<requester> · <env> · N of M approvals collected`, subtitle `Expires in …`. Actions **Review** / **Later**. Tapping opens `/approval/:id`. Android: one notification channel per tier (`approvals-<tier>`) so a critical request rings/vibrates more insistently than routine — see "Push notifications" below. |
 | Pending | `(app)/index.tsx` → `screens/pending.tsx` | Home. No tab bar (the canvas has none): two icon buttons push Activity and Settings. Polls every 4 s, countdowns tick every 1 s. |
 | Request detail | `approval/[id].tsx` → `screens/approval-detail.tsx` | Header chip = tier. “Requested by” card, “Exact parameters” card, hold-to-confirm footer. |
 | Approval recorded | `Receipt` inside `approval-detail.tsx` | Full-screen overlay after a decision; “Back to requests” pops. |
@@ -123,9 +123,17 @@ request arrives through an authenticated org API key.
 - Targets (`pushTargets`): devices of group members with a live session and
   `push_enabled = 1`, excluding users who already decided and the requester when
   the policy forbids self-approval.
-- Android channel `approvals` (MAX importance) and category `approval` with
-  `review` / `later` actions are registered on boot (`configureNotifications`).
-  The API sends `channelId: "approvals"`, `categoryId: "approval"`,
+- Android channel per tier — `approvals-routine` (DEFAULT importance, short
+  buzz, `ok2` light color), `approvals-elevated` (HIGH, one buzz, `warn`
+  light color), `approvals-critical` (MAX, longer repeated buzz, `crit`
+  light color) — registered on boot (`configureNotifications`). Colors are
+  the same hex `tierInk` uses in `theme/tokens.ts` (light scheme): it's the
+  closest an OS notification gets to the canvas's tier-colored UI, since
+  neither Android nor Expo's push API support per-message icon/accent
+  tinting. Category `approval` with `review` / `later` actions is also
+  registered on boot. The API sends `channelId: androidChannelForTier(tier)`
+  (`@checkpoint/shared`; the mobile app keeps its own copy of the format
+  string since it doesn't depend on that package), `categoryId: "approval"`,
   `priority: "high"` for critical tier.
 - Tap handling: `getLastNotificationResponseAsync` on cold start plus
   `addNotificationResponseReceivedListener`; `later` is ignored. Both push

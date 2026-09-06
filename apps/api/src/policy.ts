@@ -1,20 +1,169 @@
-import { isTier, type PolicySnapshot, type Tier } from "@checkpoint/shared";
+import {
+  canApprove,
+  isConditionOp,
+  isTier,
+  type ConditionOp,
+  type Identifiers,
+  type PolicyCondition,
+  type PolicyPath,
+  type PolicySnapshot,
+  type Tier,
+} from "@checkpoint/shared";
 import { db, type PolicyRow } from "./db";
 
 export function tierOf(value: unknown): Tier {
   return isTier(value) ? value : "routine";
 }
 
+export function conditionOpOf(value: unknown): ConditionOp {
+  return isConditionOp(value) ? value : "always";
+}
+
+/** `timeout_seconds = 0` means "No expiry": the request waits a century. */
+export const NO_EXPIRY_SECONDS = 0;
+const CENTURY_SECONDS = 100 * 365 * 24 * 3600;
+
+export function effectiveTimeoutSeconds(timeoutSeconds: number): number {
+  return timeoutSeconds > 0 ? timeoutSeconds : CENTURY_SECONDS;
+}
+
+/* ------------------------------------------------------------------ paths */
+
+/** Parse the stored JSON; falls back to the legacy single group + count. */
+export function parsePaths(
+  raw: string | null | undefined,
+  fallback: { group_id: string; required_approvals: number },
+): PolicyPath[] {
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const paths = normalizePaths(parsed);
+      if (paths.length) return paths;
+    } catch {
+      // fall through to legacy
+    }
+  }
+  return [[{ group_id: fallback.group_id, n: Math.max(1, fallback.required_approvals) }]];
+}
+
+/** Drop empty paths and invalid lines; clamp counts to >= 1. */
+export function normalizePaths(value: unknown): PolicyPath[] {
+  if (!Array.isArray(value)) return [];
+  const paths: PolicyPath[] = [];
+  for (const path of value) {
+    if (!Array.isArray(path)) continue;
+    const lines: PolicyPath = [];
+    for (const line of path) {
+      if (!line || typeof line !== "object") continue;
+      const groupId = String((line as { group_id?: unknown }).group_id ?? "").trim();
+      const n = Math.max(1, Math.floor(Number((line as { n?: unknown }).n ?? 1)) || 1);
+      if (!groupId) continue;
+      if (lines.some((l) => l.group_id === groupId)) continue;
+      lines.push({ group_id: groupId, n });
+    }
+    if (lines.length) paths.push(lines);
+  }
+  return paths;
+}
+
+/** Every group any path names, deduplicated. */
+export function pathGroupIds(paths: PolicyPath[]): string[] {
+  return [...new Set(paths.flatMap((path) => path.map((line) => line.group_id)))];
+}
+
+/** Smallest total of approvals that can satisfy the rule (for "N of M" copy). */
+export function smallestQuorum(paths: PolicyPath[]): number {
+  if (!paths.length) return 1;
+  return Math.min(...paths.map((path) => path.reduce((sum, line) => sum + line.n, 0)));
+}
+
+/**
+ * True when some path is fully satisfied by `approvedUserIds`. A user who is
+ * in two groups of the same path counts toward both lines.
+ */
+export function quorumReached(paths: PolicyPath[], approvedUserIds: string[]): boolean {
+  if (!approvedUserIds.length) return false;
+  const placeholders = approvedUserIds.map(() => "?").join(",");
+  return paths.some((path) =>
+    path.every((line) => {
+      const row = db
+        .query(
+          `SELECT COUNT(*) AS n FROM group_memberships
+           WHERE group_id = ? AND user_id IN (${placeholders})`,
+        )
+        .get(line.group_id, ...approvedUserIds) as { n: number };
+      return row.n >= line.n;
+    }),
+  );
+}
+
+/* -------------------------------------------------------------- condition */
+
+function numberOf(value: string): number | null {
+  const cleaned = value.replace(/[^0-9.\-]/g, "");
+  if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Does this request need a human? `always` → yes. Otherwise compare the
+ * named identifier; anything missing or incomparable → yes (fail closed).
+ */
+export function conditionRequiresApproval(
+  condition: PolicyCondition,
+  identifiers: Identifiers,
+): boolean {
+  if (condition.op === "always") return true;
+  const subject = condition.subject.trim();
+  if (!subject) return true;
+  const actual = identifiers[subject];
+  if (actual === undefined) return true;
+  const expected = condition.value.trim();
+  if (condition.op === "gt" || condition.op === "gte") {
+    const left = numberOf(actual);
+    const right = numberOf(expected);
+    if (left === null || right === null) return true;
+    return condition.op === "gt" ? left > right : left >= right;
+  }
+  const actualNorm = actual.trim().toLowerCase();
+  if (condition.op === "is") return actualNorm === expected.toLowerCase();
+  // `in`: the value names a comma-separated set; match any item as a token.
+  const items = expected
+    .split(/[,\n]/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  if (!items.length) return true;
+  return items.some((item) => actualNorm === item || actualNorm.includes(item));
+}
+
+/* ------------------------------------------------------------- resolution */
+
+export type ResolvedPolicy = PolicySnapshot & {
+  paths: PolicyPath[];
+  condition: PolicyCondition;
+};
+
+/**
+ * Kind Policy for (kind, environment) → Kind Policy for (kind, any
+ * environment) → org default. Environment match is case-insensitive.
+ */
 export function resolvePolicy(
   orgId: string,
   kind: string,
-): PolicySnapshot | { error: string } {
+  environment = "",
+): ResolvedPolicy | { error: string } {
+  const env = environment.trim().toLowerCase();
   const kindPolicy = db
     .query(
-      `SELECT group_id, name, tier, required_approvals, requester_can_approve, timeout_seconds
-       FROM kind_policies WHERE org_id = ? AND kind = ?`,
+      `SELECT id, kind, environment, group_id, name, tier, required_approvals, requester_can_approve,
+              timeout_seconds, paths, condition_subject, condition_op, condition_value
+       FROM kind_policies
+       WHERE org_id = ? AND kind = ? AND (lower(environment) = ? OR environment = '')
+       ORDER BY CASE WHEN environment = '' THEN 1 ELSE 0 END
+       LIMIT 1`,
     )
-    .get(orgId, kind) as PolicyRow | undefined;
+    .get(orgId, kind, env) as PolicyRow | undefined;
 
   const row =
     kindPolicy ??
@@ -29,29 +178,43 @@ export function resolvePolicy(
     return { error: "org has no default policy group; refuse to page nobody" };
   }
 
-  const group = db
-    .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-    .get(row.group_id, orgId);
-  if (!group) {
-    return { error: "policy group does not exist" };
+  const paths = parsePaths(row.paths, row);
+  for (const groupId of pathGroupIds(paths)) {
+    const group = db
+      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
+      .get(groupId, orgId);
+    if (!group) return { error: "policy group does not exist" };
   }
-
-  const memberCount = (
+  const members = (
     db
-      .query(`SELECT COUNT(*) AS n FROM group_memberships WHERE group_id = ?`)
-      .get(row.group_id) as { n: number }
+      .query(
+        `SELECT COUNT(DISTINCT m.user_id) AS n FROM group_memberships m
+         JOIN users u ON u.id = m.user_id
+         WHERE m.group_id IN (${pathGroupIds(paths)
+           .map(() => "?")
+           .join(",")})
+           AND u.role NOT IN ('viewer', 'auditor')`,
+      )
+      .get(...pathGroupIds(paths)) as { n: number }
   ).n;
-  if (memberCount < 1) {
+  if (members < 1) {
     return { error: "policy group has no members; refuse to page nobody" };
   }
 
+  const primary = paths[0]![0]!;
   return {
-    group_id: row.group_id,
+    group_id: primary.group_id,
     name: row.name?.trim() || kind,
     tier: tierOf(row.tier),
-    required_approvals: row.required_approvals,
+    required_approvals: smallestQuorum(paths),
     requester_can_approve: row.requester_can_approve === 1,
     timeout_seconds: row.timeout_seconds,
+    paths,
+    condition: {
+      subject: row.condition_subject ?? "",
+      op: conditionOpOf(row.condition_op),
+      value: row.condition_value ?? "",
+    },
   };
 }
 
@@ -59,17 +222,26 @@ export function isRequester(user: { id: string; email: string }, requesterId: st
   return user.id === requesterId || user.email === requesterId;
 }
 
+/**
+ * Nominated = member of any group the rule names, with a role that may
+ * approve, and not the requester unless the Policy allows it.
+ */
 export function isEligible(
-  user: { id: string; email: string },
+  user: { id: string; email: string; role?: string },
   requesterId: string,
-  groupId: string,
+  groupIds: string | string[],
   requesterCanApprove: boolean,
 ): boolean {
+  if (!canApprove(user.role)) return false;
+  const ids = Array.isArray(groupIds) ? groupIds : [groupIds];
+  if (!ids.length) return false;
   const member = db
     .query(
-      `SELECT 1 FROM group_memberships WHERE group_id = ? AND user_id = ?`,
+      `SELECT 1 FROM group_memberships WHERE user_id = ? AND group_id IN (${ids
+        .map(() => "?")
+        .join(",")})`,
     )
-    .get(groupId, user.id);
+    .get(user.id, ...ids);
   if (!member) return false;
   if (requesterCanApprove) return true;
   return !isRequester(user, requesterId);

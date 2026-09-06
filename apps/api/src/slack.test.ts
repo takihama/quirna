@@ -74,7 +74,9 @@ test("creates an approval from a valid slash command", async () => {
   const res = await handleSlackCommand(req);
 
   expect(res.status).toBe(200);
-  expect(res.body.text).toContain("Request sent for approval");
+  expect(res.body.response_type).toBe("in_channel");
+  expect(res.body.text).toContain("*slack.request* request from *grace*");
+  expect(res.body.text).toContain("Deploy hotfix to prod");
   expect(res.body.text).toContain("checkpoint://approval/");
 
   const row = db
@@ -83,6 +85,58 @@ test("creates an approval from a valid slash command", async () => {
   expect(row?.requester_id).toBe("slack:T123:U1");
   expect(row?.requester_name).toBe("grace");
   expect(row?.message).toBe("Deploy hotfix to prod");
+});
+
+test("overrides kind, tier, and environment via leading key=value flags", async () => {
+  const org = seed();
+  const refundGroup = createGroup(org.id, "finance");
+  const approver = createInvite(org.id, "finance-approver@slack-test.com");
+  addMember(refundGroup.id, approver.userId);
+  upsertKindPolicy(org.id, "refund", refundGroup.id, 1, true, 3600, "Refund", "routine");
+
+  const req = slackRequest({
+    team_id: "T123",
+    user_id: "U1",
+    user_name: "grace",
+    channel_id: "C1",
+    text: "kind=refund tier=critical environment=Production Refund $500 for order #123",
+  });
+
+  const res = await handleSlackCommand(req);
+
+  expect(res.status).toBe(200);
+  expect(res.body.text).toContain("*refund* request from *grace* (tier: `critical`, env: `Production`)");
+  expect(res.body.text).toContain("Refund $500 for order #123");
+
+  const row = db
+    .query(`SELECT kind, tier, environment, message FROM approval_requests WHERE org_id = ?`)
+    .get(org.id) as { kind: string; tier: string; environment: string; message: string } | undefined;
+  expect(row?.kind).toBe("refund");
+  expect(row?.tier).toBe("critical");
+  expect(row?.environment).toBe("Production");
+  expect(row?.message).toBe("Refund $500 for order #123");
+});
+
+test("rejects a bad override without touching the request", async () => {
+  seed();
+  const req = slackRequest({
+    team_id: "T123",
+    user_id: "U1",
+    text: "tier=extreme Deploy hotfix to prod",
+  });
+  const res = await handleSlackCommand(req);
+  expect(res.status).toBe(200);
+  expect(res.body.response_type).toBe("ephemeral");
+  expect(res.body.text).toContain("Couldn't create the request");
+});
+
+test("treats a lone key=value token with no message as usage error", async () => {
+  seed();
+  const req = slackRequest({ team_id: "T123", user_id: "U1", text: "kind=refund" });
+  const res = await handleSlackCommand(req);
+  expect(res.status).toBe(200);
+  expect(res.body.response_type).toBe("ephemeral");
+  expect(res.body.text).toContain("Usage:");
 });
 
 test("rejects a request for an unregistered team", async () => {

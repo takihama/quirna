@@ -271,6 +271,61 @@ CREATE TABLE IF NOT EXISTS slack_install_states (
 `);
     },
   },
+  {
+    // Console redesign (docs/adr/0002-desktop-console.md): quorum paths,
+    // conditions and environments on policies; systems (api_keys) with an
+    // identifier, environment and allowed kinds; org settings; group purpose;
+    // device name; wider user roles (no schema change — TEXT column).
+    id: "009_desktop_console",
+    up(database) {
+      // kind_policies gains an environment and the unique key widens to
+      // (org_id, kind, environment). SQLite cannot alter a UNIQUE constraint
+      // in place, so rebuild the table.
+      database.exec(`
+CREATE TABLE IF NOT EXISTS kind_policies_next (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  environment TEXT NOT NULL DEFAULT '',
+  tier TEXT NOT NULL DEFAULT 'routine',
+  group_id TEXT NOT NULL,
+  required_approvals INTEGER NOT NULL DEFAULT 1,
+  requester_can_approve INTEGER NOT NULL DEFAULT 0,
+  timeout_seconds INTEGER NOT NULL,
+  paths TEXT NOT NULL DEFAULT '',
+  condition_subject TEXT NOT NULL DEFAULT '',
+  condition_op TEXT NOT NULL DEFAULT 'always',
+  condition_value TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT '',
+  UNIQUE (org_id, kind, environment)
+);
+INSERT INTO kind_policies_next
+  (id, org_id, kind, name, tier, group_id, required_approvals, requester_can_approve, timeout_seconds)
+  SELECT id, org_id, kind, name, tier, group_id, required_approvals, requester_can_approve, timeout_seconds
+  FROM kind_policies;
+DROP TABLE kind_policies;
+ALTER TABLE kind_policies_next RENAME TO kind_policies;
+
+CREATE TABLE IF NOT EXISTS org_settings (
+  org_id TEXT PRIMARY KEY,
+  settings TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`);
+      addColumn(database, "groups", "purpose", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "devices", "name", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "api_keys", "identifier", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "api_keys", "environment", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "api_keys", "kinds", "TEXT NOT NULL DEFAULT '[]'");
+      addColumn(database, "api_keys", "rotated_at", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "api_keys", "last_used_at", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "approval_requests", "policy_paths", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "approval_requests", "api_key_id", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "approval_requests", "auto_approved", "INTEGER NOT NULL DEFAULT 0");
+      addColumn(database, "approval_requests", "reminded_at", "TEXT");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
