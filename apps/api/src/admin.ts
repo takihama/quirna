@@ -62,7 +62,11 @@ export function updateUserRole(
   orgId: string,
   userId: string,
   role: unknown,
+  actorId?: string,
 ): { ok: true } | { error: string; status: number } {
+  if (actorId && actorId === userId) {
+    return { error: "you cannot change your own role", status: 409 };
+  }
   if (!isUserRole(role)) return { error: "invalid role", status: 400 };
   const user = db
     .query(`SELECT id, role FROM users WHERE id = ? AND org_id = ?`)

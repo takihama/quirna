@@ -18,7 +18,7 @@ const KEYS = {
 
 const ROLES = [
   ["approver", "Approver"],
-  ["admin", "Org admin"],
+  ["admin", "Admin"],
   ["policy_admin", "Policy admin"],
   ["auditor", "Auditor"],
   ["viewer", "Viewer"],

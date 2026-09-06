@@ -278,7 +278,7 @@ async function dispatchDashboard(
       if ("error" in renamed) return error(renamed.error, renamed.status);
     }
     if (body.role !== undefined) {
-      const changed = updateUserRole(orgId, userPath[1]!, body.role);
+      const changed = updateUserRole(orgId, userPath[1]!, body.role, session.user.id);
       if ("error" in changed) return error(changed.error, changed.status);
     }
     if (body.group_ids !== undefined) {

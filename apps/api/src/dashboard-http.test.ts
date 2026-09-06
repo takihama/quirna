@@ -454,6 +454,18 @@ test("admin cannot delete their own user and can rename themselves", async () =>
     }),
   );
   expect(renamed.status).toBe(200);
+
+  const selfDemoted = await handle(
+    new Request(`http://checkpoint.test/v1/dashboard/users/${data.me.id}`, {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ role: "viewer" }),
+    }),
+  );
+  expect(selfDemoted.status).toBe(409);
 });
 
 test("reenroll sends an app deeplink and magic claim creates a session", async () => {
