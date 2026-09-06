@@ -30,9 +30,9 @@ Two things were added to make it safe to expose this path to Slack:
 
 - **Per-org config**: `slack_integrations` table (migration `007_slack_integrations`) — `org_id`, `team_id` (unique), `signing_secret`, `default_kind`, `team_name`. Registered via `POST /v1/admin/slack-integrations` (admin-token protected, same pattern as every other `/v1/admin/*` route). The org must already have a `kind_policy` for `default_kind` — `createApproval` resolves the policy by kind and fails closed if there isn't one.
 - **Auth**: Slack's own request-signing scheme (`X-Slack-Signature` / `X-Slack-Request-Timestamp`, HMAC-SHA256 over `v0:<timestamp>:<raw body>`, verified with `timingSafeEqual`), not our API keys — a Slack workspace never holds a Checkpoint API key. Requests older than 5 minutes are rejected (Slack's documented replay-protection window).
-- **Command shape**: `/checkpoint <message>` — the whole text becomes `message`; `kind` is fixed per integration (`default_kind`). No sub-syntax for kind/tier/environment yet; add it later if a team needs more than one kind from Slack.
+- **Command shape**: `/checkpoint [kind=<kind>] [tier=<tier>] [environment=<env>] <message>` — leading `key=value` tokens (any order, any subset) override `kind` (default: the integration's `default_kind`), `tier`, and `environment`; the first token that isn't a recognized override ends the run and everything after it is `message` (`parseSlackCommandText` in `apps/api/src/slack.ts`). An override isn't re-validated in the parser — an invalid `kind` or `tier` just surfaces as `createApproval`'s own error, same as a bad value from the HTTP API would.
 - **Requester identity**: `requester_id = "slack:<team_id>:<user_id>"`, `requester_name` = the slash command's `user_name` field. `identifiers` carries `slack_user_id` and `slack_channel_id` for audit/traceability. None of this needs to match an existing Checkpoint user — `requester_id` was already free-form (see `requesterDisplayName`'s fallback).
-- **Response**: always an ephemeral Slack message, never a public one with buttons. Success replies with a `checkpoint://approval/<id>` deep link (informational only — the requester didn't get a link on their phone the way a push-notified approver does, but this is the same deep-link format `apps/mobile/src/app/approval/[id].tsx` already opens from a push tap). Failure (bad kind, no allowlist, etc.) replies with the error text from `createApproval`.
+- **Response**: never a public message with an approve/reject button — the decision still only ever happens in the app. But a *successfully created* request replies `in_channel` (visible to the whole channel, not just the caller) spelling out the resolved kind, tier, environment, requester, and message, plus the `checkpoint://approval/<id>` deep link (informational only — the requester didn't get a link on their phone the way a push-notified approver does, but this is the same deep-link format `apps/mobile/src/app/approval/[id].tsx` already opens from a push tap). A validation failure (bad kind, bad tier, no allowlist, etc.) stays `ephemeral` — only the caller needs to see and fix their own mistake.
 
 ## Consequences
 
@@ -51,8 +51,16 @@ Manual registration (admin pastes a `team_id` + `signing_secret` into `POST /v1/
 - **Scope requested**: `commands` — the only bot scope this integration needs, since decisions never happen in Slack.
 - New config: `CHECKPOINT_SLACK_CLIENT_ID`, `CHECKPOINT_SLACK_CLIENT_SECRET`, `CHECKPOINT_SLACK_SIGNING_SECRET`, `CHECKPOINT_PUBLIC_URL` (the origin Slack can reach this API at — an ngrok/cloudflared URL in dev, the real domain in prod; used to build `redirect_uri`).
 
+## Per-command overrides and visibility (2026-09-06)
+
+Two gaps surfaced from actually using `/checkpoint` in a live workspace:
+
+- `kind` was fixed per integration at install time — a workspace wired to `refund` couldn't also create a `deploy` request without a second integration.
+- The confirmation was `ephemeral` and content-free (a checkmark and a link only the caller could see, with no mention of what was actually requested) — nobody else in the channel had any signal a request existed, defeating the point of having Slack in the loop at all.
+
+Both are fixed above: `key=value` overrides for `kind`/`tier`/`environment`, and an `in_channel` confirmation that names the kind, tier, environment, requester, and message. `in_channel` was chosen deliberately over a richer `ephemeral` message — team-wide visibility that a request exists (and what it roughly is) matters more here than keeping the message content private within the channel it was already posted to.
+
 ## Not done yet
 
-- Per-command `kind`/`tier`/`environment` overrides in the slash-command text (today `kind` is fixed per integration at install time).
 - A dashboard page for "Connect Slack" (today the admin generates the install link via the HTTP API directly; no UI button yet).
 - Pricing validation with design-partner teams (still pending per the product ADR).
