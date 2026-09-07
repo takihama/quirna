@@ -35,6 +35,16 @@ export function PinPad({
     if (digits.length < LENGTH) completed.current = false;
   }, [digits, onComplete]);
 
+  useEffect(() => {
+    if (!autoFocus) return;
+    // `autoFocus` on the hidden TextInput isn't reliable when this component
+    // remounts right after a sibling PinPad unmounts (e.g. create -> confirm
+    // step swap via `key`) — the keyboard dismiss/re-show races and can land
+    // closed. Focus explicitly once mounted.
+    const id = setTimeout(() => input.current?.focus(), 50);
+    return () => clearTimeout(id);
+  }, [autoFocus]);
+
   return (
     <Pressable onPress={() => input.current?.focus()}>
       <View style={{ flexDirection: "row", justifyContent: "center", gap: 8 }}>
