@@ -81,7 +81,6 @@ const en = {
   code: "Code",
   continue: "Continue",
   back: "Back",
-  enrollHint: "One email code to enroll this phone. After that, biometrics unlock the app.",
   pickOrg: "Pick an organization, then continue.",
   createOrgFirst: "Create the organization on the dashboard first.",
   checkInbox: "If this email is on an organization, check your inbox.",
@@ -176,8 +175,6 @@ const es: Strings = {
   code: "Código",
   continue: "Continuar",
   back: "Volver",
-  enrollHint:
-    "Un código por email para enrolar este teléfono. Después, la biometría desbloquea la app.",
   pickOrg: "Elegí una organización y continuá.",
   createOrgFirst: "Primero creá la organización en el dashboard.",
   checkInbox: "Si este email pertenece a una organización, revisá tu casilla.",
@@ -269,8 +266,6 @@ const pt: Strings = {
   code: "Código",
   continue: "Continuar",
   back: "Voltar",
-  enrollHint:
-    "Um código por email para registrar este telefone. Depois, a biometria desbloqueia o app.",
   pickOrg: "Escolha uma organização e continue.",
   createOrgFirst: "Crie a organização no dashboard primeiro.",
   checkInbox: "Se este email pertence a uma organização, verifique sua caixa de entrada.",

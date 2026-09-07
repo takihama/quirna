@@ -119,7 +119,7 @@ export function LoginScreen() {
   }
 
   return (
-    <GateScreen subtitle={s.enrollHint}>
+    <GateScreen>
       <TextField
         label={s.email}
         value={email}
