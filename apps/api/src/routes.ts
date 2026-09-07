@@ -2,6 +2,7 @@ import type { CreateApprovalInput, DecisionValue } from "@checkpoint/shared";
 import {
   activityFor,
   applyDecision,
+  cancelApproval,
   consumeChallenge,
   createApproval,
   createChallenge,
@@ -29,7 +30,14 @@ import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 import { checkRateLimit } from "./rate-limit";
-import { handleSlackCommand, handleSlackOAuthCallback } from "./slack";
+import {
+  handleSlackCommand,
+  handleSlackEvents,
+  handleSlackInteractive,
+  handleSlackOAuthCallback,
+  notifySlack,
+  updateSlackMessage,
+} from "./slack";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -81,6 +89,12 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "GET" && url.pathname === "/v1/slack/oauth/callback") {
     return withCors(await handleSlackOAuthCallback(req), req);
   }
+  if (req.method === "POST" && url.pathname === "/v1/slack/events") {
+    return withCors(await handleSlackEvents(req), req);
+  }
+  if (req.method === "POST" && url.pathname === "/v1/slack/interactive") {
+    return withCors(await handleSlackInteractive(req), req);
+  }
   if (req.method === "GET" && url.pathname === "/v1/me") {
     return withCors(await me(req), req);
   }
@@ -101,6 +115,10 @@ export async function handle(req: Request): Promise<Response> {
   const challenge = url.pathname.match(/^\/v1\/approvals\/([^/]+)\/challenge$/);
   if (challenge && req.method === "POST") {
     return withCors(await challengeApproval(req, challenge[1]!), req);
+  }
+  const cancel = url.pathname.match(/^\/v1\/approvals\/([^/]+)\/cancel$/);
+  if (cancel && req.method === "POST") {
+    return withCors(await cancelApprovalRoute(req, cancel[1]!), req);
   }
   const one = url.pathname.match(/^\/v1\/approvals\/([^/]+)$/);
   if (one && req.method === "GET") {
@@ -133,6 +151,7 @@ async function create(req: Request): Promise<Response> {
   const result = createApproval(auth.orgId, body, { apiKeyId: auth.apiKeyId });
   if ("error" in result) return error(result.error, result.status);
   touchApiKey(auth.keyId);
+  void notifySlack(result.approval); // no-op unless the request carries Slack identifiers
   if (result.approval.auto_approved) {
     void deliverCallback(result.approval);
   } else {
@@ -223,12 +242,23 @@ async function decideApproval(req: Request, approvalId: string): Promise<Respons
   }
   const result = applyDecision(session.user, approvalId, body.decision);
   if ("error" in result) return error(result.error, result.status);
+  void updateSlackMessage(result.approval); // no-op unless this request has a Slack message
   if (result.becameTerminal) {
     void deliverCallback(result.approval);
   } else {
     // Still pending (for example 1 of 2): tell the remaining approvers.
     void notifyPush(result.approval);
   }
+  return json(result.approval);
+}
+
+async function cancelApprovalRoute(req: Request, approvalId: string): Promise<Response> {
+  const session = requireSession(req);
+  if (!session) return error("unauthorized", 401);
+  const result = cancelApproval(session.user.org_id, approvalId, session.user.id);
+  if ("error" in result) return error(result.error, result.status);
+  void updateSlackMessage(result.approval);
+  void deliverCallback(result.approval);
   return json(result.approval);
 }
 

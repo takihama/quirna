@@ -541,6 +541,41 @@ export function applyDecision(
   return { approval: rowToApproval(updated), becameTerminal };
 }
 
+/**
+ * Withdraws a request before anyone decided. Only the requester may cancel,
+ * and only while it's still pending — this is not a decision (no row in
+ * `decisions`, no approver eligibility check), just the requester taking the
+ * ask back. `decided_by` records the requester so callers can tell "cancelled
+ * by requester" apart from "rejected by an approver".
+ */
+export function cancelApproval(
+  orgId: string,
+  approvalId: string,
+  userId: string,
+): { approval: Approval } | { error: string; status: number } {
+  const row = db
+    .query(`SELECT * FROM approval_requests WHERE id = ? AND org_id = ?`)
+    .get(approvalId, orgId) as ApprovalRow | undefined;
+  if (!row) return { error: "not found", status: 404 };
+  if (row.status !== "pending") return { error: "approval is not pending", status: 409 };
+  if (row.requester_id !== userId) {
+    return { error: "only the requester can cancel", status: 403 };
+  }
+
+  const decidedAt = nowIso();
+  db.query(
+    `UPDATE approval_requests
+     SET status = 'cancelled', decided_at = ?, decided_by = ?, event_id = ?
+     WHERE id = ? AND status = 'pending'`,
+  ).run(decidedAt, userId, id("evt"), approvalId);
+  audit(orgId, "cancelled", { user_id: userId }, approvalId);
+
+  const updated = db
+    .query(`SELECT * FROM approval_requests WHERE id = ?`)
+    .get(approvalId) as ApprovalRow;
+  return { approval: rowToApproval(updated) };
+}
+
 export function expireTimeouts(now = nowIso()): Approval[] {
   const rows = db
     .query(

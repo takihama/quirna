@@ -220,8 +220,10 @@ note "Slash-command and OAuth-callback URLs below are built from this."
 
 # ── Stage 3: create the Slack App from a manifest ──────────────────────────
 stage "Create the Slack App"
-say "We'll create it from a manifest so the slash command and OAuth redirect"
-say "are pre-wired — no manual feature-by-feature clicking."
+say "We'll create it from a manifest so the slash command, the @mention,"
+say "the modal, the message shortcut and OAuth are all pre-wired — no manual"
+say "feature-by-feature clicking. See docs/adr/0006-slack-full-flow.md for"
+say "what each piece is for."
 open_url "https://api.slack.com/apps"
 step "Click 'Create New App' → 'From an app manifest' → pick your workspace."
 step "Choose YAML, delete the placeholder content, and paste this in:"
@@ -239,19 +241,40 @@ cat <<MANIFEST
         description: Request a Checkpoint approval
         usage_hint: "<what you need approved>"
         should_escape: false
+    shortcuts:
+      - name: Request approval
+        type: message
+        callback_id: request_approval
+        description: Ask Checkpoint to approve this message
   oauth_config:
     redirect_urls:
       - ${CHECKPOINT_PUBLIC_URL}/v1/slack/oauth/callback
     scopes:
       bot:
         - commands
+        - app_mentions:read
+        - chat:write
+        - chat:write.public
+        - users:read
+        - users:read.email
+        - im:write
   settings:
+    event_subscriptions:
+      request_url: ${CHECKPOINT_PUBLIC_URL}/v1/slack/events
+      bot_events:
+        - app_mention
+    interactivity:
+      is_enabled: true
+      request_url: ${CHECKPOINT_PUBLIC_URL}/v1/slack/interactive
     org_deploy_enabled: false
     socket_mode_enabled: false
     token_rotation_enabled: false
 
 MANIFEST
 step "Click 'Next', review, then 'Create'."
+say "Slack will try to verify the Events and Interactivity request URLs"
+say "right away — make sure the tunnel and the API are already running"
+say "before you click Create, or the verification will fail."
 pause "Created the app? Press Enter to continue."
 
 # ── Stage 4: capture credentials ────────────────────────────────────────────
@@ -302,21 +325,29 @@ if [[ -z "$INSTALL_URL" ]]; then
 else
   note "Install URL: $INSTALL_URL"
   open_url "$INSTALL_URL"
-  step "Pick the workspace, review the 'commands' scope, and click 'Allow'."
+  step "Pick the workspace, review the scopes, and click 'Allow'."
   step "You should land on a 'Checkpoint is connected to <workspace>' page."
   pause "Saw that page? Press Enter to continue."
 fi
 
 # ── Stage 7: verify end to end ──────────────────────────────────────────────
 stage "Verify"
-say "In Slack, in any channel the app can see:"
+say "In Slack, in any channel the app is in:"
 step "Type: /checkpoint test approval from the setup wizard"
 say "Optional overrides go as leading key=value tokens, e.g.:"
 note "  /checkpoint tier=critical environment=Production test approval from the wizard"
 say "Expected:"
-note "  - an in_channel reply everyone in the channel can see: '✅ <kind> request from"
-note "    <you> (tier: ..., ...)' with the message quoted back and a checkpoint:// link"
-note "  - a push notification on an approver's phone in the Checkpoint app"
+note "  - a card posted to the channel — status, a REQ id, the message, tier/"
+note "    environment/requester/expiry, and an 'Open in Checkpoint' link. No"
+note "    approve/reject button, ever — that only lives in the app."
+note "  - a push notification, and a Slack DM if an approver's email matches"
+note "    their Checkpoint account, on an approver's phone"
+say "Also worth trying:"
+note "  - @Checkpoint refund \$500 for order #124 — the mention entry point"
+note "  - /checkpoint request — opens the same form empty"
+note "  - right-click a message → More actions → Request approval"
+say "Deciding, cancelling or letting a request time out should rewrite that"
+say "same message in place and add a line to its thread — never post a new one."
 say "If you instead see 'Request signature invalid' or 'workspace isn't connected',"
 say "double-check the tunnel is still the same URL used in the manifest, and that"
 say "the API was restarted after stage 5."

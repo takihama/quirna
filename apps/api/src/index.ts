@@ -3,6 +3,7 @@ import { deliverCallback, notifyPush } from "./callbacks";
 import { config } from "./config";
 import { handle } from "./routes";
 import { getPlatformKey } from "./keys";
+import { updateSlackMessage } from "./slack";
 
 const port = config.port;
 
@@ -11,6 +12,7 @@ await getPlatformKey();
 setInterval(() => {
   const expired = expireTimeouts();
   for (const approval of expired) {
+    void updateSlackMessage(approval);
     void deliverCallback(approval);
   }
   // "Remind outstanding approvers": one more push at half of the window.

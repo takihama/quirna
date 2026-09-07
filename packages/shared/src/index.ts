@@ -3,6 +3,7 @@ export const APPROVAL_STATUSES = [
   "approved",
   "rejected",
   "timed_out",
+  "cancelled",
 ] as const;
 
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
