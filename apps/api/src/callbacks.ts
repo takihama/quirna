@@ -3,7 +3,7 @@ import {
   androidChannelForTier,
   type Approval,
   type WebhookBody,
-} from "@checkpoint/shared";
+} from "@quirna/shared";
 import { audit } from "./audit";
 import { db } from "./db";
 import { nowIso } from "./ids";

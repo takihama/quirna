@@ -7,10 +7,10 @@ export type Language = (typeof LANGUAGES)[number];
 
 const en = {
   // Launch / lock
-  appName: "Checkpoint",
+  appName: "Quirna",
   unlock: "Unlock",
   verifying: "Verifying…",
-  unlockPrompt: "Unlock Checkpoint",
+  unlockPrompt: "Unlock Quirna",
   enterPasscode: "Enter your passcode",
   passcodeFallbackHint: "Face ID was not available. Enter your 6-digit passcode.",
   wrongPasscode: "Wrong passcode",
@@ -38,7 +38,7 @@ const en = {
   approving: "Approving…",
   rejecting: "Rejecting…",
   holdToConfirm: "Hold to confirm",
-  signPrompt: "Verify your identity to sign this decision in Checkpoint",
+  signPrompt: "Verify your identity to sign this decision in Quirna",
   confirmApprove: "Confirm approve",
   confirmReject: "Confirm reject",
   passcodeThenSign: "Enter your passcode to sign this decision.",
@@ -63,7 +63,7 @@ const en = {
 
   // Settings
   pushNotifications: "Push notifications",
-  pushDenied: "Notifications are off for Checkpoint in system settings.",
+  pushDenied: "Notifications are off for Quirna in system settings.",
   changePasscode: "Change passcode",
   language: "Language",
   appearance: "Appearance",
@@ -107,10 +107,10 @@ const en = {
 export type Strings = { [K in keyof typeof en]: string };
 
 const es: Strings = {
-  appName: "Checkpoint",
+  appName: "Quirna",
   unlock: "Desbloquear",
   verifying: "Verificando…",
-  unlockPrompt: "Desbloquear Checkpoint",
+  unlockPrompt: "Desbloquear Quirna",
   enterPasscode: "Ingresá tu código",
   passcodeFallbackHint: "Face ID no estaba disponible. Ingresá tu código de 6 dígitos.",
   wrongPasscode: "Código incorrecto",
@@ -136,7 +136,7 @@ const es: Strings = {
   approving: "Aprobando…",
   rejecting: "Rechazando…",
   holdToConfirm: "Mantené presionado para confirmar",
-  signPrompt: "Verificá tu identidad para firmar esta decisión en Checkpoint",
+  signPrompt: "Verificá tu identidad para firmar esta decisión en Quirna",
   confirmApprove: "Confirmar aprobación",
   confirmReject: "Confirmar rechazo",
   passcodeThenSign: "Ingresá tu código para firmar esta decisión.",
@@ -159,7 +159,7 @@ const es: Strings = {
   nothingYet: "Todavía no hay decisiones",
 
   pushNotifications: "Notificaciones push",
-  pushDenied: "Las notificaciones de Checkpoint están apagadas en los ajustes del sistema.",
+  pushDenied: "Las notificaciones de Quirna están apagadas en los ajustes del sistema.",
   changePasscode: "Cambiar código",
   language: "Idioma",
   appearance: "Apariencia",
@@ -200,10 +200,10 @@ const es: Strings = {
 };
 
 const pt: Strings = {
-  appName: "Checkpoint",
+  appName: "Quirna",
   unlock: "Desbloquear",
   verifying: "Verificando…",
-  unlockPrompt: "Desbloquear o Checkpoint",
+  unlockPrompt: "Desbloquear o Quirna",
   enterPasscode: "Digite seu código",
   passcodeFallbackHint: "Face ID indisponível. Digite seu código de 6 dígitos.",
   wrongPasscode: "Código incorreto",
@@ -229,7 +229,7 @@ const pt: Strings = {
   approving: "Aprovando…",
   rejecting: "Rejeitando…",
   holdToConfirm: "Segure para confirmar",
-  signPrompt: "Verifique sua identidade para assinar esta decisão no Checkpoint",
+  signPrompt: "Verifique sua identidade para assinar esta decisão no Quirna",
   confirmApprove: "Confirmar aprovação",
   confirmReject: "Confirmar rejeição",
   passcodeThenSign: "Digite seu código para assinar esta decisão.",
@@ -252,7 +252,7 @@ const pt: Strings = {
   nothingYet: "Nenhuma decisão ainda",
 
   pushNotifications: "Notificações push",
-  pushDenied: "As notificações do Checkpoint estão desativadas nas configurações do sistema.",
+  pushDenied: "As notificações do Quirna estão desativadas nas configurações do sistema.",
   changePasscode: "Alterar código",
   language: "Idioma",
   appearance: "Aparência",

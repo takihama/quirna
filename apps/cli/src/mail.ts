@@ -8,7 +8,7 @@ export async function sendInviteEmail(input: {
   const from = config.inviteFrom;
   if (!apiKey) {
     throw new Error(
-      "RESEND_API_KEY is missing. Invite token is printed above. Set CHECKPOINT_INVITE_FROM to your domain (invite@yourdomain.com) and RESEND_API_KEY to send mail.",
+      "RESEND_API_KEY is missing. Invite token is printed above. Set QUIRNA_INVITE_FROM to your domain (invite@yourdomain.com) and RESEND_API_KEY to send mail.",
     );
   }
 
@@ -21,7 +21,7 @@ export async function sendInviteEmail(input: {
     body: JSON.stringify({
       from,
       to: [input.to],
-      subject: "Your Checkpoint invite",
+      subject: "Your Quirna invite",
       text: [
         "Open Expo Go, sign in with this email, and paste this invite token:",
         "",

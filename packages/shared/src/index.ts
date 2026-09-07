@@ -186,10 +186,10 @@ export type WebhookBody = {
 };
 
 export const WEBHOOK_HEADERS = {
-  signature: "x-checkpoint-signature",
-  timestamp: "x-checkpoint-timestamp",
-  eventId: "x-checkpoint-event-id",
-  keyId: "x-checkpoint-key-id",
+  signature: "x-quirna-signature",
+  timestamp: "x-quirna-timestamp",
+  eventId: "x-quirna-event-id",
+  keyId: "x-quirna-key-id",
 } as const;
 
 export const TIMESTAMP_SKEW_MS = 5 * 60 * 1000;

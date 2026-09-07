@@ -1,4 +1,4 @@
-import { isUserRole, type UserRole } from "@checkpoint/shared";
+import { isUserRole, type UserRole } from "@quirna/shared";
 import { config } from "./config";
 import { db, type ApiKeyRow, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
@@ -355,7 +355,7 @@ export async function deliverOtp(
 ): Promise<{ mailed: boolean; dev_otp?: string }> {
   const code = issueOtp(orgId, email);
   if (config.printOtp) {
-    console.log(`[checkpoint] OTP for ${email} (${orgId}): ${code}`);
+    console.log(`[quirna] OTP for ${email} (${orgId}): ${code}`);
     return { mailed: false, dev_otp: code };
   }
   try {
@@ -381,7 +381,7 @@ export async function deliverEnrollLink(
   ).run(id("mag"), userId, sha256Hex(token), expires, nowIso());
   const link = `${config.appScheme}://login?token=${encodeURIComponent(token)}`;
   if (config.isDev) {
-    console.log(`[checkpoint] Enroll link for ${email}: ${link}`);
+    console.log(`[quirna] Enroll link for ${email}: ${link}`);
     return { mailed: false, link };
   }
   try {

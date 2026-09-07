@@ -6,7 +6,7 @@ accepted
 
 ## Context
 
-A system's signing key was a single secret stored in place on `api_keys.token_hash`. "Rotate signing key" (`POST /v1/dashboard/systems/:id/rotate`) overwrote that hash and invalidated the old secret in the same instant. That's an instant cutover: if the service on the other end hadn't picked up the new `CHECKPOINT_API_KEY` before its next request, it started getting `401`s with no window to catch up. It also meant losing a key was a bigger deal than it needed to be — there was nothing to fall back on while a redeploy was in flight.
+A system's signing key was a single secret stored in place on `api_keys.token_hash`. "Rotate signing key" (`POST /v1/dashboard/systems/:id/rotate`) overwrote that hash and invalidated the old secret in the same instant. That's an instant cutover: if the service on the other end hadn't picked up the new `QUIRNA_API_KEY` before its next request, it started getting `401`s with no window to catch up. It also meant losing a key was a bigger deal than it needed to be — there was nothing to fall back on while a redeploy was in flight.
 
 Robust systems avoid this by letting a credential have an overlap period: mint the replacement, run both for a while, then explicitly retire the old one once nothing depends on it anymore.
 

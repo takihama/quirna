@@ -7,7 +7,7 @@ import {
   type CreateApprovalInput,
   type DecisionValue,
   type Identifiers,
-} from "@checkpoint/shared";
+} from "@quirna/shared";
 import { audit } from "./audit";
 import { validateCallbackUrl } from "./allowlist";
 import { config } from "./config";
@@ -24,7 +24,7 @@ import {
 import { db, type ApprovalRow, type UserRow } from "./db";
 import { id, nowIso, sha256Hex } from "./ids";
 import { getOrgSettings } from "./settings";
-import type { PolicyPath } from "@checkpoint/shared";
+import type { PolicyPath } from "@quirna/shared";
 
 /** Quorum rule snapshotted on the request (legacy rows: one group, N approvals). */
 export function pathsOf(row: ApprovalRow): PolicyPath[] {

@@ -1,5 +1,5 @@
 {
-  "name": "@checkpoint/examples",
+  "name": "@quirna/examples",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "seed": "bun run src/seed.ts"
   },
   "dependencies": {
-    "@checkpoint/sdk": "workspace:*",
-    "@checkpoint/shared": "workspace:*"
+    "@quirna/sdk": "workspace:*",
+    "@quirna/shared": "workspace:*"
   }
 }

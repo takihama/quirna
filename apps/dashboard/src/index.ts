@@ -15,7 +15,7 @@ async function renderIndex(): Promise<Response> {
   const html = await Bun.file(indexPath).text();
   const injected = html.replace(
     "</head>",
-    `  <script>window.CHECKPOINT_GOOGLE_CLIENT_ID = ${JSON.stringify(config.googleClientId)};</script>\n  </head>`,
+    `  <script>window.QUIRNA_GOOGLE_CLIENT_ID = ${JSON.stringify(config.googleClientId)};</script>\n  </head>`,
   );
   return new Response(injected, {
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -37,4 +37,4 @@ Bun.serve({
   },
 });
 
-console.log(`checkpoint dashboard on http://127.0.0.1:${port}`);
+console.log(`quirna dashboard on http://127.0.0.1:${port}`);

@@ -8,7 +8,7 @@ import {
   type PolicyPath,
   type PolicySnapshot,
   type Tier,
-} from "@checkpoint/shared";
+} from "@quirna/shared";
 import { db, type PolicyRow } from "./db";
 
 export function tierOf(value: unknown): Tier {

@@ -1,20 +1,20 @@
 {
   "expo": {
-    "name": "Checkpoint",
-    "slug": "checkpoint",
+    "name": "Quirna",
+    "slug": "quirna",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "checkpoint",
+    "scheme": "quirna",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.takihama.checkpoint",
+      "bundleIdentifier": "com.takihama.quirna",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Unlock Checkpoint and sign approval decisions with Face ID."
+        "NSFaceIDUsageDescription": "Unlock Quirna and sign approval decisions with Face ID."
       }
     },
     "android": {
-      "package": "com.takihama.checkpoint",
+      "package": "com.takihama.quirna",
       "adaptiveIcon": {
         "backgroundColor": "#16130F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

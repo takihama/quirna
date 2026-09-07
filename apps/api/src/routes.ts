@@ -1,4 +1,4 @@
-import type { CreateApprovalInput, DecisionValue } from "@checkpoint/shared";
+import type { CreateApprovalInput, DecisionValue } from "@quirna/shared";
 import {
   activityFor,
   applyDecision,

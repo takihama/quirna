@@ -1,4 +1,4 @@
-# ADR-0006: The full Checkpoint-for-Slack flow
+# ADR-0006: The full Quirna-for-Slack flow
 
 ## Status
 
@@ -6,9 +6,9 @@ accepted
 
 ## Context
 
-ADR-0001 shipped the minimum: `/checkpoint <message>` creates a request and replies with a static `in_channel` confirmation. A Claude Design canvas ("Checkpoint Slack", `Mobile approval security app` project) specified a much richer flow — three entry points (mention, blank slash command, message shortcut), a confirmation modal, one message per request rewritten in place as it moves through its life, a thread carrying the detail of each transition, and approvers notified directly rather than via a Slack button. This ADR covers implementing that flow.
+ADR-0001 shipped the minimum: `/quirna <message>` creates a request and replies with a static `in_channel` confirmation. A Claude Design canvas ("Quirna Slack", `Mobile approval security app` project) specified a much richer flow — three entry points (mention, blank slash command, message shortcut), a confirmation modal, one message per request rewritten in place as it moves through its life, a thread carrying the detail of each transition, and approvers notified directly rather than via a Slack button. This ADR covers implementing that flow.
 
-Separately, a bug was reported and confirmed here: **every `/checkpoint` request showed up as the same `kind`, regardless of what was actually typed.** Cause: `handleSlackCommand` fell back straight to the integration's fixed `default_kind` whenever no explicit `kind=` override was given — the message text itself was never consulted. If a workspace's `default_kind` happened to be set to something like `refund` during setup, every request looked like a refund no matter what it actually asked for.
+Separately, a bug was reported and confirmed here: **every `/quirna` request showed up as the same `kind`, regardless of what was actually typed.** Cause: `handleSlackCommand` fell back straight to the integration's fixed `default_kind` whenever no explicit `kind=` override was given — the message text itself was never consulted. If a workspace's `default_kind` happened to be set to something like `refund` during setup, every request looked like a refund no matter what it actually asked for.
 
 ## Decision
 
@@ -18,9 +18,9 @@ Separately, a bug was reported and confirmed here: **every `/checkpoint` request
 
 ### Message lifecycle: one message, updated in place
 
-`notifySlack` posts a single card on creation (status + a short `REQ-` id, the request's own message as the headline, environment/requester/tier/expiry, an "Open in Checkpoint" link — never a decision button) and records `{approval_id, team_id, channel_id, message_ts}` in a new `slack_messages` table. `updateSlackMessage` rewrites that same message via `chat.update` on every transition (approved / rejected / cancelled / expired) and posts the transition's detail to the message's thread instead of a new channel post. Both are wired into the existing decision/cancel/timeout paths (`applyDecision`, `cancelApproval`, `expireTimeouts`) and are no-ops for anything that didn't come in through Slack.
+`notifySlack` posts a single card on creation (status + a short `REQ-` id, the request's own message as the headline, environment/requester/tier/expiry, an "Open in Quirna" link — never a decision button) and records `{approval_id, team_id, channel_id, message_ts}` in a new `slack_messages` table. `updateSlackMessage` rewrites that same message via `chat.update` on every transition (approved / rejected / cancelled / expired) and posts the transition's detail to the message's thread instead of a new channel post. Both are wired into the existing decision/cancel/timeout paths (`applyDecision`, `cancelApproval`, `expireTimeouts`) and are no-ops for anything that didn't come in through Slack.
 
-Approvers are notified directly — `notifySlackApprovers` resolves each eligible approver's Slack user id via `users.lookupByEmail` (matching on their Checkpoint email) and DMs them. The DM has no approve/reject affordance, ever; the canvas's own copy: *"No approve or reject button, here or anywhere else in Slack. A decision has to be signed by a device we can attest."*
+Approvers are notified directly — `notifySlackApprovers` resolves each eligible approver's Slack user id via `users.lookupByEmail` (matching on their Quirna email) and DMs them. The DM has no approve/reject affordance, ever; the canvas's own copy: *"No approve or reject button, here or anywhere else in Slack. A decision has to be signed by a device we can attest."*
 
 ### Cancellation
 
@@ -28,8 +28,8 @@ The canvas treats "cancelled by the requester" as a distinct outcome from "rejec
 
 ### Three entry points
 
-- **Mention** (`POST /v1/slack/events`, `app_mention`): Checkpoint infers the kind and pulls out an amount/reference with light regex, same as it would from the slash command text. If the resolved policy's tier doesn't need a reason, the request is created immediately — no interruption. If it does (see below), or if no kind matched at all, Checkpoint stops with an ephemeral, channel-invisible prompt ("Finish request" / "Discard") instead of guessing further.
-- **Blank `/checkpoint` or `/checkpoint request`**: opens the same modal empty, using the slash command's own `trigger_id` — no separate mechanism needed.
+- **Mention** (`POST /v1/slack/events`, `app_mention`): Quirna infers the kind and pulls out an amount/reference with light regex, same as it would from the slash command text. If the resolved policy's tier doesn't need a reason, the request is created immediately — no interruption. If it does (see below), or if no kind matched at all, Quirna stops with an ephemeral, channel-invisible prompt ("Finish request" / "Discard") instead of guessing further.
+- **Blank `/quirna` or `/quirna request`**: opens the same modal empty, using the slash command's own `trigger_id` — no separate mechanism needed.
 - **Message shortcut** ("Request approval", `POST /v1/slack/interactive`, `type: message_action`): opens the modal prefilled with the target message's text; the original message's `ts` is kept as `source_message_ts` on the draft for traceability.
 
 All three converge on the same short-lived `slack_drafts` row (10-minute TTL, same idea as `slack_install_states`) and the same modal (`buildRequestModal`, `view_submission` in `handleSlackInteractive`), so there's exactly one place that turns a draft into an actual `createApproval` call (`createFromDraftFields`).

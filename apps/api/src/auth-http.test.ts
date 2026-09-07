@@ -85,7 +85,7 @@ test("claim invite returns a session", async () => {
   const org = createOrg("Claim");
   const invite = createInvite(org.id, "bob@claim.test");
   const res = await handle(
-    new Request("http://checkpoint.test/v1/auth/invite/claim", {
+    new Request("http://quirna.test/v1/auth/invite/claim", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -107,7 +107,7 @@ test("claim invite for another email is 401", async () => {
   const org = createOrg("Claim");
   const invite = createInvite(org.id, "alice@claim.test");
   const res = await handle(
-    new Request("http://checkpoint.test/v1/auth/invite/claim", {
+    new Request("http://quirna.test/v1/auth/invite/claim", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -121,7 +121,7 @@ test("claim invite for another email is 401", async () => {
 
 async function postGoogle(body: Record<string, unknown>) {
   return handle(
-    new Request("http://checkpoint.test/v1/auth/google", {
+    new Request("http://quirna.test/v1/auth/google", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -136,7 +136,7 @@ const googleKeyPair = await makeGoogleKeyPair();
 let restoreGoogleJwks: () => void;
 
 beforeEach(() => {
-  process.env.CHECKPOINT_GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID;
+  process.env.QUIRNA_GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID;
   __resetGoogleKeysCacheForTests();
   restoreGoogleJwks = stubGoogleJwks(googleKeyPair.jwk);
 });

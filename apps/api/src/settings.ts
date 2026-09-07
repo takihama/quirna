@@ -1,4 +1,4 @@
-import { DEFAULT_ORG_SETTINGS, type OrgSettings } from "@checkpoint/shared";
+import { DEFAULT_ORG_SETTINGS, type OrgSettings } from "@quirna/shared";
 import { db } from "./db";
 import { nowIso } from "./ids";
 

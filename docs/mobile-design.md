@@ -82,7 +82,7 @@ old rows valid.
 | `requester_name` | `approval_requests.requester_name` | Caller-provided display name. Fallback: org User with that id/email → humanised email local part (`billing-agent@…` → `Billing Agent`) → raw id. |
 | `devices.push_enabled` | `devices` | Settings toggle. Muting keeps the token so re-enabling needs no OS prompt. |
 
-`Approval` and `WebhookBody` (`@checkpoint/shared`) now carry `tier`,
+`Approval` and `WebhookBody` (`@quirna/shared`) now carry `tier`,
 `environment`, `requester_name` (approval) / `requester_id` (webhook) and
 `policy.name` / `policy.tier`. Webhook signatures cover the raw body, so adding
 fields is backwards compatible for verifiers that ignore unknown keys.
@@ -132,7 +132,7 @@ request arrives through an authenticated org API key.
   neither Android nor Expo's push API support per-message icon/accent
   tinting. Category `approval` with `review` / `later` actions is also
   registered on boot. The API sends `channelId: androidChannelForTier(tier)`
-  (`@checkpoint/shared`; the mobile app keeps its own copy of the format
+  (`@quirna/shared`; the mobile app keeps its own copy of the format
   string since it doesn't depend on that package), `categoryId: "approval"`,
   `priority: "high"` for critical tier.
 - Tap handling: `getLastNotificationResponseAsync` on cold start plus
@@ -144,12 +144,12 @@ request arrives through an authenticated org API key.
 
 ## Local environment vs production
 
-- Local: `CHECKPOINT_DEV=1` prints OTPs / enroll links in the API terminal and
+- Local: `QUIRNA_DEV=1` prints OTPs / enroll links in the API terminal and
   returns `dev_otp` so the phone pre-fills the code. No Resend. Mail domain
-  defaults to `checkpoint.local` for CLI/example addresses.
-- Production: `CHECKPOINT_DEV=0`, `RESEND_API_KEY`, `CHECKPOINT_INVITE_FROM` on
-  a verified domain, `CHECKPOINT_MAIL_DOMAIN`, and optionally
-  `CHECKPOINT_SIGNING_PRIVATE_JWK` to pin the webhook key. See `.env.example`.
+  defaults to `quirna.local` for CLI/example addresses.
+- Production: `QUIRNA_DEV=0`, `RESEND_API_KEY`, `QUIRNA_INVITE_FROM` on
+  a verified domain, `QUIRNA_MAIL_DOMAIN`, and optionally
+  `QUIRNA_SIGNING_PRIVATE_JWK` to pin the webhook key. See `.env.example`.
 - Test data: `bun run cli bootstrap` creates “Northwind Labs”, Alice (admin) and
   Bob, one group, and Kind Policies matching the canvas (Large Withdrawal
   critical 2-of-2 45 min, Customer Data Access, Bulk Communication, Key Rotation,

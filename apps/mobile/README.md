@@ -1,6 +1,6 @@
-# Checkpoint mobile
+# Quirna mobile
 
-Expo Router app that implements the Claude Design canvas for Checkpoint approvals. Decisions and rationale: [`../../docs/mobile-design.md`](../../docs/mobile-design.md).
+Expo Router app that implements the Claude Design canvas for Quirna approvals. Decisions and rationale: [`../../docs/mobile-design.md`](../../docs/mobile-design.md).
 
 ```bash
 cp .env.example .env          # EXPO_PUBLIC_API_URL = http://<your LAN IP>:3000

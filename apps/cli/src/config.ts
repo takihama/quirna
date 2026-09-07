@@ -1,40 +1,40 @@
 const env = Bun.env;
 
-/** Local runs never send mail (CHECKPOINT_DEV=1), so any domain-shaped value works. */
-const LOCAL_MAIL_DOMAIN = "checkpoint.local";
+/** Local runs never send mail (QUIRNA_DEV=1), so any domain-shaped value works. */
+const LOCAL_MAIL_DOMAIN = "quirna.local";
 
 function mailbox(local: string, explicit?: string): string {
   if (explicit?.trim()) return explicit.trim().toLowerCase();
-  const domain = env.CHECKPOINT_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
+  const domain = env.QUIRNA_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
   return `${local}@${domain}`;
 }
 
 export const config = {
   get apiUrl() {
-    return env.CHECKPOINT_API_URL ?? "http://127.0.0.1:3000";
+    return env.QUIRNA_API_URL ?? "http://127.0.0.1:3000";
   },
   get adminToken() {
-    return env.CHECKPOINT_ADMIN_TOKEN ?? "dev-admin";
+    return env.QUIRNA_ADMIN_TOKEN ?? "dev-admin";
   },
   get demoCallbackPrefix() {
-    return env.CHECKPOINT_DEMO_CALLBACK_PREFIX ?? "http://127.0.0.1:8787/";
+    return env.QUIRNA_DEMO_CALLBACK_PREFIX ?? "http://127.0.0.1:8787/";
   },
   get resendApiKey() {
     return env.RESEND_API_KEY;
   },
   get inviteFrom() {
-    return env.CHECKPOINT_INVITE_FROM ?? "Checkpoint <otp@dbboardly.com>";
+    return env.QUIRNA_INVITE_FROM ?? "Quirna <otp@quirna.com>";
   },
   get orgName() {
-    return env.CHECKPOINT_ORG_NAME ?? "Northwind Labs";
+    return env.QUIRNA_ORG_NAME ?? "Northwind Labs";
   },
   get mailDomain() {
-    return env.CHECKPOINT_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
+    return env.QUIRNA_MAIL_DOMAIN?.trim() || LOCAL_MAIL_DOMAIN;
   },
   get aliceEmail() {
-    return mailbox("alice", env.CHECKPOINT_ALICE_EMAIL);
+    return mailbox("alice", env.QUIRNA_ALICE_EMAIL);
   },
   get bobEmail() {
-    return mailbox("bob", env.CHECKPOINT_BOB_EMAIL);
+    return mailbox("bob", env.QUIRNA_BOB_EMAIL);
   },
 };

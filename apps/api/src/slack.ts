@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Approval, CreateApprovalInput, Identifiers } from "@checkpoint/shared";
+import type { Approval, CreateApprovalInput, Identifiers } from "@quirna/shared";
 import { cancelApproval, createApproval } from "./approvals";
 import { notifyPush } from "./callbacks";
 import { config } from "./config";
@@ -35,7 +35,7 @@ const INSTALL_STATE_TTL_MS = 10 * 60_000;
 
 // app_mentions:read — hear @mentions. chat:write/.public — post and update
 // the one request message, including channels the bot hasn't been /invited
-// to. users:read.email — map an approver's Checkpoint email to their Slack
+// to. users:read.email — map an approver's Quirna email to their Slack
 // user id so we can DM them. im:write — open that DM. commands — the
 // slash command, unchanged from before this flow existed.
 const SLACK_OAUTH_SCOPES =
@@ -131,7 +131,7 @@ function inChannel(text: string, status = 200): SlackResponse {
   return { status, body: { response_type: "in_channel", text } };
 }
 
-const USAGE = "Usage: /checkpoint [kind=<kind>] [tier=<tier>] [environment=<env>] <what you need approved>";
+const USAGE = "Usage: /quirna [kind=<kind>] [tier=<tier>] [environment=<env>] <what you need approved>";
 
 type ParsedCommandText = {
   kind?: string;
@@ -143,7 +143,7 @@ type ParsedCommandText = {
 const OVERRIDE_KEYS = new Set(["kind", "tier", "environment"]);
 
 /**
- * Parses `/checkpoint [key=value ...] <message>`. `kind`, `tier`, and
+ * Parses `/quirna [key=value ...] <message>`. `kind`, `tier`, and
  * `environment` may be overridden as leading `key=value` tokens, in any
  * order; the first token that isn't one of those (or the value is empty)
  * ends the override run, and everything from there on is the message.
@@ -187,13 +187,13 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const params = new URLSearchParams(rawBody);
   const teamId = params.get("team_id") ?? "";
   const integration = teamId ? getSlackIntegrationByTeam(teamId) : undefined;
-  if (!integration) return ephemeral("This Slack workspace isn't connected to Checkpoint.", 404);
+  if (!integration) return ephemeral("This Slack workspace isn't connected to Quirna.", 404);
 
   // A manually-registered integration may carry its own secret; an
   // OAuth-installed one relies on the app's single global signing secret,
   // since Slack signs every request with the App's secret, not a per-team one.
   const secret = integration.signing_secret || config.slackSigningSecret;
-  if (!secret) return ephemeral("Checkpoint's Slack app isn't configured.", 500);
+  if (!secret) return ephemeral("Quirna's Slack app isn't configured.", 500);
 
   const valid = verifySlackSignature(
     secret,
@@ -219,7 +219,7 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   const triggerId = params.get("trigger_id") ?? "";
 
   const rawText = (params.get("text") ?? "").trim();
-  // `/checkpoint` or `/checkpoint request` with no other text opens the same
+  // `/quirna` or `/quirna request` with no other text opens the same
   // blank form as the mention/shortcut entry points (canvas entry point 02),
   // instead of erroring — repeat filers skip typing a message at all.
   const text = rawText === "request" ? "" : rawText;
@@ -305,7 +305,7 @@ function formatSlackConfirmation(approval: Approval): string {
   return [
     `✅ *${approval.kind}* request from *${approval.requester_name}* (${details.join(", ")})`,
     `> ${approval.message}`,
-    `Approvers were notified in the Checkpoint app. ${link}`,
+    `Approvers were notified in the Quirna app. ${link}`,
   ].join("\n");
 }
 
@@ -403,9 +403,9 @@ function buildRequestCard(approval: Approval): { text: string; attachments: Slac
       elements: [
         {
           type: "button",
-          text: { type: "plain_text", text: "Open in Checkpoint" },
+          text: { type: "plain_text", text: "Open in Quirna" },
           url: link,
-          action_id: "open_checkpoint",
+          action_id: "open_quirna",
         },
       ],
     },
@@ -438,7 +438,7 @@ function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock
   const details = [approval.tier, approval.environment || null, `expires ${formatWhen(approval.timeout_at)}`]
     .filter(Boolean)
     .join(" · ");
-  const text = "A request is waiting for you. Open Checkpoint on your phone to review it.";
+  const text = "A request is waiting for you. Open Quirna on your phone to review it.";
   return {
     text,
     blocks: [
@@ -449,9 +449,9 @@ function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock
         elements: [
           {
             type: "button",
-            text: { type: "plain_text", text: "Open Checkpoint" },
+            text: { type: "plain_text", text: "Open Quirna" },
             url: link,
-            action_id: "open_checkpoint",
+            action_id: "open_quirna",
           },
         ],
       },
@@ -677,12 +677,12 @@ function consumeInstallState(stateId: string): { org_id: string; default_kind: s
 
 /**
  * Builds the "Add to Slack" URL for an org. `defaultKind` is the Kind every
- * request created via this workspace's `/checkpoint` command will use —
+ * request created via this workspace's `/quirna` command will use —
  * the org must already have a policy for it (`createApproval` fails closed
  * otherwise).
  */
 export function buildSlackInstallUrl(orgId: string, defaultKind: string): string {
-  if (!config.slackClientId) throw new Error("CHECKPOINT_SLACK_CLIENT_ID is not configured");
+  if (!config.slackClientId) throw new Error("QUIRNA_SLACK_CLIENT_ID is not configured");
   const state = createInstallState(orgId, defaultKind);
   const redirectUri = `${config.publicBaseUrl}/v1/slack/oauth/callback`;
   const params = new URLSearchParams({
@@ -712,7 +712,7 @@ export async function handleSlackOAuthCallback(req: Request): Promise<Response> 
   if (!state) return html("<h1>This install link expired or was already used.</h1>", 400);
 
   if (!config.slackClientId || !config.slackClientSecret) {
-    return html("<h1>Checkpoint's Slack app isn't configured.</h1>", 500);
+    return html("<h1>Quirna's Slack app isn't configured.</h1>", 500);
   }
 
   const redirectUri = `${config.publicBaseUrl}/v1/slack/oauth/callback`;
@@ -744,15 +744,15 @@ export async function handleSlackOAuthCallback(req: Request): Promise<Response> 
   audit(integration.org_id, "slack_installed", { team_id: integration.team_id });
 
   return html(
-    `<h1>Checkpoint is connected to ${payload.team.name}</h1>` +
-      `<p>Try <code>/checkpoint &lt;what you need approved&gt;</code> in any channel.</p>`,
+    `<h1>Quirna is connected to ${payload.team.name}</h1>` +
+      `<p>Try <code>/quirna &lt;what you need approved&gt;</code> in any channel.</p>`,
   );
 }
 
 // --- Drafts + the confirmation modal --------------------------------------
 //
-// A draft is the short-lived state between "Checkpoint doesn't have enough
-// yet" — an @mention missing its reason, a blank /checkpoint request, or the
+// A draft is the short-lived state between "Quirna doesn't have enough
+// yet" — an @mention missing its reason, a blank /quirna request, or the
 // "Request approval" message shortcut — and the modal submit that actually
 // creates the request. Same TTL idea as slack_install_states: long enough
 // to fill out a form, short enough that a stale one is never actioned.
@@ -827,7 +827,7 @@ function deleteDraft(draftId: string): void {
 /**
  * The confirmation modal (canvas: "confirmation, not data entry"). Prefilled
  * fields from a mention or a message shortcut are shown but stay editable;
- * a blank /checkpoint request leaves them empty. Reason is required only
+ * a blank /quirna request leaves them empty. Reason is required only
  * when the draft came in short that one field.
  */
 function buildRequestModal(
@@ -884,7 +884,7 @@ function buildRequestModal(
   ];
   return {
     type: "modal",
-    callback_id: "checkpoint_request_modal",
+    callback_id: "quirna_request_modal",
     private_metadata: draftId,
     title: { type: "plain_text", text: "Request approval" },
     submit: { type: "plain_text", text: "Create request" },
@@ -910,7 +910,7 @@ function textInputValue(
   return values?.[blockId]?.value?.value?.trim() ?? "";
 }
 
-/** Whether the resolved policy for `kind`/`environment` needs a reason before Checkpoint will create the request — see the "reason code" simplification in docs/adr/0006-slack-full-flow.md. */
+/** Whether the resolved policy for `kind`/`environment` needs a reason before Quirna will create the request — see the "reason code" simplification in docs/adr/0006-slack-full-flow.md. */
 function reasonRequired(orgId: string, kind: string, environment: string, haveReason: boolean): boolean {
   if (haveReason || !kind) return false;
   const policy = resolvePolicy(orgId, kind, environment);
@@ -972,7 +972,7 @@ type SlackEventPayload =
 
 /**
  * Handles Slack's Events API. `app_mention` is the canvas's "Mention, in
- * plain words" entry point: Checkpoint parses what it can (kind, amount,
+ * plain words" entry point: Quirna parses what it can (kind, amount,
  * reference), and only stops to ask when the matched policy needs a reason
  * it doesn't have yet — everything else goes straight through, same as the
  * slash command.

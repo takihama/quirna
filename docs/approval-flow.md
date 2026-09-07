@@ -1,13 +1,13 @@
 # Approval flow
 
-A calling system creates an approval through the SDK. Checkpoint stores it, pushes eligible approvers, and when the request becomes terminal (approved, rejected, or timed out) the caller learns the outcome by **webhook** or **polling**.
+A calling system creates an approval through the SDK. Quirna stores it, pushes eligible approvers, and when the request becomes terminal (approved, rejected, or timed out) the caller learns the outcome by **webhook** or **polling**.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Caller as Calling system
-    participant SDK as Checkpoint SDK
-    participant API as Checkpoint API
+    participant SDK as Quirna SDK
+    participant API as Quirna API
     participant Expo as Expo Push
     actor Approver as Approver (mobile)
     participant Hook as Client webhook
@@ -49,7 +49,7 @@ sequenceDiagram
 
 ### 1. SDK → API
 
-`Checkpoint.create()` / `checkpoint.approvals.create()` posts `CreateApprovalInput` to `POST /v1/approvals` with the org API key.
+`Quirna.create()` / `quirna.approvals.create()` posts `CreateApprovalInput` to `POST /v1/approvals` with the org API key.
 
 ```ts
 {
@@ -60,7 +60,7 @@ sequenceDiagram
   requester_name: "Billing Agent",      // optional display name
   environment: "Production",            // optional label
   tier: "elevated",                     // optional; may only raise the policy's tier
-  callback_url: "https://you.example/webhooks/checkpoint", // optional
+  callback_url: "https://you.example/webhooks/quirna", // optional
 }
 ```
 
@@ -107,7 +107,7 @@ Org API keys cannot decide. Create uses the API key; challenge/decide require a 
 ```mermaid
 sequenceDiagram
     participant Phone as Bob's phone
-    participant API as Checkpoint API
+    participant API as Quirna API
     participant DB as sessions / decisions
 
     Phone->>API: POST /v1/approvals/:id/decide<br/>Authorization: Bearer ses_bob<br/>{ decision, nonce }
@@ -155,7 +155,7 @@ Two ways to hear about it — they can be used together:
 | Path | How | When to use |
 | --- | --- | --- |
 | **Webhook** | Create with `callback_url`. On terminal, API POSTs a signed `WebhookBody` once. | Event-driven callers that expose an HTTPS endpoint on the org allowlist. |
-| **Polling** | `checkpoint.approvals.wait(id)` loops `GET /v1/approvals/:id` every 2s (15 min default). | Scripts, demos, or when you do not want a public callback. `get(id)` is the one-shot version. |
+| **Polling** | `quirna.approvals.wait(id)` loops `GET /v1/approvals/:id` every 2s (15 min default). | Scripts, demos, or when you do not want a public callback. `get(id)` is the one-shot version. |
 
 Webhook body (timeouts are mapped to `decision: "rejected"`):
 
@@ -168,7 +168,7 @@ Webhook body (timeouts are mapped to `decision: "rejected"`):
 }
 ```
 
-Headers: `x-checkpoint-signature`, `x-checkpoint-timestamp`, `x-checkpoint-event-id`, `x-checkpoint-key-id`. Verify with `verifyCallback(rawBody, headers, jwksOrUrl)` against `GET /v1/.well-known/jwks.json` (Ed25519, ±5 min timestamp skew). Delivery is a single attempt; there is no retry loop.
+Headers: `x-quirna-signature`, `x-quirna-timestamp`, `x-quirna-event-id`, `x-quirna-key-id`. Verify with `verifyCallback(rawBody, headers, jwksOrUrl)` against `GET /v1/.well-known/jwks.json` (Ed25519, ±5 min timestamp skew). Delivery is a single attempt; there is no retry loop.
 
 ```mermaid
 flowchart TB

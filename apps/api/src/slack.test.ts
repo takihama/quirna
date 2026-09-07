@@ -18,8 +18,8 @@ import {
 
 afterEach(() => {
   resetRateLimits();
-  delete process.env.CHECKPOINT_SLACK_CLIENT_ID;
-  delete process.env.CHECKPOINT_SLACK_CLIENT_SECRET;
+  delete process.env.QUIRNA_SLACK_CLIENT_ID;
+  delete process.env.QUIRNA_SLACK_CLIENT_SECRET;
   db.exec(`
     DELETE FROM decisions;
     DELETE FROM approval_requests;
@@ -84,7 +84,7 @@ test("creates an approval from a valid slash command", async () => {
   expect(res.body.response_type).toBe("in_channel");
   expect(res.body.text).toContain("*slack.request* request from *grace*");
   expect(res.body.text).toContain("Deploy hotfix to prod");
-  expect(res.body.text).toContain("checkpoint://approval/");
+  expect(res.body.text).toContain("quirna://approval/");
 
   const row = db
     .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
@@ -214,8 +214,8 @@ function stubSlackOAuthFetch(response: unknown) {
 }
 
 test("OAuth install: builds an authorize URL and completes the callback", async () => {
-  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
-  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  process.env.QUIRNA_SLACK_CLIENT_SECRET = "client-secret";
   const org = createOrg("OAuth Test Org");
   const group = createGroup(org.id, "ops");
   const approver = createInvite(org.id, "approver@oauth-test.com");
@@ -254,8 +254,8 @@ test("OAuth install: builds an authorize URL and completes the callback", async 
 });
 
 test("OAuth callback rejects an unknown or reused state", async () => {
-  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
-  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  process.env.QUIRNA_SLACK_CLIENT_SECRET = "client-secret";
   const res = await handleSlackOAuthCallback(
     new Request("http://local/v1/slack/oauth/callback?code=abc&state=nope"),
   );
@@ -263,8 +263,8 @@ test("OAuth callback rejects an unknown or reused state", async () => {
 });
 
 test("OAuth callback surfaces a Slack-side error", async () => {
-  process.env.CHECKPOINT_SLACK_CLIENT_ID = "client-123";
-  process.env.CHECKPOINT_SLACK_CLIENT_SECRET = "client-secret";
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  process.env.QUIRNA_SLACK_CLIENT_SECRET = "client-secret";
   const org = createOrg("OAuth Error Org");
   const state = new URL(buildSlackInstallUrl(org.id, "slack.request")).searchParams.get("state");
 
@@ -320,7 +320,7 @@ function seedWithBot() {
   return { org, approver };
 }
 
-test("/checkpoint replies ephemeral (not in_channel) once the bot can post its own card", async () => {
+test("/quirna replies ephemeral (not in_channel) once the bot can post its own card", async () => {
   seedWithBot();
   const { calls, restore } = stubSlackWebApi();
   try {
@@ -375,7 +375,7 @@ test("notifySlack posts one card and stores it, then DMs eligible approvers", as
     const dm = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "DAPPROVER");
     expect(dm).toBeTruthy();
     expect(JSON.stringify(dm?.body)).not.toContain("action_id\":\"approve");
-    expect(JSON.stringify(dm?.body)).toContain("Open Checkpoint");
+    expect(JSON.stringify(dm?.body)).toContain("Open Quirna");
   } finally {
     restore();
   }
@@ -604,7 +604,7 @@ test("interactive: finish_request opens the modal prefilled from the draft", asy
   const opened = calls.find((c) => c.method === "views.open");
   expect(opened).toBeTruthy();
   expect(JSON.stringify(opened?.body)).toContain("wire $10,000 to acme");
-  expect(JSON.stringify(opened?.body)).toContain("checkpoint_request_modal");
+  expect(JSON.stringify(opened?.body)).toContain("quirna_request_modal");
 });
 
 test("interactive: discard_request removes the draft", async () => {

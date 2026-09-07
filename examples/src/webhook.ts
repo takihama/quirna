@@ -1,11 +1,11 @@
-import { verifyCallback } from "@checkpoint/sdk";
-import type { WebhookBody } from "@checkpoint/shared";
-import { API, checkpointClient, staleKeyHint } from "./client";
+import { verifyCallback } from "@quirna/sdk";
+import type { WebhookBody } from "@quirna/shared";
+import { API, quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
 const PORT = config.port;
 const requesterId = config.requesterId;
-const checkpoint = checkpointClient();
+const quirna = quirnaClient();
 const processed = new Set<string>();
 const pending = new Map<
   string,
@@ -31,7 +31,7 @@ Bun.serve({
   port: PORT,
   async fetch(req) {
     const url = new URL(req.url);
-    if (req.method === "POST" && url.pathname === "/hooks/checkpoint") {
+    if (req.method === "POST" && url.pathname === "/hooks/quirna") {
       const raw = await req.text();
       try {
         const body = await verifyCallback(raw, req.headers, API);
@@ -53,7 +53,7 @@ Bun.serve({
       pending.set(refundId, { status: "pending_approval" });
       let approval;
       try {
-        approval = await checkpoint.approvals.create({
+        approval = await quirna.approvals.create({
           kind: "refund",
           identifiers: {
             refund_id: refundId,
@@ -64,7 +64,7 @@ Bun.serve({
           requester_id: requesterId,
           requester_name: "Billing Agent",
           environment: config.environment,
-          callback_url: `http://127.0.0.1:${PORT}/hooks/checkpoint`,
+          callback_url: `http://127.0.0.1:${PORT}/hooks/quirna`,
         });
       } catch (err) {
         staleKeyHint(err);

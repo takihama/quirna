@@ -1,6 +1,6 @@
-# Checkpoint
+# Quirna
 
-Soft human-in-the-loop approvals: a calling system asks Checkpoint to pause before a risky action; a human confirms on their phone; Checkpoint tells the caller to execute.
+Soft human-in-the-loop approvals: a calling system asks Quirna to pause before a risky action; a human confirms on their phone; Quirna tells the caller to execute.
 
 ## Language
 
@@ -97,7 +97,7 @@ Dashboard or mobile auth after OTP or Enroll Link. Bearer token for human APIs. 
 _Avoid_: Cookie login
 
 **Enroll Link**:
-App deeplink (`checkpoint://login?token=…`) emailed so a User can open the mobile app. Not a dashboard OTP.
+App deeplink (`quirna://login?token=…`) emailed so a User can open the mobile app. Not a dashboard OTP.
 _Avoid_: Invite token (legacy CLI/mobile claim path still exists), magic link alone
 
 **OTP**:
