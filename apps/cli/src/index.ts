@@ -69,7 +69,7 @@ function flag(name: string): boolean {
 const command = process.argv[2] ?? "help";
 
 if (command === "help" || command === "--help") {
-  console.log(`checkpoint cli
+  console.log(`quirna cli
 
   seed --name <org>
   invite --org <id> --email <email>
@@ -153,7 +153,7 @@ if (command === "seed") {
     await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
   );
 } else if (command === "bootstrap") {
-  // Mirrors the Claude Design canvas ("Checkpoint Desktop.dc.html") so the
+  // Mirrors the Claude Design canvas ("Quirna Desktop.dc.html") so the
   // console can be reviewed against the design with real data. Alice and Bob
   // are the two people you can sign in as; the others are set dressing.
   const listed = (await admin(
@@ -269,8 +269,8 @@ if (command === "seed") {
   const key = await system("Local SDK", `sdk@${config.mailDomain}`, "", []);
 
   upsertDotenv({
-    CHECKPOINT_API_KEY: key.token,
-    CHECKPOINT_ORG_ID: org.id,
+    QUIRNA_API_KEY: key.token,
+    QUIRNA_ORG_ID: org.id,
   });
 
   // A durable kind (~10 year timeout) so bootstrap always leaves a couple of

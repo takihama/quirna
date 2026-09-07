@@ -15,11 +15,11 @@ const TIERS: readonly Tier[] = ["routine", "elevated", "critical"];
 
 /**
  * Android channel id for a tier. Must match `androidChannelForTier` in
- * `@checkpoint/shared` — apps/api/src/callbacks.ts sets this as the push
+ * `@quirna/shared` — apps/api/src/callbacks.ts sets this as the push
  * payload's `channelId`, and Android silently falls back to a default
  * channel if no channel with that exact id was ever created here. The two
  * copies aren't imported from one place because the mobile app doesn't
- * depend on `@checkpoint/shared` (it keeps its own `Tier` type in
+ * depend on `@quirna/shared` (it keeps its own `Tier` type in
  * `theme/tokens.ts`); the format string is trivial enough that duplicating
  * it is cheaper than adding that dependency.
  */

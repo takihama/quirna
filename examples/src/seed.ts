@@ -10,11 +10,11 @@
  *
  * Kinds without a policy fall back to the org default (routine).
  */
-import type { CreateApprovalInput } from "@checkpoint/shared";
-import { checkpointClient, staleKeyHint } from "./client";
+import type { CreateApprovalInput } from "@quirna/shared";
+import { quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
-const checkpoint = checkpointClient();
+const quirna = quirnaClient();
 const domain = config.mailDomain;
 const env = config.environment;
 
@@ -79,7 +79,7 @@ const requests: CreateApprovalInput[] = [
 
 for (const input of requests) {
   try {
-    const approval = await checkpoint.approvals.create(input);
+    const approval = await quirna.approvals.create(input);
     console.log(
       `[seed] ${approval.id}  ${approval.tier.padEnd(8)}  ${approval.policy.name.padEnd(22)}  ${approval.message}`,
     );

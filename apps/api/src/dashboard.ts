@@ -1,4 +1,4 @@
-import { canApprove, isUserRole, type PolicyPath } from "@checkpoint/shared";
+import { canApprove, isUserRole, type PolicyPath } from "@quirna/shared";
 import {
   addAllowlist,
   addMember,

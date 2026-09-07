@@ -6,15 +6,15 @@ accepted
 
 ## Context
 
-Checkpoint ya funciona (mobile, desktop console, quorum, roles, key rotation, Slack/API approval — ADR-0001 a ADR-0004). Lo que falta es conseguir los primeros clientes. No hay red de contactos previa para vender por referido, pero sí presupuesto para invertir en outbound/herramientas. El canal tiene que sostenerse solo: cold email + orgánico, sin depender de conocidos.
+Quirna ya funciona (mobile, desktop console, quorum, roles, key rotation, Slack/API approval — ADR-0001 a ADR-0004). Lo que falta es conseguir los primeros clientes. No hay red de contactos previa para vender por referido, pero sí presupuesto para invertir en outbound/herramientas. El canal tiene que sostenerse solo: cold email + orgánico, sin depender de conocidos.
 
 El candidato obvio de ICP es "equipos DevOps/SRE" (es quien de hecho usa la herramienta día a día), pero ese público compra por recomendación de pares y prueba social, no responde bien a cold email — no hay una fecha límite ni un presupuesto ya asignado que fuerce la decisión de compra.
 
 ## Decision
 
-**El comprador inicial es compliance/seguridad en startups Serie A/B preparando su primer SOC2 Type II — no el SRE que usa Checkpoint día a día.**
+**El comprador inicial es compliance/seguridad en startups Serie A/B preparando su primer SOC2 Type II — no el SRE que usa Quirna día a día.**
 
-Razón: un auditor de SOC2 pide evidencia de "change management" y "access control con aprobación". Hoy esas empresas lo resuelven a mano (capturas de Slack, planillas). Checkpoint (quorum, roles, logs de aprobación, key rotation con overlap explícito) es literalmente esa evidencia. Es un dolor con:
+Razón: un auditor de SOC2 pide evidencia de "change management" y "access control con aprobación". Hoy esas empresas lo resuelven a mano (capturas de Slack, planillas). Quirna (quorum, roles, logs de aprobación, key rotation con overlap explícito) es literalmente esa evidencia. Es un dolor con:
 - **Fecha límite real** (la ventana del audit), a diferencia de "mejorar nuestro approval workflow" que no urge.
 - **Presupuesto ya asignado** — estas empresas ya pagan Vanta/Drata/Secureframe, "compliance tooling" es una línea de gasto existente, no una que hay que crear.
 - **Comprador identificable** (Head of Eng/Security) al que se le puede llegar por cold email con una señal de intención concreta (contratando "security engineer" / "SOC 2" en LinkedIn Jobs, o fondeo Serie A/B reciente en Crunchbase — ventana de 6-18 meses post-ronda).

@@ -14,8 +14,8 @@ import { buildTokens, type Scheme, type Tokens } from "@/theme/tokens";
 
 export type ThemePref = "system" | "light" | "dark";
 
-const THEME_KEY = "checkpoint_pref_theme";
-const LANG_KEY = "checkpoint_pref_lang";
+const THEME_KEY = "quirna_pref_theme";
+const LANG_KEY = "quirna_pref_lang";
 
 type PrefsValue = {
   ready: boolean;

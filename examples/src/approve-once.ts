@@ -1,4 +1,4 @@
-import { checkpointClient, staleKeyHint } from "./client";
+import { quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
 const API = config.apiUrl;
@@ -6,11 +6,11 @@ const ADMIN = config.adminToken;
 const orgId = config.orgId;
 
 if (!orgId) {
-  console.error("set CHECKPOINT_ORG_ID from bootstrap");
+  console.error("set QUIRNA_ORG_ID from bootstrap");
   process.exit(1);
 }
 
-const checkpoint = checkpointClient();
+const quirna = quirnaClient();
 
 async function sessionFor(email: string): Promise<string> {
   const invite = (await (
@@ -70,7 +70,7 @@ const alice = await sessionFor(config.aliceEmail);
 
 let approval;
 try {
-  approval = await checkpoint.approvals.create({
+  approval = await quirna.approvals.create({
     kind: "refund",
     identifiers: {
       refund_id: `re_${crypto.randomUUID().slice(0, 8)}`,
@@ -87,12 +87,12 @@ try {
 }
 
 await approve(alice, approval.id);
-const afterAlice = await checkpoint.approvals.get(approval.id);
+const afterAlice = await quirna.approvals.get(approval.id);
 if (afterAlice.status === "pending") {
   await approve(bob, approval.id);
 }
 
-const done = await checkpoint.approvals.wait(approval.id, {
+const done = await quirna.approvals.wait(approval.id, {
   intervalMs: 50,
   timeoutMs: 5000,
 });

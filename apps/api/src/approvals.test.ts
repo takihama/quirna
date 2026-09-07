@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 function seed(requesterCanApprove = false) {
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
   const org = createOrg("Test");
   const group = createGroup(org.id, "ops");
   const alice = createInvite(org.id, "alice@test.com");
@@ -78,13 +78,13 @@ test("create with callback_url still requires an allowlist", () => {
     identifiers: { refund_id: "re_hook" },
     message: "Needs hook",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   expect("error" in result).toBe(true);
 });
 
 test("create fails without default policy", () => {
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
   const org = createOrg("Empty");
   addAllowlist(org.id, "http://127.0.0.1:8787/");
   const result = createApproval(org.id, {
@@ -92,7 +92,7 @@ test("create fails without default policy", () => {
     identifiers: { refund_id: "re_1" },
     message: "Refund",
     requester_id: "alice@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   expect("error" in result).toBe(true);
 });
@@ -104,7 +104,7 @@ test("first reject vetoes", () => {
     identifiers: { refund_id: "re_1" },
     message: "Refund 50",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
 
@@ -141,7 +141,7 @@ test("requester cannot approve when flag is off", () => {
     identifiers: { refund_id: "re_2" },
     message: "Refund",
     requester_id: "alice@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
   const result = applyDecision(
@@ -164,7 +164,7 @@ test("timeout expires as rejected-equivalent timed_out", () => {
     identifiers: { refund_id: "re_3" },
     message: "Refund",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
   const future = new Date(Date.now() + 120_000).toISOString();
@@ -180,7 +180,7 @@ test("inbox only returns pending approvals for the signed-in org", () => {
     identifiers: { refund_id: "re_other" },
     message: "Refund",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
 
@@ -207,14 +207,14 @@ test("orphan api key for a deleted org is unauthorized", () => {
   const org = createOrg("Gone");
   const token = mintApiKey(org.id, "payments");
   db.query(`DELETE FROM orgs WHERE id = ?`).run(org.id);
-  const req = new Request("http://checkpoint.test/v1/approvals", {
+  const req = new Request("http://quirna.test/v1/approvals", {
     headers: { authorization: `Bearer ${token}` },
   });
   expect(requireApiKey(req)).toBeNull();
 });
 
 test("2-of-2 stays pending until the second approve", () => {
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
   const org = createOrg("Two");
   const group = createGroup(org.id, "ops");
   const alice = createInvite(org.id, "alice@two.test");
@@ -229,7 +229,7 @@ test("2-of-2 stays pending until the second approve", () => {
     identifiers: { refund_id: "re_2of2" },
     message: "Needs both",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
 
@@ -266,7 +266,7 @@ test("2-of-2 stays pending until the second approve", () => {
 });
 
 test("inbox hides a request after this user already decided", () => {
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
   const org = createOrg("Hide");
   const group = createGroup(org.id, "ops");
   const alice = createInvite(org.id, "alice@hide.test");
@@ -281,7 +281,7 @@ test("inbox hides a request after this user already decided", () => {
     identifiers: { refund_id: "re_hide" },
     message: "Needs both",
     requester_id: "support@test.com",
-    callback_url: "http://127.0.0.1:8787/hooks/checkpoint",
+    callback_url: "http://127.0.0.1:8787/hooks/quirna",
   });
   if ("error" in created) throw new Error(created.error);
 

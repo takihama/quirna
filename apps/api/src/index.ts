@@ -27,4 +27,4 @@ Bun.serve({
   fetch: handle,
 });
 
-console.log(`checkpoint api listening on http://0.0.0.0:${port}`);
+console.log(`quirna api listening on http://0.0.0.0:${port}`);

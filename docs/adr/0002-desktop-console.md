@@ -1,7 +1,7 @@
 # ADR-0002 — The desktop console follows the Claude Design canvas
 
 Source of truth: Claude Design project `3e320642-3456-4f86-ad26-ff956450302b`,
-file `Checkpoint Desktop.dc.html` (read it with `DesignSync get_file`; the
+file `Quirna Desktop.dc.html` (read it with `DesignSync get_file`; the
 public URL returns 403 to fetchers). This ADR records every product, model and
 API decision taken to implement that canvas in `apps/dashboard`, and what it
 forced onto `apps/api`. The phone (`apps/mobile`) was **not** changed — see
@@ -18,7 +18,7 @@ Groups / Settings) in its own palette. The canvas replaces it with a
 **configuration console**: a 220 px sidebar (Policies, Groups, Users, Settings,
 account menu), a page header with a CTA, a segmented People / Systems switch,
 search, and card tables. Its footer states the product rule explicitly:
-*"Checkpoint console — configuration only. Approvals are reviewed and signed on
+*"Quirna console — configuration only. Approvals are reviewed and signed on
 the approver's device."*
 
 The canvas also draws concepts the data model did not have: quorum expressed as
@@ -224,7 +224,7 @@ people (Alice admin, Bob approver, Marcus, Dana, Leo viewer), the four canvas
 policies with their paths/conditions plus Refunds, Bulk Communication and
 Sandbox, four restricted Systems and an unrestricted "Local SDK" key written to
 `.env`. `bun run example:seed` still creates the four canvas requests and each
-resolves to its intended policy. Wipe `data/checkpoint.sqlite` before
+resolves to its intended policy. Wipe `data/quirna.sqlite` before
 re-bootstrapping if you want a clean org.
 
 ## Verification done

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { Checkpoint, CheckpointError, verifyCallback } from "./index";
-import type { Approval } from "@checkpoint/shared";
+import { Quirna, QuirnaError, verifyCallback } from "./index";
+import type { Approval } from "@quirna/shared";
 
 function approval(status: Approval["status"]): Approval {
   return {
@@ -14,7 +14,7 @@ function approval(status: Approval["status"]): Approval {
     environment: "Production",
     tier: "elevated",
     status,
-    callback_url: "http://127.0.0.1/hooks/checkpoint",
+    callback_url: "http://127.0.0.1/hooks/quirna",
     created_at: new Date().toISOString(),
     timeout_at: new Date(Date.now() + 60_000).toISOString(),
     decided_at: status === "pending" ? null : new Date().toISOString(),
@@ -31,23 +31,23 @@ function approval(status: Approval["status"]): Approval {
   };
 }
 
-test("CheckpointError is thrown on HTTP errors", async () => {
+test("QuirnaError is thrown on HTTP errors", async () => {
   const server = Bun.serve({
     port: 0,
     fetch() {
       return Response.json({ error: "unauthorized", code: "unauthorized" }, { status: 401 });
     },
   });
-  const client = new Checkpoint({
+  const client = new Quirna({
     apiKey: "ck_test",
     baseUrl: `http://127.0.0.1:${server.port}`,
   });
   try {
     await client.approvals.get("apr_missing");
-    throw new Error("expected CheckpointError");
+    throw new Error("expected QuirnaError");
   } catch (err) {
-    expect(err).toBeInstanceOf(CheckpointError);
-    expect((err as CheckpointError).status).toBe(401);
+    expect(err).toBeInstanceOf(QuirnaError);
+    expect((err as QuirnaError).status).toBe(401);
   } finally {
     server.stop();
   }
@@ -62,7 +62,7 @@ test("wait returns when the approval is no longer pending", async () => {
       return Response.json(approval(n < 2 ? "pending" : "approved"));
     },
   });
-  const client = new Checkpoint({
+  const client = new Quirna({
     apiKey: "ck_test",
     baseUrl: `http://127.0.0.1:${server.port}`,
   });
@@ -81,7 +81,7 @@ test("wait times out while still pending", async () => {
       return Response.json(approval("pending"));
     },
   });
-  const client = new Checkpoint({
+  const client = new Quirna({
     apiKey: "ck_test",
     baseUrl: `http://127.0.0.1:${server.port}`,
   });
@@ -89,8 +89,8 @@ test("wait times out while still pending", async () => {
     await client.approvals.wait("apr_wait", { intervalMs: 5, timeoutMs: 20 });
     throw new Error("expected timeout");
   } catch (err) {
-    expect(err).toBeInstanceOf(CheckpointError);
-    expect((err as CheckpointError).code).toBe("wait_timeout");
+    expect(err).toBeInstanceOf(QuirnaError);
+    expect((err as QuirnaError).code).toBe("wait_timeout");
   } finally {
     server.stop();
   }
@@ -99,5 +99,5 @@ test("wait times out while still pending", async () => {
 test("verifyCallback is fail-closed without signed headers", async () => {
   await expect(
     verifyCallback("{}", new Headers(), { keys: [] }),
-  ).rejects.toBeInstanceOf(CheckpointError);
+  ).rejects.toBeInstanceOf(QuirnaError);
 });

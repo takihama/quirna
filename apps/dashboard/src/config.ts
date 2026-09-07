@@ -8,10 +8,10 @@ export const config = {
    * The Google OAuth "Web application" client id shown to Google Identity
    * Services on the login page. Public (not a secret) — served straight
    * into index.html so a deployment need only set one env var. The API
-   * verifies the resulting ID token against its own CHECKPOINT_GOOGLE_CLIENT_ID
+   * verifies the resulting ID token against its own QUIRNA_GOOGLE_CLIENT_ID
    * (see apps/api/src/config.ts), which must match this one.
    */
   get googleClientId() {
-    return env.CHECKPOINT_GOOGLE_CLIENT_ID ?? "";
+    return env.QUIRNA_GOOGLE_CLIENT_ID ?? "";
   },
 };

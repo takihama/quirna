@@ -14,7 +14,7 @@ import { usePrefs, useTokens } from "@/utils/prefs";
 import { useAuth } from "@/utils/auth-context";
 
 /**
- * The design's Launch screen: mark, "Checkpoint", organization name, Unlock.
+ * The design's Launch screen: mark, "Quirna", organization name, Unlock.
  * Unlock runs the OS biometric prompt; the passcode sheet is the fallback.
  */
 export function LockScreen() {

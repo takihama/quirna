@@ -4,9 +4,9 @@ import {
   type Approval,
   type CreateApprovalInput,
   type WebhookBody,
-} from "@checkpoint/shared";
+} from "@quirna/shared";
 
-export type CheckpointClientOptions = {
+export type QuirnaClientOptions = {
   apiKey: string;
   baseUrl: string;
 };
@@ -16,19 +16,19 @@ export type WaitOptions = {
   timeoutMs?: number;
 };
 
-export class CheckpointError extends Error {
+export class QuirnaError extends Error {
   constructor(
     message: string,
     readonly status: number,
     readonly code?: string,
   ) {
     super(message);
-    this.name = "CheckpointError";
+    this.name = "QuirnaError";
   }
 }
 
-export class Checkpoint {
-  constructor(private readonly options: CheckpointClientOptions) {}
+export class Quirna {
+  constructor(private readonly options: QuirnaClientOptions) {}
 
   get approvals() {
     return {
@@ -57,7 +57,7 @@ export class Checkpoint {
       const approval = await this.get(id);
       if (approval.status !== "pending") return approval;
       if (Date.now() - started >= timeoutMs) {
-        throw new CheckpointError("wait timed out", 408, "wait_timeout");
+        throw new QuirnaError("wait timed out", 408, "wait_timeout");
       }
       const remaining = timeoutMs - (Date.now() - started);
       await sleep(Math.min(intervalMs, Math.max(remaining, 0)));
@@ -75,8 +75,8 @@ export class Checkpoint {
     });
     const data = (await res.json()) as T & { error?: string; code?: string };
     if (!res.ok) {
-      throw new CheckpointError(
-        data.error ?? `checkpoint request failed: ${res.status}`,
+      throw new QuirnaError(
+        data.error ?? `quirna request failed: ${res.status}`,
         res.status,
         data.code,
       );
@@ -93,7 +93,7 @@ export type Jwks = { keys: JsonWebKey[] };
 
 export async function fetchJwks(baseUrl: string): Promise<Jwks> {
   const res = await fetch(new URL("/v1/.well-known/jwks.json", baseUrl));
-  if (!res.ok) throw new CheckpointError("failed to fetch JWKS", res.status);
+  if (!res.ok) throw new QuirnaError("failed to fetch JWKS", res.status);
   return (await res.json()) as Jwks;
 }
 
@@ -111,8 +111,8 @@ export async function verifyCallback(
   const kid = header(headers, WEBHOOK_HEADERS.keyId);
   const signature = header(headers, WEBHOOK_HEADERS.signature);
   if (!timestamp || !eventId || !kid || !signature) {
-    throw new CheckpointError(
-      "missing checkpoint signature headers",
+    throw new QuirnaError(
+      "missing quirna signature headers",
       401,
       "missing_signature",
     );
@@ -120,7 +120,7 @@ export async function verifyCallback(
 
   const ts = Date.parse(timestamp);
   if (Number.isNaN(ts) || Math.abs(Date.now() - ts) > TIMESTAMP_SKEW_MS) {
-    throw new CheckpointError(
+    throw new QuirnaError(
       "callback timestamp outside allowed window",
       401,
       "timestamp_skew",
@@ -131,7 +131,7 @@ export async function verifyCallback(
     typeof jwksOrUrl === "string" ? await fetchJwks(jwksOrUrl) : jwksOrUrl;
   const jwk = jwks.keys.find((k) => k.kid === kid);
   if (!jwk) {
-    throw new CheckpointError("unknown signing key", 401, "unknown_key");
+    throw new QuirnaError("unknown signing key", 401, "unknown_key");
   }
 
   const key = await crypto.subtle.importKey("jwk", jwk, "Ed25519", true, [
@@ -144,15 +144,15 @@ export async function verifyCallback(
     new TextEncoder().encode(`${timestamp}.${eventId}.${rawBody}`),
   );
   if (!ok) {
-    throw new CheckpointError("invalid callback signature", 401, "bad_signature");
+    throw new QuirnaError("invalid callback signature", 401, "bad_signature");
   }
 
   const body = JSON.parse(rawBody) as WebhookBody;
   if (body.event_id !== eventId) {
-    throw new CheckpointError("event_id mismatch", 401, "event_mismatch");
+    throw new QuirnaError("event_id mismatch", 401, "event_mismatch");
   }
   if (body.timestamp !== timestamp) {
-    throw new CheckpointError("timestamp mismatch", 401, "timestamp_mismatch");
+    throw new QuirnaError("timestamp mismatch", 401, "timestamp_mismatch");
   }
   return body;
 }

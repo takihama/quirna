@@ -45,9 +45,9 @@ function user(id: string, orgId: string, email: string, role: UserRow["role"] = 
 }
 
 async function adminSession(orgId: string, email: string) {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, org_id: orgId }),
@@ -55,7 +55,7 @@ async function adminSession(orgId: string, email: string) {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, code: dev_otp }),
@@ -232,7 +232,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   const headers = await adminSession(org.id, "admin@s.test");
 
   const created = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/systems", {
+    new Request("http://quirna.test/v1/dashboard/systems", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -249,7 +249,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
 
   const keyHeaders = { authorization: `Bearer ${system.token}`, "content-type": "application/json" };
   const denied = await handle(
-    new Request("http://checkpoint.test/v1/approvals", {
+    new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({ kind: "refund", identifiers: {}, message: "x", requester_id: "a@s.test" }),
@@ -257,7 +257,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   );
   expect(denied.status).toBe(403);
   const allowed = await handle(
-    new Request("http://checkpoint.test/v1/approvals", {
+    new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({
@@ -279,7 +279,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
       keys: { id: string; status: string; rotate_soon: boolean }[];
     }[];
   };
-  const listed = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const listed = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
   const { systems } = (await listed.json()) as SystemsListing;
   expect(systems[0]?.requests_30d).toBe(1);
   expect(systems[0]?.kinds).toEqual(["treasury.withdraw"]);
@@ -289,7 +289,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   const originalKeyId = systems[0]?.keys[0]?.id;
 
   const rotated = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/rotate`, {
+    new Request(`http://quirna.test/v1/dashboard/systems/${system.id}/rotate`, {
       method: "POST",
       headers,
     }),
@@ -300,7 +300,7 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   // Overlap: the old key keeps working right after rotating, so a service
   // that hasn't picked up the new secret yet isn't cut off mid-flight.
   const stillLive = await handle(
-    new Request("http://checkpoint.test/v1/approvals", {
+    new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
@@ -311,14 +311,14 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   // A system can hold at most two active keys — rotating again before
   // deprecating one is rejected.
   const overRotate = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/rotate`, {
+    new Request(`http://quirna.test/v1/dashboard/systems/${system.id}/rotate`, {
       method: "POST",
       headers,
     }),
   );
   expect(overRotate.status).toBe(409);
 
-  const afterRotate = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const afterRotate = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
   const { systems: afterSystems } = (await afterRotate.json()) as SystemsListing;
   expect(afterSystems[0]?.keys).toHaveLength(2);
   expect(afterSystems[0]?.can_rotate).toBe(false);
@@ -326,13 +326,13 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   // Deprecating the old key is what actually revokes it.
   const deprecated = await handle(
     new Request(
-      `http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${originalKeyId}/deprecate`,
+      `http://quirna.test/v1/dashboard/systems/${system.id}/keys/${originalKeyId}/deprecate`,
       { method: "POST", headers },
     ),
   );
   expect(deprecated.status).toBe(200);
   const stale = await handle(
-    new Request("http://checkpoint.test/v1/approvals", {
+    new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
@@ -341,12 +341,12 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   expect(stale.status).toBe(401);
 
   // The remaining key is still active — deleting it outright is refused.
-  const midSystems = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const midSystems = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
   const { systems: midList } = (await midSystems.json()) as SystemsListing;
   const activeKeyId = midList[0]?.keys.find((k) => k.status === "active")?.id;
   const deprecatedKeyId = midList[0]?.keys.find((k) => k.status === "deprecated")?.id;
   const refusedActiveDelete = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${activeKeyId}`, {
+    new Request(`http://quirna.test/v1/dashboard/systems/${system.id}/keys/${activeKeyId}`, {
       method: "DELETE",
       headers,
     }),
@@ -355,17 +355,17 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
 
   // The deprecated key can be deleted outright, to clear it from the list.
   const keyDeleted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/systems/${system.id}/keys/${deprecatedKeyId}`, {
+    new Request(`http://quirna.test/v1/dashboard/systems/${system.id}/keys/${deprecatedKeyId}`, {
       method: "DELETE",
       headers,
     }),
   );
   expect(keyDeleted.status).toBe(200);
-  const finalSystems = await handle(new Request("http://checkpoint.test/v1/dashboard/systems", { headers }));
+  const finalSystems = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
   const { systems: finalList } = (await finalSystems.json()) as SystemsListing;
   expect(finalList[0]?.keys).toHaveLength(1);
 
-  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
   const data = (await overview.json()) as { systems: unknown[]; settings: { environments: string[] } };
   expect(data.systems).toHaveLength(1);
   expect(data.settings.environments).toEqual(["Production", "Staging", "Sandbox"]);
@@ -381,7 +381,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
   const headers = await adminSession(org.id, "admin@p.test");
 
   const created = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/policies/kind", {
+    new Request("http://quirna.test/v1/dashboard/policies/kind", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -404,7 +404,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
   expect(created.status).toBe(200);
   const { id } = (await created.json()) as { id: string };
 
-  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
   const data = (await overview.json()) as {
     permissions: { admin: boolean; policyAdmin: boolean };
     kindPolicies: {
@@ -423,7 +423,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
   expect(data.groups.find((g) => g.id === security.id)?.policy_count).toBe(1);
 
   const edited = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/policies/${id}`, {
+    new Request(`http://quirna.test/v1/dashboard/policies/${id}`, {
       method: "PATCH",
       headers,
       body: JSON.stringify({ name: "Big Withdrawal", paths: [[{ group_id: security.id, n: 1 }]] }),
@@ -436,13 +436,13 @@ test("dashboard: policies with paths and conditions can be created, edited and d
 
   // A group that a policy references cannot be deleted.
   const blocked = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/groups/${security.id}`, { method: "DELETE", headers }),
+    new Request(`http://quirna.test/v1/dashboard/groups/${security.id}`, { method: "DELETE", headers }),
   );
   expect(blocked.status).toBe(409);
 
   // Policy admins cannot mint systems.
   const forbidden = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/systems", {
+    new Request("http://quirna.test/v1/dashboard/systems", {
       method: "POST",
       headers,
       body: JSON.stringify({ name: "x" }),
@@ -451,7 +451,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
   expect(forbidden.status).toBe(403);
 
   const deleted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/policies/${id}`, { method: "DELETE", headers }),
+    new Request(`http://quirna.test/v1/dashboard/policies/${id}`, { method: "DELETE", headers }),
   );
   expect(deleted.status).toBe(200);
 });
@@ -464,7 +464,7 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   const headers = await adminSession(org.id, "admin@u.test");
 
   const invited = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/invites", {
+    new Request("http://quirna.test/v1/dashboard/invites", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -479,7 +479,7 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   const { userId } = (await invited.json()) as { userId: string };
 
   const demoted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${userId}`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${userId}`, {
       method: "PATCH",
       headers,
       body: JSON.stringify({ role: "viewer", group_ids: [security.id] }),
@@ -487,7 +487,7 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   );
   expect(demoted.status).toBe(200);
 
-  const overview = await handle(new Request("http://checkpoint.test/v1/dashboard/overview", { headers }));
+  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
   const data = (await overview.json()) as {
     users: { id: string; name: string; role: string; groups: { name: string }[]; device: { state: string } }[];
     groups: { id: string; purpose: string; member_count: number }[];
@@ -501,7 +501,7 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   expect(data.groups.find((g) => g.id === security.id)?.member_count).toBe(1);
 
   const saved = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/settings", {
+    new Request("http://quirna.test/v1/dashboard/settings", {
       method: "PATCH",
       headers,
       body: JSON.stringify({ remind_half: false, retention_months: 84, escalation: "bogus", nope: 1 }),

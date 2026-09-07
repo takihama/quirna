@@ -14,7 +14,7 @@ db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA foreign_keys = ON;");
 migrate(db);
 
-import type { UserRole } from "@checkpoint/shared";
+import type { UserRole } from "@quirna/shared";
 export type { UserRole };
 export type OrgRow = { id: string; name: string; created_at: string };
 export type UserRow = {

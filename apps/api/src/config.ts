@@ -16,26 +16,26 @@ export const config = {
   get dbPath() {
     return this.isTest
       ? ":memory:"
-      : (env.CHECKPOINT_DB_PATH ?? "data/checkpoint.sqlite");
+      : (env.QUIRNA_DB_PATH ?? "data/quirna.sqlite");
   },
   get adminToken() {
-    return env.CHECKPOINT_ADMIN_TOKEN;
+    return env.QUIRNA_ADMIN_TOKEN;
   },
   get isDev() {
-    return this.isTest || flag(env.CHECKPOINT_DEV) || flag(env.CHECKPOINT_DEV_OTP);
+    return this.isTest || flag(env.QUIRNA_DEV) || flag(env.QUIRNA_DEV_OTP);
   },
   get printOtp() {
     return this.isDev;
   },
   get appScheme() {
-    return env.CHECKPOINT_APP_SCHEME ?? "checkpoint";
+    return env.QUIRNA_APP_SCHEME ?? "quirna";
   },
   get allowInsecureCallbacks() {
-    return flag(env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS);
+    return flag(env.QUIRNA_ALLOW_INSECURE_CALLBACKS);
   },
   get dashboardOrigins() {
     return (
-      env.CHECKPOINT_DASHBOARD_ORIGINS ??
+      env.QUIRNA_DASHBOARD_ORIGINS ??
       "http://127.0.0.1:3001,http://localhost:3001"
     )
       .split(",")
@@ -47,40 +47,40 @@ export const config = {
   },
   get inviteFrom() {
     return (
-      env.CHECKPOINT_INVITE_FROM ?? "Checkpoint <otp@dbboardly.com>"
+      env.QUIRNA_INVITE_FROM ?? "Quirna <otp@quirna.com>"
     );
   },
   get signingPrivateJwk() {
-    return env.CHECKPOINT_SIGNING_PRIVATE_JWK;
+    return env.QUIRNA_SIGNING_PRIVATE_JWK;
   },
   get signingKid() {
-    return env.CHECKPOINT_SIGNING_KID ?? "env";
+    return env.QUIRNA_SIGNING_KID ?? "env";
   },
   get apiKeyRateLimit() {
-    return Number(env.CHECKPOINT_API_KEY_RATE_LIMIT ?? 60);
+    return Number(env.QUIRNA_API_KEY_RATE_LIMIT ?? 60);
   },
   get apiKeyRateWindowMs() {
-    return Number(env.CHECKPOINT_API_KEY_RATE_WINDOW_MS ?? 60_000);
+    return Number(env.QUIRNA_API_KEY_RATE_WINDOW_MS ?? 60_000);
   },
   get slackRateLimit() {
-    return Number(env.CHECKPOINT_SLACK_RATE_LIMIT ?? 20);
+    return Number(env.QUIRNA_SLACK_RATE_LIMIT ?? 20);
   },
   get slackRateWindowMs() {
-    return Number(env.CHECKPOINT_SLACK_RATE_WINDOW_MS ?? 60_000);
+    return Number(env.QUIRNA_SLACK_RATE_WINDOW_MS ?? 60_000);
   },
   /** The one Slack App's signing secret — shared by every workspace that installs it. */
   get slackSigningSecret() {
-    return env.CHECKPOINT_SLACK_SIGNING_SECRET;
+    return env.QUIRNA_SLACK_SIGNING_SECRET;
   },
   get slackClientId() {
-    return env.CHECKPOINT_SLACK_CLIENT_ID;
+    return env.QUIRNA_SLACK_CLIENT_ID;
   },
   get slackClientSecret() {
-    return env.CHECKPOINT_SLACK_CLIENT_SECRET;
+    return env.QUIRNA_SLACK_CLIENT_SECRET;
   },
   /** Public origin this API is reachable at, used to build the OAuth redirect_uri (e.g. an ngrok URL in dev). */
   get publicBaseUrl() {
-    return env.CHECKPOINT_PUBLIC_URL ?? `http://localhost:${this.port}`;
+    return env.QUIRNA_PUBLIC_URL ?? `http://localhost:${this.port}`;
   },
   /**
    * The Google OAuth "Web application" client id whose ID tokens we accept
@@ -89,6 +89,6 @@ export const config = {
    * verified against Google's own JWKS, so no client secret is needed here.
    */
   get googleClientId() {
-    return env.CHECKPOINT_GOOGLE_CLIENT_ID;
+    return env.QUIRNA_GOOGLE_CLIENT_ID;
   },
 };

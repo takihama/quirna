@@ -180,7 +180,7 @@ finish() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: connects Checkpoint's Slack "Add to Slack" OAuth flow to a real
+# STAGES: connects Quirna's Slack "Add to Slack" OAuth flow to a real
 # Slack workspace for local testing. See docs/adr/0001-slack-approval-creation.md.
 # ──────────────────────────────────────────────────────────────────────────
 
@@ -193,19 +193,19 @@ env_value() {
   printf '%s' "${line#*=}"
 }
 
-banner "Checkpoint ↔ Slack OAuth setup"
+banner "Quirna ↔ Slack OAuth setup"
 
 # ── Stage 1: local API + admin token ───────────────────────────────────────
 stage "Local API"
-say "This wires a real Slack workspace to your locally-running Checkpoint API."
+say "This wires a real Slack workspace to your locally-running Quirna API."
 say "Make sure the API is running in another terminal: ${BOLD}bun run api${RESET}"
-CHECKPOINT_API_URL_DEFAULT=$(env_value CHECKPOINT_API_URL)
-ask CHECKPOINT_API_URL "Local API base URL:" # e.g. http://127.0.0.1:3000
-[[ -z "$CHECKPOINT_API_URL" ]] && CHECKPOINT_API_URL="${CHECKPOINT_API_URL_DEFAULT:-http://127.0.0.1:3000}"
-ADMIN_TOKEN_DEFAULT=$(env_value CHECKPOINT_ADMIN_TOKEN)
-ask_secret CHECKPOINT_ADMIN_TOKEN "CHECKPOINT_ADMIN_TOKEN (from root .env, default 'dev-admin' locally):"
-[[ -z "$CHECKPOINT_ADMIN_TOKEN" ]] && CHECKPOINT_ADMIN_TOKEN="${ADMIN_TOKEN_DEFAULT:-dev-admin}"
-note "Using $CHECKPOINT_API_URL with that admin token for the calls below."
+QUIRNA_API_URL_DEFAULT=$(env_value QUIRNA_API_URL)
+ask QUIRNA_API_URL "Local API base URL:" # e.g. http://127.0.0.1:3000
+[[ -z "$QUIRNA_API_URL" ]] && QUIRNA_API_URL="${QUIRNA_API_URL_DEFAULT:-http://127.0.0.1:3000}"
+ADMIN_TOKEN_DEFAULT=$(env_value QUIRNA_ADMIN_TOKEN)
+ask_secret QUIRNA_ADMIN_TOKEN "QUIRNA_ADMIN_TOKEN (from root .env, default 'dev-admin' locally):"
+[[ -z "$QUIRNA_ADMIN_TOKEN" ]] && QUIRNA_ADMIN_TOKEN="${ADMIN_TOKEN_DEFAULT:-dev-admin}"
+note "Using $QUIRNA_API_URL with that admin token for the calls below."
 
 # ── Stage 2: public tunnel ──────────────────────────────────────────────────
 stage "Public tunnel to your local API"
@@ -214,8 +214,8 @@ say "that forwards to your local port. Pick one and start it in another terminal
 step "ngrok:       ngrok http 3000"
 step "cloudflared: cloudflared tunnel --url http://localhost:3000"
 say "Leave that tunnel running for the rest of this wizard (and while you test)."
-ask CHECKPOINT_PUBLIC_URL "Paste the https:// tunnel URL it printed:"
-write_env CHECKPOINT_PUBLIC_URL "$CHECKPOINT_PUBLIC_URL"
+ask QUIRNA_PUBLIC_URL "Paste the https:// tunnel URL it printed:"
+write_env QUIRNA_PUBLIC_URL "$QUIRNA_PUBLIC_URL"
 note "Slash-command and OAuth-callback URLs below are built from this."
 
 # ── Stage 3: create the Slack App from a manifest ──────────────────────────
@@ -230,25 +230,25 @@ step "Choose YAML, delete the placeholder content, and paste this in:"
 cat <<MANIFEST
 
   display_information:
-    name: Checkpoint
+    name: Quirna
   features:
     bot_user:
-      display_name: Checkpoint
+      display_name: Quirna
       always_online: false
     slash_commands:
-      - command: /checkpoint
-        url: ${CHECKPOINT_PUBLIC_URL}/v1/slack/command
-        description: Request a Checkpoint approval
+      - command: /quirna
+        url: ${QUIRNA_PUBLIC_URL}/v1/slack/command
+        description: Request a Quirna approval
         usage_hint: "<what you need approved>"
         should_escape: false
     shortcuts:
       - name: Request approval
         type: message
         callback_id: request_approval
-        description: Ask Checkpoint to approve this message
+        description: Ask Quirna to approve this message
   oauth_config:
     redirect_urls:
-      - ${CHECKPOINT_PUBLIC_URL}/v1/slack/oauth/callback
+      - ${QUIRNA_PUBLIC_URL}/v1/slack/oauth/callback
     scopes:
       bot:
         - commands
@@ -260,12 +260,12 @@ cat <<MANIFEST
         - im:write
   settings:
     event_subscriptions:
-      request_url: ${CHECKPOINT_PUBLIC_URL}/v1/slack/events
+      request_url: ${QUIRNA_PUBLIC_URL}/v1/slack/events
       bot_events:
         - app_mention
     interactivity:
       is_enabled: true
-      request_url: ${CHECKPOINT_PUBLIC_URL}/v1/slack/interactive
+      request_url: ${QUIRNA_PUBLIC_URL}/v1/slack/interactive
     org_deploy_enabled: false
     socket_mode_enabled: false
     token_rotation_enabled: false
@@ -282,37 +282,37 @@ stage "Slack app credentials"
 say "Two different pages hold the three values we need."
 open_url "https://api.slack.com/apps"
 step "Open your app → 'Basic Information' → scroll to 'App Credentials'."
-ask CHECKPOINT_SLACK_CLIENT_ID "Client ID:"
-ask_secret CHECKPOINT_SLACK_CLIENT_SECRET "Client Secret (click 'Show'):"
-ask_secret CHECKPOINT_SLACK_SIGNING_SECRET "Signing Secret (click 'Show'):"
-write_env CHECKPOINT_SLACK_CLIENT_ID "$CHECKPOINT_SLACK_CLIENT_ID"
-write_env CHECKPOINT_SLACK_CLIENT_SECRET "$CHECKPOINT_SLACK_CLIENT_SECRET"
-write_env CHECKPOINT_SLACK_SIGNING_SECRET "$CHECKPOINT_SLACK_SIGNING_SECRET"
+ask QUIRNA_SLACK_CLIENT_ID "Client ID:"
+ask_secret QUIRNA_SLACK_CLIENT_SECRET "Client Secret (click 'Show'):"
+ask_secret QUIRNA_SLACK_SIGNING_SECRET "Signing Secret (click 'Show'):"
+write_env QUIRNA_SLACK_CLIENT_ID "$QUIRNA_SLACK_CLIENT_ID"
+write_env QUIRNA_SLACK_CLIENT_SECRET "$QUIRNA_SLACK_CLIENT_SECRET"
+write_env QUIRNA_SLACK_SIGNING_SECRET "$QUIRNA_SLACK_SIGNING_SECRET"
 
 # ── Stage 5: restart the API ────────────────────────────────────────────────
 stage "Restart the API"
 say "The config values above are only read at process start."
 step "In the terminal running 'bun run api', stop it (Ctrl-C) and start it again"
-step "so it picks up CHECKPOINT_SLACK_CLIENT_ID/SECRET, CHECKPOINT_SLACK_SIGNING_SECRET"
-step "and CHECKPOINT_PUBLIC_URL from .env."
+step "so it picks up QUIRNA_SLACK_CLIENT_ID/SECRET, QUIRNA_SLACK_SIGNING_SECRET"
+step "and QUIRNA_PUBLIC_URL from .env."
 pause "Restarted? Press Enter to continue."
 
 # ── Stage 6: generate the install link and connect the workspace ──────────
 stage "Install into your Slack workspace"
-say "The org needs a policy for the Kind the /checkpoint command will use —"
+say "The org needs a policy for the Kind the /quirna command will use —"
 say "bootstrap (bun run cli bootstrap) already creates a default org policy,"
 say "so any kind name works out of the box unless you've removed that."
-ORG_ID_DEFAULT=$(env_value CHECKPOINT_ORG_ID)
-ask CHECKPOINT_ORG_ID "Org ID (from .env, written by 'bun run cli bootstrap'):"
-[[ -z "$CHECKPOINT_ORG_ID" ]] && CHECKPOINT_ORG_ID="$ORG_ID_DEFAULT"
-ask SLACK_DEFAULT_KIND "Kind every /checkpoint request in this workspace will use [slack.request]:"
+ORG_ID_DEFAULT=$(env_value QUIRNA_ORG_ID)
+ask QUIRNA_ORG_ID "Org ID (from .env, written by 'bun run cli bootstrap'):"
+[[ -z "$QUIRNA_ORG_ID" ]] && QUIRNA_ORG_ID="$ORG_ID_DEFAULT"
+ask SLACK_DEFAULT_KIND "Kind every /quirna request in this workspace will use [slack.request]:"
 [[ -z "$SLACK_DEFAULT_KIND" ]] && SLACK_DEFAULT_KIND="slack.request"
 
 say "Requesting an install link from the API..."
-INSTALL_RESPONSE=$(curl -sS -X POST "${CHECKPOINT_API_URL}/v1/admin/slack-install-link" \
-  -H "Authorization: Bearer ${CHECKPOINT_ADMIN_TOKEN}" \
+INSTALL_RESPONSE=$(curl -sS -X POST "${QUIRNA_API_URL}/v1/admin/slack-install-link" \
+  -H "Authorization: Bearer ${QUIRNA_ADMIN_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d "{\"org_id\":\"${CHECKPOINT_ORG_ID}\",\"default_kind\":\"${SLACK_DEFAULT_KIND}\"}") || true
+  -d "{\"org_id\":\"${QUIRNA_ORG_ID}\",\"default_kind\":\"${SLACK_DEFAULT_KIND}\"}") || true
 
 INSTALL_URL=$(printf '%s' "$INSTALL_RESPONSE" | grep -o '"url":"[^"]*"' | sed -E 's/"url":"([^"]*)"/\1/' | sed 's/\\u0026/\&/g')
 
@@ -320,38 +320,38 @@ if [[ -z "$INSTALL_URL" ]]; then
   warn "Didn't get an install URL back. Raw response:"
   note "$INSTALL_RESPONSE"
   warn "Common causes: wrong admin token, org has no default policy yet"
-  warn "(run: bun run cli bootstrap), or CHECKPOINT_SLACK_CLIENT_ID isn't set —"
+  warn "(run: bun run cli bootstrap), or QUIRNA_SLACK_CLIENT_ID isn't set —"
   warn "re-run this wizard's earlier stages if needed, then re-run this stage."
 else
   note "Install URL: $INSTALL_URL"
   open_url "$INSTALL_URL"
   step "Pick the workspace, review the scopes, and click 'Allow'."
-  step "You should land on a 'Checkpoint is connected to <workspace>' page."
+  step "You should land on a 'Quirna is connected to <workspace>' page."
   pause "Saw that page? Press Enter to continue."
 fi
 
 # ── Stage 7: verify end to end ──────────────────────────────────────────────
 stage "Verify"
 say "In Slack, in any channel the app is in:"
-step "Type: /checkpoint test approval from the setup wizard"
+step "Type: /quirna test approval from the setup wizard"
 say "Optional overrides go as leading key=value tokens, e.g.:"
-note "  /checkpoint tier=critical environment=Production test approval from the wizard"
+note "  /quirna tier=critical environment=Production test approval from the wizard"
 say "Expected:"
 note "  - a card posted to the channel — status, a REQ id, the message, tier/"
-note "    environment/requester/expiry, and an 'Open in Checkpoint' link. No"
+note "    environment/requester/expiry, and an 'Open in Quirna' link. No"
 note "    approve/reject button, ever — that only lives in the app."
 note "  - a push notification, and a Slack DM if an approver's email matches"
-note "    their Checkpoint account, on an approver's phone"
+note "    their Quirna account, on an approver's phone"
 say "Also worth trying:"
-note "  - @Checkpoint refund \$500 for order #124 — the mention entry point"
-note "  - /checkpoint request — opens the same form empty"
+note "  - @Quirna refund \$500 for order #124 — the mention entry point"
+note "  - /quirna request — opens the same form empty"
 note "  - right-click a message → More actions → Request approval"
 say "Deciding, cancelling or letting a request time out should rewrite that"
 say "same message in place and add a line to its thread — never post a new one."
 say "If you instead see 'Request signature invalid' or 'workspace isn't connected',"
 say "double-check the tunnel is still the same URL used in the manifest, and that"
 say "the API was restarted after stage 5."
-confirm "Did the test command work end to end?" && note "🎉 Slack → Checkpoint is wired up." \
+confirm "Did the test command work end to end?" && note "🎉 Slack → Quirna is wired up." \
   || warn "No worries — re-run this wizard; already-saved values are reused."
 # ──────────────────────────────────────────────────────────────────────────
 

@@ -10,26 +10,26 @@
       },
     },
     "apps/api": {
-      "name": "@checkpoint/api",
+      "name": "@quirna/api",
       "version": "0.0.1",
       "dependencies": {
-        "@checkpoint/sdk": "workspace:*",
-        "@checkpoint/shared": "workspace:*",
+        "@quirna/sdk": "workspace:*",
+        "@quirna/shared": "workspace:*",
       },
     },
     "apps/cli": {
-      "name": "@checkpoint/cli",
+      "name": "@quirna/cli",
       "version": "0.0.1",
       "dependencies": {
-        "@checkpoint/shared": "workspace:*",
+        "@quirna/shared": "workspace:*",
       },
     },
     "apps/dashboard": {
-      "name": "@checkpoint/dashboard",
+      "name": "@quirna/dashboard",
       "version": "0.0.1",
     },
     "apps/mobile": {
-      "name": "@checkpoint/mobile",
+      "name": "@quirna/mobile",
       "version": "1.0.0",
       "dependencies": {
         "@expo-google-fonts/instrument-sans": "^0.4.2",
@@ -66,22 +66,22 @@
       },
     },
     "examples": {
-      "name": "@checkpoint/examples",
+      "name": "@quirna/examples",
       "version": "0.0.1",
       "dependencies": {
-        "@checkpoint/sdk": "workspace:*",
-        "@checkpoint/shared": "workspace:*",
+        "@quirna/sdk": "workspace:*",
+        "@quirna/shared": "workspace:*",
       },
     },
     "packages/sdk": {
-      "name": "@checkpoint/sdk",
+      "name": "@quirna/sdk",
       "version": "0.0.1",
       "dependencies": {
-        "@checkpoint/shared": "workspace:*",
+        "@quirna/shared": "workspace:*",
       },
     },
     "packages/shared": {
-      "name": "@checkpoint/shared",
+      "name": "@quirna/shared",
       "version": "0.0.1",
     },
   },
@@ -234,20 +234,6 @@
 
     "@babel/types": ["@babel/types@7.29.8", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg=="],
 
-    "@checkpoint/api": ["@checkpoint/api@workspace:apps/api"],
-
-    "@checkpoint/cli": ["@checkpoint/cli@workspace:apps/cli"],
-
-    "@checkpoint/dashboard": ["@checkpoint/dashboard@workspace:apps/dashboard"],
-
-    "@checkpoint/examples": ["@checkpoint/examples@workspace:examples"],
-
-    "@checkpoint/mobile": ["@checkpoint/mobile@workspace:apps/mobile"],
-
-    "@checkpoint/sdk": ["@checkpoint/sdk@workspace:packages/sdk"],
-
-    "@checkpoint/shared": ["@checkpoint/shared@workspace:packages/shared"],
-
     "@egjs/hammerjs": ["@egjs/hammerjs@2.0.17", "", { "dependencies": { "@types/hammerjs": "^2.0.36" } }, "sha512-XQsZgjm2EcVUiZQf11UBJQfmZeEmOW8DpI1gsFeln6w0ae0ii4dMQEQ0kjl6DspdWX1aGY1/loyXnP0JS06e/A=="],
 
     "@expo-google-fonts/instrument-sans": ["@expo-google-fonts/instrument-sans@0.4.2", "", {}, "sha512-YR0jemCJ/eUlknOfxxxiLnJWpFDaT0KgLiB1q333jIDPlRAERfuMpOislkWA1A7HGX85N9LCsjWLlB3QOZo1wg=="],
@@ -339,6 +325,20 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@quirna/api": ["@quirna/api@workspace:apps/api"],
+
+    "@quirna/cli": ["@quirna/cli@workspace:apps/cli"],
+
+    "@quirna/dashboard": ["@quirna/dashboard@workspace:apps/dashboard"],
+
+    "@quirna/examples": ["@quirna/examples@workspace:examples"],
+
+    "@quirna/mobile": ["@quirna/mobile@workspace:apps/mobile"],
+
+    "@quirna/sdk": ["@quirna/sdk@workspace:packages/sdk"],
+
+    "@quirna/shared": ["@quirna/shared@workspace:packages/shared"],
 
     "@radix-ui/primitive": ["@radix-ui/primitive@1.1.7", "", {}, "sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q=="],
 
@@ -1150,8 +1150,6 @@
 
     "@babel/plugin-transform-runtime/semver": ["semver@6.3.1", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA=="],
 
-    "@checkpoint/mobile/@types/bun": ["@types/bun@1.4.1", "", { "dependencies": { "bun-types": "1.4.1" } }, "sha512-0AVGiTXGajf1rgKom3N+c5L7CBxuoyyv1i44M0nX4UDK0G/fnRAMiri93nHuVPIb429KKtAgj7HatVmmOjeQLA=="],
-
     "@expo/cli/ws": ["ws@8.21.3", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw=="],
 
     "@expo/devcert/debug": ["debug@3.2.7", "", { "dependencies": { "ms": "^2.1.1" } }, "sha512-CFjzYYAi4ThfiQvizrFQevTTXHtnCqWfe7x1AhgEscTz6ZbLbfoLRLPugTQyBth6f8ZERVUSyWHFD/7Wu4t1XQ=="],
@@ -1159,6 +1157,8 @@
     "@expo/plist/xmlbuilder": ["xmlbuilder@15.1.1", "", {}, "sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg=="],
 
     "@expo/ws-tunnel/ws": ["ws@8.21.3", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw=="],
+
+    "@quirna/mobile/@types/bun": ["@types/bun@1.4.1", "", { "dependencies": { "bun-types": "1.4.1" } }, "sha512-0AVGiTXGajf1rgKom3N+c5L7CBxuoyyv1i44M0nX4UDK0G/fnRAMiri93nHuVPIb429KKtAgj7HatVmmOjeQLA=="],
 
     "@react-native/babel-preset/@react-native/babel-plugin-codegen": ["@react-native/babel-plugin-codegen@0.87.1", "", { "dependencies": { "@babel/traverse": "^7.29.0", "@react-native/codegen": "0.87.1" } }, "sha512-DfnyLAHG7jH4pqeID7ib6AeD6gG8T+KvM3c/w/yEa5ONkfRcHvTC8JMIRdhUqs4ruA+8xbYcNVQzewYRCPm1Xw=="],
 
@@ -1246,7 +1246,7 @@
 
     "wrap-ansi/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 
-    "@checkpoint/mobile/@types/bun/bun-types": ["bun-types@1.4.1", "", { "dependencies": { "@types/node": "*" } }, "sha512-loKuVrAFZKfEv+JvWkHRS9GW5IqLuLRjVXN9p+vZvBN86O5hf/pBZQ5hSoyipsrMmWObZBDvWnlmKvjKTM0PdA=="],
+    "@quirna/mobile/@types/bun/bun-types": ["bun-types@1.4.1", "", { "dependencies": { "@types/node": "*" } }, "sha512-loKuVrAFZKfEv+JvWkHRS9GW5IqLuLRjVXN9p+vZvBN86O5hf/pBZQ5hSoyipsrMmWObZBDvWnlmKvjKTM0PdA=="],
 
     "@react-native/babel-preset/@react-native/babel-plugin-codegen/@react-native/codegen": ["@react-native/codegen@0.87.1", "", { "dependencies": { "@babel/core": "^7.25.2", "@babel/parser": "^7.29.0", "hermes-parser": "0.36.1", "invariant": "^2.2.4", "nullthrows": "^1.1.1", "tinyglobby": "^0.2.15", "yargs": "^17.6.2" } }, "sha512-qbaqEdlUfj2vRgvWTpMoNgHnEqAhAYJLUrpGkb0WC9n0kdtqUvgigpz4bDktZwolM9BemXwgGFgyiAnbs3t0xw=="],
 

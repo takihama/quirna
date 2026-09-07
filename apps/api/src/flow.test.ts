@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { WebhookBody } from "@checkpoint/shared";
-import { verifyCallback } from "@checkpoint/sdk";
+import type { WebhookBody } from "@quirna/shared";
+import { verifyCallback } from "@quirna/sdk";
 import {
   addAllowlist,
   addMember,
@@ -14,7 +14,7 @@ import { deliverCallback } from "./callbacks";
 import { jwks } from "./keys";
 
 test("originator executes only after a verified signed callback", async () => {
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
 
   let received: WebhookBody | null = null;
   const webhook = Bun.serve({
@@ -40,7 +40,7 @@ test("originator executes only after a verified signed callback", async () => {
     identifiers: { refund_id: "re_flow", amount: "50.00", currency: "USD" },
     message: "Refund re_flow",
     requester_id: "support@flow.test",
-    callback_url: `http://127.0.0.1:${webhook.port}/hooks/checkpoint`,
+    callback_url: `http://127.0.0.1:${webhook.port}/hooks/quirna`,
   });
   if ("error" in created) throw new Error(created.error);
 
@@ -71,5 +71,5 @@ test("verifyCallback rejects a body without signature headers", async () => {
     verifyCallback(JSON.stringify({ event_id: "evt_1" }), new Headers(), {
       keys: [],
     }),
-  ).rejects.toThrow("missing checkpoint signature headers");
+  ).rejects.toThrow("missing quirna signature headers");
 });

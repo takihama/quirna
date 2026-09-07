@@ -1,8 +1,8 @@
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
-const HASH_KEY = "checkpoint_pin_hash";
-const SALT_KEY = "checkpoint_pin_salt";
+const HASH_KEY = "quirna_pin_hash";
+const SALT_KEY = "quirna_pin_salt";
 
 async function digest(value: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);

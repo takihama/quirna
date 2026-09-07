@@ -1,5 +1,5 @@
 {
-  "name": "@checkpoint/api",
+  "name": "@quirna/api",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     "start": "bun run src/index.ts"
   },
   "dependencies": {
-    "@checkpoint/sdk": "workspace:*",
-    "@checkpoint/shared": "workspace:*"
+    "@quirna/sdk": "workspace:*",
+    "@quirna/shared": "workspace:*"
   }
 }

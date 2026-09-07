@@ -1,15 +1,15 @@
-import { checkpointClient, staleKeyHint } from "./client";
+import { quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
 const requesterId = config.requesterId;
-const checkpoint = checkpointClient();
+const quirna = quirnaClient();
 
 const refundId = `re_${crypto.randomUUID().slice(0, 8)}`;
 const amount = process.argv[2] ?? "50.00";
 
 let approval;
 try {
-  approval = await checkpoint.approvals.create({
+  approval = await quirna.approvals.create({
     kind: "refund",
     identifiers: {
       refund_id: refundId,
@@ -34,7 +34,7 @@ console.log(
   `[wait] Dashboard only lists this if you are signed into that org. Mint a key from dashboard Settings if .env is stale.`,
 );
 
-const done = await checkpoint.approvals.wait(approval.id, {
+const done = await quirna.approvals.wait(approval.id, {
   intervalMs: 2000,
   timeoutMs: 15 * 60 * 1000,
 });

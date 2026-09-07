@@ -5,7 +5,7 @@ import {
   type PolicyPath,
   type Tier,
   type UserRole,
-} from "@checkpoint/shared";
+} from "@quirna/shared";
 import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintSystem, normalizeKinds, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";

@@ -35,7 +35,7 @@ afterEach(() => {
 
 test("unknown email can start organization signup", async () => {
   const res = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "missing@test.com" }),
@@ -49,9 +49,9 @@ test("unknown email can start organization signup", async () => {
 });
 
 test("signup email and otp creates an org admin session", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -68,7 +68,7 @@ test("signup email and otp creates an org admin session", async () => {
   expect(requestData.dev_otp).toBeTruthy();
 
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -89,7 +89,7 @@ test("signup email and otp creates an org admin session", async () => {
   expect(session.user?.role).toBe("admin");
 
   const overview = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/overview", {
+    new Request("http://quirna.test/v1/dashboard/overview", {
       headers: { authorization: `Bearer ${session.token}` },
     }),
   );
@@ -104,12 +104,12 @@ test("signup email and otp creates an org admin session", async () => {
 });
 
 test("an invite does not block that email from creating another org", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const aliceOrg = createOrg("Alice Co");
   createInvite(aliceOrg.id, "bob@shared.test", { role: "approver" });
 
   const listed = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "bob@shared.test" }),
@@ -123,7 +123,7 @@ test("an invite does not block that email from creating another org", async () =
   expect(choices.orgs?.some((org) => org.id === aliceOrg.id)).toBe(true);
 
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -134,7 +134,7 @@ test("an invite does not block that email from creating another org", async () =
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "bob@shared.test", code: dev_otp }),
@@ -148,12 +148,12 @@ test("an invite does not block that email from creating another org", async () =
 });
 
 test("otp request and verify creates a dashboard session", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Dash");
   createInvite(org.id, "admin@dash.test");
 
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "admin@dash.test", org_id: org.id }),
@@ -167,7 +167,7 @@ test("otp request and verify creates a dashboard session", async () => {
   expect(requestData.dev_otp).toBeTruthy();
 
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -181,7 +181,7 @@ test("otp request and verify creates a dashboard session", async () => {
   expect(session.token).toBeTruthy();
 
   const overview = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/overview", {
+    new Request("http://quirna.test/v1/dashboard/overview", {
       headers: { authorization: `Bearer ${session.token}` },
     }),
   );
@@ -200,11 +200,11 @@ test("otp request and verify creates a dashboard session", async () => {
 });
 
 test("dashboard requires a group and name to save a policy", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Policy");
   createInvite(org.id, "admin@policy.test");
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "admin@policy.test", org_id: org.id }),
@@ -212,7 +212,7 @@ test("dashboard requires a group and name to save a policy", async () => {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "admin@policy.test", code: dev_otp }),
@@ -225,7 +225,7 @@ test("dashboard requires a group and name to save a policy", async () => {
   };
 
   const missing = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/policies/kind", {
+    new Request("http://quirna.test/v1/dashboard/policies/kind", {
       method: "POST",
       headers,
       body: JSON.stringify({ name: "Refunds", kind: "refund", required_approvals: 1 }),
@@ -234,7 +234,7 @@ test("dashboard requires a group and name to save a policy", async () => {
   expect(missing.status).toBe(400);
 
   const groupRes = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/groups", {
+    new Request("http://quirna.test/v1/dashboard/groups", {
       method: "POST",
       headers,
       body: JSON.stringify({ name: "ops" }),
@@ -243,7 +243,7 @@ test("dashboard requires a group and name to save a policy", async () => {
   const group = (await groupRes.json()) as { id: string };
 
   const saved = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/policies/kind", {
+    new Request("http://quirna.test/v1/dashboard/policies/kind", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -258,11 +258,11 @@ test("dashboard requires a group and name to save a policy", async () => {
 });
 
 test("adding a dashboard user sends an enroll link", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Bob");
   createInvite(org.id, "alice@bob.test");
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@bob.test", org_id: org.id }),
@@ -270,7 +270,7 @@ test("adding a dashboard user sends an enroll link", async () => {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@bob.test", code: dev_otp }),
@@ -278,7 +278,7 @@ test("adding a dashboard user sends an enroll link", async () => {
   );
   const { token } = (await verified.json()) as { token: string };
   const created = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/invites", {
+    new Request("http://quirna.test/v1/dashboard/invites", {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -290,16 +290,16 @@ test("adding a dashboard user sends an enroll link", async () => {
   expect(created.status).toBe(200);
   const body = (await created.json()) as { userId?: string; link?: string; dev_otp?: string };
   expect(body.userId).toBeTruthy();
-  expect(body.link?.startsWith("checkpoint://login?token=")).toBe(true);
+  expect(body.link?.startsWith("quirna://login?token=")).toBe(true);
   expect(body.dev_otp).toBeUndefined();
 });
 
 test("dashboard can delete a user", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Delete");
   createInvite(org.id, "alice@delete.test", { role: "admin" });
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@delete.test", org_id: org.id }),
@@ -307,7 +307,7 @@ test("dashboard can delete a user", async () => {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@delete.test", code: dev_otp }),
@@ -315,7 +315,7 @@ test("dashboard can delete a user", async () => {
   );
   const { token } = (await verified.json()) as { token: string };
   const created = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/invites", {
+    new Request("http://quirna.test/v1/dashboard/invites", {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -326,7 +326,7 @@ test("dashboard can delete a user", async () => {
   );
   const body = (await created.json()) as { userId: string };
   const deleted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${body.userId}`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${body.userId}`, {
       method: "DELETE",
       headers: { authorization: `Bearer ${token}` },
     }),
@@ -335,8 +335,8 @@ test("dashboard can delete a user", async () => {
 });
 
 test("dashboard lists approvals with quorum and who already signed", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
-  process.env.CHECKPOINT_ALLOW_INSECURE_CALLBACKS = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
   const org = createOrg("Queue");
   const group = createGroup(org.id, "ops");
   const alice = createInvite(org.id, "alice@queue.test");
@@ -364,7 +364,7 @@ test("dashboard lists approvals with quorum and who already signed", async () =>
   );
 
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@queue.test", org_id: org.id }),
@@ -372,7 +372,7 @@ test("dashboard lists approvals with quorum and who already signed", async () =>
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@queue.test", code: dev_otp }),
@@ -380,7 +380,7 @@ test("dashboard lists approvals with quorum and who already signed", async () =>
   );
   const { token } = (await verified.json()) as { token: string };
   const listed = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/approvals", {
+    new Request("http://quirna.test/v1/dashboard/approvals", {
       headers: { authorization: `Bearer ${token}` },
     }),
   );
@@ -410,11 +410,11 @@ test("dashboard lists approvals with quorum and who already signed", async () =>
 });
 
 test("admin cannot delete their own user and can rename themselves", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Self");
   createInvite(org.id, "alice@self.test", { role: "admin" });
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@self.test", org_id: org.id }),
@@ -422,7 +422,7 @@ test("admin cannot delete their own user and can rename themselves", async () =>
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@self.test", code: dev_otp }),
@@ -430,13 +430,13 @@ test("admin cannot delete their own user and can rename themselves", async () =>
   );
   const { token } = (await verified.json()) as { token: string };
   const overview = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/overview", {
+    new Request("http://quirna.test/v1/dashboard/overview", {
       headers: { authorization: `Bearer ${token}` },
     }),
   );
   const data = (await overview.json()) as { me: { id: string } };
   const deleted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${data.me.id}`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${data.me.id}`, {
       method: "DELETE",
       headers: { authorization: `Bearer ${token}` },
     }),
@@ -444,7 +444,7 @@ test("admin cannot delete their own user and can rename themselves", async () =>
   expect(deleted.status).toBe(409);
 
   const renamed = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${data.me.id}`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${data.me.id}`, {
       method: "PATCH",
       headers: {
         authorization: `Bearer ${token}`,
@@ -456,7 +456,7 @@ test("admin cannot delete their own user and can rename themselves", async () =>
   expect(renamed.status).toBe(200);
 
   const selfDemoted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${data.me.id}`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${data.me.id}`, {
       method: "PATCH",
       headers: {
         authorization: `Bearer ${token}`,
@@ -469,11 +469,11 @@ test("admin cannot delete their own user and can rename themselves", async () =>
 });
 
 test("reenroll sends an app deeplink and magic claim creates a session", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Link");
   const alice = createInvite(org.id, "alice@link.test", { role: "admin" });
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@link.test", org_id: org.id }),
@@ -481,7 +481,7 @@ test("reenroll sends an app deeplink and magic claim creates a session", async (
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@link.test", code: dev_otp }),
@@ -489,17 +489,17 @@ test("reenroll sends an app deeplink and magic claim creates a session", async (
   );
   const { token } = (await verified.json()) as { token: string };
   const reenroll = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/users/${alice.userId}/reenroll`, {
+    new Request(`http://quirna.test/v1/dashboard/users/${alice.userId}/reenroll`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
     }),
   );
   expect(reenroll.status).toBe(200);
   const body = (await reenroll.json()) as { link?: string };
-  expect(body.link?.startsWith("checkpoint://login?token=")).toBe(true);
+  expect(body.link?.startsWith("quirna://login?token=")).toBe(true);
   const magicToken = new URL(body.link ?? "").searchParams.get("token");
   const claimed = await handle(
-    new Request("http://checkpoint.test/v1/auth/magic", {
+    new Request("http://quirna.test/v1/auth/magic", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: magicToken }),
@@ -511,11 +511,11 @@ test("reenroll sends an app deeplink and magic claim creates a session", async (
 });
 
 test("groups can be renamed and deleted", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Groups");
   createInvite(org.id, "alice@groups.test", { role: "admin" });
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@groups.test", org_id: org.id }),
@@ -523,7 +523,7 @@ test("groups can be renamed and deleted", async () => {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@groups.test", code: dev_otp }),
@@ -535,14 +535,14 @@ test("groups can be renamed and deleted", async () => {
     "content-type": "application/json",
   };
   await handle(
-    new Request("http://checkpoint.test/v1/dashboard/groups", {
+    new Request("http://quirna.test/v1/dashboard/groups", {
       method: "POST",
       headers,
       body: JSON.stringify({ name: "ops" }),
     }),
   );
   const extra = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/groups", {
+    new Request("http://quirna.test/v1/dashboard/groups", {
       method: "POST",
       headers,
       body: JSON.stringify({ name: "temp" }),
@@ -550,7 +550,7 @@ test("groups can be renamed and deleted", async () => {
   );
   const group = (await extra.json()) as { id: string };
   const renamed = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/groups/${group.id}`, {
+    new Request(`http://quirna.test/v1/dashboard/groups/${group.id}`, {
       method: "PATCH",
       headers,
       body: JSON.stringify({ name: "payments" }),
@@ -558,7 +558,7 @@ test("groups can be renamed and deleted", async () => {
   );
   expect(renamed.status).toBe(200);
   const deleted = await handle(
-    new Request(`http://checkpoint.test/v1/dashboard/groups/${group.id}`, {
+    new Request(`http://quirna.test/v1/dashboard/groups/${group.id}`, {
       method: "DELETE",
       headers,
     }),
@@ -567,11 +567,11 @@ test("groups can be renamed and deleted", async () => {
 });
 
 test("only admins can list and mint dashboard API keys", async () => {
-  process.env.CHECKPOINT_DEV_OTP = "1";
+  process.env.QUIRNA_DEV_OTP = "1";
   const org = createOrg("Keys");
   createInvite(org.id, "alice@keys.test", { role: "admin" });
   const requested = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@keys.test", org_id: org.id }),
@@ -579,7 +579,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   );
   const { dev_otp } = (await requested.json()) as { dev_otp: string };
   const verified = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "alice@keys.test", code: dev_otp }),
@@ -587,7 +587,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   );
   const { token } = (await verified.json()) as { token: string };
   const minted = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/api-keys", {
+    new Request("http://quirna.test/v1/dashboard/api-keys", {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -602,7 +602,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   expect(key.org_id).toBe(org.id);
 
   const listed = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/api-keys", {
+    new Request("http://quirna.test/v1/dashboard/api-keys", {
       headers: { authorization: `Bearer ${token}` },
     }),
   );
@@ -613,7 +613,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   expect(data.keys[0]?.token_prefix).toBe(key.token.slice(0, 12));
 
   const invited = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/invites", {
+    new Request("http://quirna.test/v1/dashboard/invites", {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -624,7 +624,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   );
   expect(invited.status).toBe(200);
   const bobOtp = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp/request", {
+    new Request("http://quirna.test/v1/auth/otp/request", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "bob@keys.test", org_id: org.id }),
@@ -632,7 +632,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   );
   const { dev_otp: bobCode } = (await bobOtp.json()) as { dev_otp: string };
   const bobSession = await handle(
-    new Request("http://checkpoint.test/v1/auth/otp", {
+    new Request("http://quirna.test/v1/auth/otp", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "bob@keys.test", code: bobCode }),
@@ -640,7 +640,7 @@ test("only admins can list and mint dashboard API keys", async () => {
   );
   const { token: bobToken } = (await bobSession.json()) as { token: string };
   const forbidden = await handle(
-    new Request("http://checkpoint.test/v1/dashboard/api-keys", {
+    new Request("http://quirna.test/v1/dashboard/api-keys", {
       headers: { authorization: `Bearer ${bobToken}` },
     }),
   );

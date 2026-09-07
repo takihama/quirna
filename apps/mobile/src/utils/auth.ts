@@ -1,8 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { pin } from "./pin";
 
-const TOKEN_KEY = "checkpoint_session";
-const EMAIL_KEY = "checkpoint_email";
+const TOKEN_KEY = "quirna_session";
+const EMAIL_KEY = "quirna_email";
 
 export const auth = {
   getToken: () => SecureStore.getItemAsync(TOKEN_KEY),

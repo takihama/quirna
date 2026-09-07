@@ -1,19 +1,19 @@
-/* Checkpoint console. Implements the Claude Design canvas
-   "Checkpoint Desktop.dc.html" against the real API. No build step: state +
+/* Quirna console. Implements the Claude Design canvas
+   "Quirna Desktop.dc.html" against the real API. No build step: state +
    render functions, event delegation on #root. See docs/adr/0002-desktop-console.md. */
 
 const API =
-  window.CHECKPOINT_API_URL ??
-  localStorage.getItem("checkpoint_api_url") ??
+  window.QUIRNA_API_URL ??
+  localStorage.getItem("quirna_api_url") ??
   "http://127.0.0.1:3000";
 
-const GOOGLE_CLIENT_ID = window.CHECKPOINT_GOOGLE_CLIENT_ID ?? "";
+const GOOGLE_CLIENT_ID = window.QUIRNA_GOOGLE_CLIENT_ID ?? "";
 
 const KEYS = {
-  token: "checkpoint_dashboard_token",
-  email: "checkpoint_dashboard_email",
-  org: "checkpoint_dashboard_org",
-  theme: "checkpoint_theme",
+  token: "quirna_dashboard_token",
+  email: "quirna_dashboard_email",
+  org: "quirna_dashboard_org",
+  theme: "quirna_theme",
 };
 
 const ROLES = [
@@ -338,7 +338,7 @@ function loginCopy() {
   const cta = l.method === "google" ? "Continue" : "Send code";
   if (l.step === "org") return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
   if (l.step === "signup") return { headline: "Create your organization", sub: "You will be its first admin.", cta };
-  return { headline: "Sign in to Checkpoint", sub: "", cta };
+  return { headline: "Sign in to Quirna", sub: "", cta };
 }
 
 function renderLogin() {
@@ -361,7 +361,7 @@ function renderLogin() {
   return `<div class="login">
     <div class="login-left">
       <form class="login-card" id="login-form" autocomplete="on">
-        <div class="login-brand"><span class="mark lg"></span>Checkpoint</div>
+        <div class="login-brand"><span class="mark lg"></span>Quirna</div>
         <div class="login-headline">${esc(copy.headline)}</div>
         <div class="login-sub">${esc(copy.sub)}</div>
         ${l.step === "email" ? `<div id="google-btn" class="google-btn-slot"></div><div class="login-divider"><span>or</span></div>` : ""}
@@ -582,7 +582,7 @@ function sidebarHtml() {
   const me = o.me ?? {};
   const name = me.name || me.email || "";
   return `<aside class="side" id="side">
-    <div class="brand"><span class="mark"></span><span class="brand-name">Checkpoint</span></div>
+    <div class="brand"><span class="mark"></span><span class="brand-name">Quirna</span></div>
     <nav class="nav">${nav
       .map(
         ([key, text]) => `<button type="button" class="nav-item ${store.area === key ? "is-active" : ""}" data-act="nav" data-arg="${key}"><span>${text}</span><span class="nav-count">${esc(String(counts[key]))}</span></button>`,
@@ -831,9 +831,9 @@ function settingsHtml() {
   return `<div class="settings">
     ${group("Organization", "How your org identifies itself to approvers.", [
       row("Name", "Shown on approval requests and on approvers’ devices.", value(o.org?.name ?? "")),
-      row("Organization ID", "Systems pass this as CHECKPOINT_ORG_ID next to their signing key.", value(o.org?.id ?? "", o.org?.id ?? "")),
+      row("Organization ID", "Systems pass this as QUIRNA_ORG_ID next to their signing key.", value(o.org?.id ?? "", o.org?.id ?? "")),
       row("Environments", "Requests are tagged with the environment they affect.", value((s.environments ?? []).map((e) => e.toLowerCase()).join(" · "))),
-      row("Single sign-on only", "People can only reach Checkpoint through your identity provider.", toggle("sso_only")),
+      row("Single sign-on only", "People can only reach Quirna through your identity provider.", toggle("sso_only")),
     ])}
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
       row("Default expiry", "Applied to new policies that don’t set their own window.", choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds)),
@@ -1145,7 +1145,7 @@ async function submitModal() {
       return `Saved ${body.name}`;
     }
     const created = await api("/v1/dashboard/systems", { method: "POST", body: JSON.stringify(body) });
-    store.secret = { title: `Signing key for ${body.name}`, body: "Shown once. Put it in the system's CHECKPOINT_API_KEY; rotate it from the row menu if it leaks.", token: created.token };
+    store.secret = { title: `Signing key for ${body.name}`, body: "Shown once. Put it in the system's QUIRNA_API_KEY; rotate it from the row menu if it leaks.", token: created.token };
     return "System registered";
   }
   if (m.kind === "group") {

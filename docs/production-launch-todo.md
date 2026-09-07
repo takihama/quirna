@@ -1,0 +1,126 @@
+# Production launch TODO
+
+Living checklist for the gap between "works on my machine" and "safe to
+point real prospects at." Revisit and check items off as they land — don't
+let this go stale. Last audited: 2026-09-06 (repo: Quirna, formerly Checkpoint).
+
+Status snapshot at audit time: **nothing is deployed**. No `Dockerfile`,
+`fly.toml`, `railway.json`, `vercel.json`, or deploy doc anywhere in the
+repo. API runs on local SQLite (`data/quirna.sqlite`). `.env.example` ships
+`QUIRNA_DEV=1`. Mobile app has an EAS project id but no evidence of a real
+build/submit.
+
+## 1. Hosting & infra
+
+- [ ] Pick hosting for `apps/api` (Bun runtime — check platform support:
+      Fly.io, Railway, Render all work; plain Docker + any VPS works too)
+- [ ] Pick hosting for `apps/dashboard` (static-ish server, same platform
+      as API is simplest)
+- [ ] Write a `Dockerfile` (or platform-native build) for the API
+- [ ] Point `apps.quirna.com` (or similar) DNS at the API once quirna.com
+      is bought
+- [ ] Point `console.quirna.com` (or similar) at the dashboard
+- [ ] Decide TLS story (most PaaS handle this; confirm if self-hosting)
+
+## 2. Database
+
+- [ ] SQLite-on-disk has no story for backup/durability on ephemeral
+      compute — decide: (a) persistent volume + periodic backup/litestream,
+      or (b) migrate to Postgres/Turso before real customer data lands
+- [ ] Set up automated backups regardless of choice
+- [ ] Confirm `data/` survives redeploys on the chosen platform (many PaaS
+      wipe the filesystem on every deploy — this will silently eat the DB)
+- [ ] Load-test/verify SQLite write concurrency is fine at expected volume
+      (single-writer; fine for early customers, revisit if concurrent
+      writes from many orgs become a bottleneck)
+
+## 3. Secrets & config for prod
+
+- [ ] `QUIRNA_SIGNING_PRIVATE_JWK` — pin explicitly in prod (README already
+      warns: don't let the API mint one into SQLite, or losing the DB loses
+      the webhook signing identity that customers may have pinned)
+- [ ] `QUIRNA_ADMIN_TOKEN` — rotate off `dev-admin`
+- [ ] `RESEND_API_KEY` — production key (currently a dev key in local `.env`)
+- [ ] `QUIRNA_INVITE_FROM` / `QUIRNA_MAIL_DOMAIN` — verify `quirna.com` in
+      Resend once the domain is bought (SPF/DKIM records); currently
+      defaults to `otp@quirna.com` unverified
+- [ ] `QUIRNA_GOOGLE_CLIENT_ID` — confirm this is a prod-appropriate OAuth
+      client (see §5)
+- [ ] `QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — confirm prod Slack
+      app credentials, not the dev app from `slack-oauth-setup.sh`
+- [ ] `QUIRNA_PUBLIC_URL` — currently an ngrok tunnel; needs the real
+      public API URL for Slack to call back to
+- [ ] `QUIRNA_DASHBOARD_ORIGINS` — set to the real dashboard origin (CORS)
+- [ ] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — must be unset/0 in prod (currently
+      `1` locally, intentionally, for the http webhook example)
+- [ ] `QUIRNA_DEV` — must be `0` in prod (dev mode prints OTPs/enroll links
+      instead of emailing them)
+
+## 4. Mobile app distribution
+
+- [ ] Because the bundle id/scheme just changed (`com.takihama.quirna`,
+      `quirna://`), re-run `eas init` / confirm the EAS project id in
+      `apps/mobile/app.json` still matches after the rename
+- [ ] iOS: Apple Developer account, App Store Connect listing, TestFlight
+      build at minimum before public divulgación
+- [ ] Android: Play Console listing, internal testing track at minimum
+- [ ] App icons/splash/store screenshots reflect Quirna branding, not
+      Checkpoint leftovers
+- [ ] Push notifications: confirm APNs key / FCM credentials are attached
+      to the *new* bundle id in the Expo/EAS dashboard (a bundle id change
+      can silently detach these)
+- [ ] Decide: is TestFlight/Play internal testing enough for the first wave
+      of prospects, or do you need public store listings before divulgar?
+
+## 5. Auth providers (need "public" config, not dev config)
+
+- [ ] Google Sign-In: check OAuth consent screen verification status —
+      unverified apps show a scary warning and cap total users; get it
+      verified (or at minimum into "testing" with prospects added as test
+      users) before inviting anyone outside your own org
+- [ ] Slack app: confirm distribution status — is it still a single
+      workspace dev install via `slack-oauth-setup.sh`, or does it need to
+      go through Slack's app directory / public distribution flow for
+      prospects to install it themselves?
+
+## 6. Reliability gaps found in the code
+
+- [ ] **Webhook delivery has no retry.** `apps/api/src/callbacks.ts
+      deliverCallback` makes exactly one attempt; a transient failure on
+      the customer's endpoint is logged (`callback_failed`) and never
+      retried. For a compliance/SOC2 buyer this is a real gap — add a
+      retry queue with backoff (even a simple "retry N times over M
+      minutes" beats zero retries) before pitching this as reliable infra
+- [ ] No dead-letter/alerting when a webhook exhausts retries — decide how
+      the org finds out ("Systems" page badge? email?)
+- [ ] No rate-limit alerting/dashboarding — limits exist
+      (`QUIRNA_API_KEY_RATE_LIMIT`, `QUIRNA_SLACK_RATE_LIMIT`) but nothing
+      surfaces when an org is getting throttled
+
+## 7. Legal & billing
+
+- [ ] Terms of Service — not found anywhere in this repo; confirm it lives
+      in the landing repo, or write one
+- [ ] Privacy Policy — same
+- [ ] Decide pricing/billing model before public divulgación, or explicitly
+      decide "free during early access" and say so somewhere
+- [ ] If billing: no Stripe integration exists yet — scope it separately,
+      don't block launch on it if early access is free
+
+## 8. Observability
+
+- [ ] No error tracking (Sentry or similar) wired into `apps/api` or
+      `apps/mobile` — you will be flying blind on prod crashes otherwise
+- [ ] No uptime monitoring on the API
+- [ ] Structured logging beyond the audit table — confirm the audit table
+      (`audit()`) is enough for debugging, or add real logs
+
+## 9. Pre-divulgación smoke test (do this last, end to end, against prod)
+
+- [ ] Sign up a fresh org on the real domain
+- [ ] Register a System, get a real API key
+- [ ] Create an approval via the SDK/CLI against the deployed API
+- [ ] Receive the push on a real device (not Expo Go / simulator)
+- [ ] Approve with biometrics, confirm the webhook actually lands
+- [ ] Confirm Slack flow end-to-end against the prod Slack app
+- [ ] Confirm Google sign-in works for an external (non-test) Google account

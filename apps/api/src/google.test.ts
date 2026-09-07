@@ -62,7 +62,7 @@ function stubGoogleJwks(jwk: object) {
 }
 
 beforeEach(() => {
-  process.env.CHECKPOINT_GOOGLE_CLIENT_ID = CLIENT_ID;
+  process.env.QUIRNA_GOOGLE_CLIENT_ID = CLIENT_ID;
   __resetGoogleKeysCacheForTests();
 });
 
@@ -135,7 +135,7 @@ test("rejects an unverified email", async () => {
 });
 
 test("returns null when Google sign-in isn't configured", async () => {
-  delete process.env.CHECKPOINT_GOOGLE_CLIENT_ID;
+  delete process.env.QUIRNA_GOOGLE_CLIENT_ID;
   const { privateKey, jwk } = await makeKeyPair();
   const restore = stubGoogleJwks(jwk);
   try {
@@ -143,6 +143,6 @@ test("returns null when Google sign-in isn't configured", async () => {
     expect(await verifyGoogleIdToken(token)).toBeNull();
   } finally {
     restore();
-    process.env.CHECKPOINT_GOOGLE_CLIENT_ID = CLIENT_ID;
+    process.env.QUIRNA_GOOGLE_CLIENT_ID = CLIENT_ID;
   }
 });

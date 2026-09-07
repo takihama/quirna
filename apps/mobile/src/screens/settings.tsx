@@ -14,8 +14,8 @@ import { useAuth } from "@/utils/auth-context";
 import { usePrefs, useTokens, type ThemePref } from "@/utils/prefs";
 import { pushPermission, setPushEnabled } from "@/utils/push";
 
-const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://checkpoint.example/terms";
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "https://checkpoint.example/privacy";
+const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://quirna.example/terms";
+const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "https://quirna.example/privacy";
 
 export function SettingsScreen() {
   const t = useTokens();

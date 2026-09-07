@@ -6,7 +6,7 @@ export async function sendOtpEmail(input: {
 }): Promise<void> {
   await sendMail({
     to: input.to,
-    subject: "Your Checkpoint sign-in code",
+    subject: "Your Quirna sign-in code",
     text: [
       "Your sign-in code:",
       "",
@@ -23,9 +23,9 @@ export async function sendEnrollEmail(input: {
 }): Promise<void> {
   await sendMail({
     to: input.to,
-    subject: "Open Checkpoint",
+    subject: "Open Quirna",
     text: [
-      "Open this link on your phone to join Checkpoint:",
+      "Open this link on your phone to join Quirna:",
       "",
       input.link,
     ].join("\n"),
@@ -61,7 +61,7 @@ async function sendMail(input: {
     const body = await res.text();
     if (res.status === 403) {
       throw new Error(
-        `email failed: 403. From must use your verified domain (set CHECKPOINT_INVITE_FROM, e.g. Checkpoint <otp@dbboardly.com>). ${body}`,
+        `email failed: 403. From must use your verified domain (set QUIRNA_INVITE_FROM, e.g. Quirna <otp@quirna.com>). ${body}`,
       );
     }
     throw new Error(`email failed: ${res.status} ${body}`);

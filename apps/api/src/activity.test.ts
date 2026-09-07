@@ -238,12 +238,12 @@ test("GET /v1/activity needs a session and hides other orgs", async () => {
     "approved",
   );
 
-  const anonymous = await handle(new Request("http://checkpoint.test/v1/activity"));
+  const anonymous = await handle(new Request("http://quirna.test/v1/activity"));
   expect(anonymous.status).toBe(401);
 
   const token = createSession(alice.userId, "dev_test");
   const res = await handle(
-    new Request("http://checkpoint.test/v1/activity", {
+    new Request("http://quirna.test/v1/activity", {
       headers: { authorization: `Bearer ${token}` },
     }),
   );
@@ -312,7 +312,7 @@ test("POST /v1/devices toggles push without losing the token", async () => {
     "content-type": "application/json",
   };
   const off = await handle(
-    new Request("http://checkpoint.test/v1/devices", {
+    new Request("http://quirna.test/v1/devices", {
       method: "POST",
       headers,
       body: JSON.stringify({ push_enabled: false }),
@@ -324,7 +324,7 @@ test("POST /v1/devices toggles push without losing the token", async () => {
     push_registered: true,
   });
   const me = await handle(
-    new Request("http://checkpoint.test/v1/me", { headers }),
+    new Request("http://quirna.test/v1/me", { headers }),
   );
   const body = (await me.json()) as {
     user: { name: string; role: string };
@@ -337,9 +337,9 @@ test("POST /v1/devices toggles push without losing the token", async () => {
   expect(body.device.push_enabled).toBe(false);
 
   const signedOut = await handle(
-    new Request("http://checkpoint.test/v1/auth/signout", { method: "POST", headers }),
+    new Request("http://quirna.test/v1/auth/signout", { method: "POST", headers }),
   );
   expect(signedOut.status).toBe(200);
-  const after = await handle(new Request("http://checkpoint.test/v1/me", { headers }));
+  const after = await handle(new Request("http://quirna.test/v1/me", { headers }));
   expect(after.status).toBe(401);
 });
