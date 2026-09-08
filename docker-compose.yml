@@ -1,0 +1,54 @@
+# Local/dev orchestration for the three server apps (api, dashboard, site),
+# and a stand-in for how they'll run in prod: one persistent volume for
+# data/quirna.sqlite, browser-facing ports published, everything else via
+# env vars from .env (see .env.example).
+#
+#   cp .env.example .env   # then edit QUIRNA_DEV, tokens, etc.
+#   docker compose up --build
+#
+# This isn't a Coolify replacement — see docs/adr/0007-hosting-vps-coolify.md
+# — but Coolify can point at the same Dockerfiles directly, so nothing here
+# is throwaway: it's how you sanity-check the images build and talk to each
+# other before wiring DNS/TLS on the real VPS.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      QUIRNA_DB_PATH: /app/data/quirna.sqlite
+    volumes:
+      - quirna-data:/app/data
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    ports:
+      - "${DASHBOARD_PORT:-3001}:3001"
+    env_file:
+      - .env
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  site:
+    build:
+      context: .
+      dockerfile: apps/site/Dockerfile
+    ports:
+      - "${SITE_PORT:-3002}:3002"
+    env_file:
+      - .env
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  quirna-data:
