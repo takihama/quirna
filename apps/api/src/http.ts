@@ -17,7 +17,7 @@ export function error(
 
 export function withCors(response: Response, req: Request): Response {
   const origin = req.headers.get("origin");
-  const allowed = config.dashboardOrigins;
+  const allowed = config.corsOrigins;
   if (!origin || !allowed.includes(origin)) return response;
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", origin);

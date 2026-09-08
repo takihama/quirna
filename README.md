@@ -21,6 +21,7 @@ ipconfig getifaddr en0   # put that IP in apps/mobile/.env as EXPO_PUBLIC_API_UR
 bun run api
 bun run dashboard
 bun run mobile
+bun run site        # optional: the public quirna.com page on :3002
 ```
 
 ### Test organization in one command
@@ -61,6 +62,10 @@ Set in `.env`: `QUIRNA_DEV=0`, `RESEND_API_KEY`, `QUIRNA_INVITE_FROM` on a verif
 ## Slack
 
 Requests can be created from Slack via a `/quirna <message>` slash command — decisions still always happen in the app, never a Slack button. See `docs/adr/0001-slack-approval-creation.md`. To connect a real Slack workspace to your local API: `bash scripts/slack-oauth-setup.sh` (walks you through creating the Slack App, a dev tunnel, and the OAuth install).
+
+## Public site
+
+`apps/site` is the quirna.com landing page from the Claude Design canvas: hero, five-stage walkthrough, waitlist. The form posts to `POST /v1/waitlist`; with `QUIRNA_DEV=1` each signup prints in the API terminal, in production it is emailed to `QUIRNA_WAITLIST_NOTIFY_TO`. List signups with `curl -H 'authorization: Bearer $QUIRNA_ADMIN_TOKEN' $QUIRNA_API_URL/v1/admin/waitlist`. See `docs/adr/0008-public-site.md`.
 
 ## SDK
 

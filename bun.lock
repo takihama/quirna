@@ -65,6 +65,10 @@
         "typescript": "~6.0.3",
       },
     },
+    "apps/site": {
+      "name": "@quirna/site",
+      "version": "0.0.1",
+    },
     "examples": {
       "name": "@quirna/examples",
       "version": "0.0.1",
@@ -339,6 +343,8 @@
     "@quirna/sdk": ["@quirna/sdk@workspace:packages/sdk"],
 
     "@quirna/shared": ["@quirna/shared@workspace:packages/shared"],
+
+    "@quirna/site": ["@quirna/site@workspace:apps/site"],
 
     "@radix-ui/primitive": ["@radix-ui/primitive@1.1.7", "", {}, "sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q=="],
 

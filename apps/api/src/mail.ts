@@ -32,7 +32,7 @@ export async function sendEnrollEmail(input: {
   });
 }
 
-async function sendMail(input: {
+export async function sendMail(input: {
   to: string;
   subject: string;
   text: string;

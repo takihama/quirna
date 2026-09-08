@@ -11,6 +11,7 @@ import { createInvite, deliverOtp, mintSystem, normalizeKinds, requireAdmin } fr
 import { id, nowIso } from "./ids";
 import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
 import { buildSlackInstallUrl, registerSlackIntegration } from "./slack";
+import { listWaitlist } from "./waitlist";
 
 export function findOrgByName(name: string): OrgRow | undefined {
   return db
@@ -453,6 +454,12 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
 
   if (req.method === "POST" && url.pathname === "/v1/admin/orgs") {
     return Response.json(createOrg(str("name") || "Org"));
+  }
+
+  // Prospects who signed up on quirna.com. Read-only; there is no console
+  // page for it (the console is org configuration, the waitlist is not an org).
+  if (req.method === "GET" && url.pathname === "/v1/admin/waitlist") {
+    return Response.json({ entries: listWaitlist() });
   }
 
   if (req.method === "GET" && url.pathname === "/v1/admin/groups") {

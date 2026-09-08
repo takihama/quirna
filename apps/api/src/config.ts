@@ -4,6 +4,13 @@ function flag(value: string | undefined): boolean {
   return value === "1";
 }
 
+function splitOrigins(value: string): string[] {
+  return value
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
 export const config = {
   get port() {
     return Number(env.PORT ?? 3000);
@@ -34,13 +41,35 @@ export const config = {
     return flag(env.QUIRNA_ALLOW_INSECURE_CALLBACKS);
   },
   get dashboardOrigins() {
-    return (
-      env.QUIRNA_DASHBOARD_ORIGINS ??
-      "http://127.0.0.1:3001,http://localhost:3001"
-    )
-      .split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    return splitOrigins(
+      env.QUIRNA_DASHBOARD_ORIGINS ?? "http://127.0.0.1:3001,http://localhost:3001",
+    );
+  },
+  /**
+   * Origins of the public marketing site (apps/site — quirna.com). It only
+   * ever calls POST /v1/waitlist, but the browser still needs CORS for it.
+   */
+  get siteOrigins() {
+    return splitOrigins(
+      env.QUIRNA_SITE_ORIGINS ?? "http://127.0.0.1:3002,http://localhost:3002",
+    );
+  },
+  /** Every browser origin allowed to call the API: console + site. */
+  get corsOrigins() {
+    return [...new Set([...this.dashboardOrigins, ...this.siteOrigins])];
+  },
+  /**
+   * Where a new waitlist signup is forwarded by email (e.g. hello@quirna.com).
+   * Empty = store only. Delivery is best effort and never blocks the signup.
+   */
+  get waitlistNotifyTo() {
+    return env.QUIRNA_WAITLIST_NOTIFY_TO ?? "";
+  },
+  get waitlistRateLimit() {
+    return Number(env.QUIRNA_WAITLIST_RATE_LIMIT ?? 10);
+  },
+  get waitlistRateWindowMs() {
+    return Number(env.QUIRNA_WAITLIST_RATE_WINDOW_MS ?? 60 * 60_000);
   },
   get resendApiKey() {
     return env.RESEND_API_KEY;

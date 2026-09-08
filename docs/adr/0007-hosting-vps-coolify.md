@@ -44,8 +44,9 @@ reinventar TLS/deploy/volúmenes.
 ## Consequences
 
 - ZUR-5 se implementa como: provisionar VPS → instalar Coolify → apuntar
-  `apps.quirna.com` / `console.quirna.com` vía Coolify → conectar el volumen
-  persistente para `data/quirna.sqlite`.
+  `apps.quirna.com` / `console.quirna.com` / `quirna.com` (ADR-0008,
+  `apps/site`) vía Coolify → conectar el volumen persistente para
+  `data/quirna.sqlite`.
 - El plan pago de Coolify/Dokploy queda descartado por ahora; se
   reconsidera solo si en algún momento se gestionan varios servidores o
   clientes y el mantenimiento del panel empieza a pesar.

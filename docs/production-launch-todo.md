@@ -20,6 +20,11 @@ build/submit.
 - [ ] Point `apps.quirna.com` (or similar) DNS at the API once quirna.com
       is bought
 - [ ] Point `console.quirna.com` (or similar) at the dashboard
+- [ ] Point `quirna.com` at `apps/site` (third Coolify service; set
+      `QUIRNA_PUBLIC_API_URL=https://apps.quirna.com` on it and
+      `QUIRNA_SITE_ORIGINS=https://quirna.com` on the API)
+- [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` on the API, and make sure
+      that mailbox exists — the site prints the address
 - [ ] Decide TLS story (most PaaS handle this; confirm if self-hosting)
 
 ## 2. Database

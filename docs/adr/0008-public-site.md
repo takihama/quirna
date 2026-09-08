@@ -1,0 +1,93 @@
+# ADR-0008: The public site is its own app, and its copy is the canvas's, not the API's
+
+## Status
+
+accepted — 2026-09-07
+
+## Context
+
+Claude Design canvas `Quirna Site.dc.html` (project
+`3e320642-3456-4f86-ad26-ff956450302b`, read with `DesignSync get_file`) draws
+the marketing page for quirna.com: hero with a hold-to-approve phone, a
+five-stage walkthrough per origin (backend, AI agent, CI, internal tool, Slack),
+a before/after table, an early-access form and a contact card. The Console
+(`apps/dashboard`) will live at `console.quirna.com`, the API at
+`apps.quirna.com` (ADR-0007).
+
+## Decisions
+
+### 1. `apps/site`, not a route of the Console
+
+A third Bun static server (`apps/site`, `:3002`), same shape as
+`apps/dashboard`: `public/` + a tiny `src/index.ts` that injects the one server
+value the page needs (`window.QUIRNA_API_URL` from `QUIRNA_PUBLIC_API_URL`).
+Two domains, two deployables, so Coolify can point each hostname at its own
+container and the marketing page never ships the console's session code,
+Google script or theme logic. The alternative (a `/` landing inside the
+console) was rejected: it would couple a public, unauthenticated surface to
+the admin app's deploys and CORS origin.
+
+### 2. The walkthrough's payloads are marketing, not documentation
+
+The canvas shows `POST /v1/requests`, `signatures`, `release_token`,
+`params_hash`, `"device": "attested"` and a `quirna/gate@v1` CI action. None of
+that is the real API (`POST /v1/approvals`, `Decision`, webhook with an
+`event_id`, no release token, no attestation, no gate action). The copy was
+kept **verbatim** on purpose: it is the product story the canvas tells, and
+rewriting it to today's endpoints would turn a landing page into an API
+reference that goes stale with every release. A future reader must not "fix"
+the site to match `routes.ts`; if the story and the product drift too far the
+canvas is what changes first, then the site.
+
+### 3. Waitlist rows live in the API's SQLite, outside any Organization
+
+`POST /v1/waitlist` (public, no auth) stores `{email, name, company, source}`
+in a new `waitlist` table (migration `012_waitlist`), one row per email
+(a repeat signup refreshes name/company, returns 200 instead of 201, and
+sends no second notification). `GET /v1/admin/waitlist` (admin token) lists
+it. A new signup is forwarded by email to `QUIRNA_WAITLIST_NOTIFY_TO` through
+the existing Resend path, best effort; in dev it prints in the API terminal
+like OTPs do.
+
+Considered and rejected: a third-party form (Tally, Formspree) — one more
+account and the prospect's email leaves our infrastructure; a Console page —
+the Console is Organization configuration and a prospect has no Organization.
+Reading the list is therefore an admin-token call or SQLite, not a UI.
+
+Abuse control is the existing in-memory fixed-window limiter keyed by client
+address (`X-Forwarded-For` first hop, which is what Coolify's proxy sets),
+default 10 per hour. CORS: `QUIRNA_SITE_ORIGINS` is added to the allowed
+browser origins alongside `QUIRNA_DASHBOARD_ORIGINS`.
+
+### 4. Light only, no theme
+
+The canvas draws a single paper/ink palette and no switch. The site does not
+read `prefers-color-scheme`; the Console and the phone keep theirs.
+
+## Deliberate deviations from the canvas
+
+- The canvas computes a `nav` (Product / Contact) it never renders; the site
+  renders none either. The logo scrolls to top, "Join waitlist" scrolls to the
+  form — both as the canvas's handlers do.
+- The form is a real `<form>` (Enter submits, `type="email"` keyboard on
+  phones) and the submit button is disabled while the request is in flight.
+  Failure shows the canvas's toast with the API error, or "Could not reach us —
+  email hello@quirna.com instead" when the API is unreachable.
+- Below 640 px the five stage tabs scroll sideways (the canvas is a desktop
+  artboard; five columns do not fit in 320 px), and the three
+  `minmax(340px, 1fr)` grids use `min(340px, 100%)` so nothing overflows the
+  viewport.
+- The hold gesture uses pointer events (mouse + touch in one path) and also
+  answers Space/Enter for keyboard users.
+
+## Consequences
+
+- Production needs three hostnames: `quirna.com` → `apps/site`,
+  `console.quirna.com` → `apps/dashboard`, `apps.quirna.com` → `apps/api`;
+  `QUIRNA_SITE_ORIGINS=https://quirna.com` and
+  `QUIRNA_PUBLIC_API_URL=https://apps.quirna.com` on the respective services.
+- `hello@quirna.com` is on the page; the mailbox has to exist before launch.
+- Verified with `bun test` (7 new tests in `apps/api/src/waitlist.test.ts`)
+  and headless Chrome at 1440 / 820 / 390 px: every stage and outcome, the
+  hold gesture, the invalid-email toast and a real signup against a scratch
+  API — zero console errors, zero horizontal overflow.
