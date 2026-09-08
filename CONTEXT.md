@@ -48,6 +48,14 @@ _Avoid_: Skipped, bypassed, silent approval
 The desktop web app (`apps/dashboard`) where admins configure Policies, Groups, People, Systems and Settings. Configuration only — it never decides an Approval Request.
 _Avoid_: Dashboard (in new prose; the code path is still `apps/dashboard`), admin panel
 
+**Site**:
+The public marketing page at quirna.com (`apps/site`): the product story, the walkthrough and the Waitlist form. Never signed in, never touches an Organization.
+_Avoid_: Landing (informal only), homepage, website
+
+**Waitlist**:
+A prospect's name, email and company left on the Site to be contacted for early access. Not a User and not scoped to any Organization.
+_Avoid_: Lead, signup (that is creating an Organization), subscriber
+
 **System**:
 A calling service registered in the Console: a name, an Identifier, an Environment, the Kinds it may request, and one API Key shown once at registration or rotation. "Requests 30d" counts what it created.
 _Avoid_: Agent (in prose — a System may be an agent), integration, client, key alone

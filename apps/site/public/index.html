@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quirna — Put a person in front of anything that matters.</title>
+    <meta
+      name="description"
+      content="Your system asks before it acts. Quirna reaches the right people on their own devices, captures the decision, and hands back a record you can prove."
+    />
+    <meta property="og:title" content="Quirna" />
+    <meta
+      property="og:description"
+      content="Put a person in front of anything that matters. Your system asks before it acts."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#F6F4F0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site" id="top">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="#top" data-action="home" aria-label="Quirna">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+          <div class="spacer"></div>
+          <button class="btn-solid" type="button" data-action="access">Join waitlist</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div class="hero-copy">
+            <h1>Put a person in front of anything that matters.</h1>
+            <p class="hero-sub">
+              Your system asks before it acts. Quirna reaches the right people on their own devices,
+              captures the decision, and hands back a record you can prove.
+            </p>
+            <a class="hero-link" href="#walkthrough">See it end to end ↓</a>
+          </div>
+
+          <div class="hero-demo">
+            <div class="hero-stack">
+              <div class="slack-card">
+                <div class="avatar">DK</div>
+                <div class="slack-body">
+                  <div class="slack-head">
+                    <span class="slack-name">Dana Kessler</span>
+                    <span class="slack-time">9:41</span>
+                  </div>
+                  <div class="slack-text">
+                    <b>@quirna</b> request approval for a $2,500 refund on order #124
+                  </div>
+                </div>
+              </div>
+
+              <div class="arrow-note">↓ reaches an enrolled device</div>
+
+              <div class="phone">
+                <div class="phone-screen">
+                  <div class="tier">
+                    <span class="dot" style="background: #9a6816"></span>
+                    <span class="name" style="color: #9a6816">Elevated</span>
+                    <span class="exp">expires 10:24</span>
+                  </div>
+                  <div class="phone-title">Refund 2,500.00 USD</div>
+                  <div class="phone-sub">Ledger · order #124</div>
+                  <div class="rule"></div>
+                  <div class="rows">
+                    <div class="row"><span class="k">order</span><span class="v">#124</span></div>
+                    <div class="row"><span class="k">requires</span><span class="v">2 signatures</span></div>
+                  </div>
+                  <button class="hold" type="button" id="hero-hold" aria-label="Hold to approve">
+                    <span class="fill" id="hero-hold-fill"></span>
+                    <span class="label" id="hero-hold-label">Hold to approve</span>
+                  </button>
+                  <div class="hold-foot" id="hero-hold-foot">Face ID required</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="walk" id="walkthrough">
+          <div class="walk-head">
+            <div class="eyebrow">Live walkthrough · pick an origin</div>
+            <div class="chips" id="origins"></div>
+          </div>
+          <div class="demo">
+            <div class="stages" id="stages"></div>
+            <div class="demo-body">
+              <div class="pane-left">
+                <div class="pane-scroll" id="pane-left"></div>
+                <div class="pane-foot">
+                  <button class="btn-back" type="button" data-action="prev">Back</button>
+                  <button class="btn-next" type="button" data-action="next" id="next-label">Evaluate policy</button>
+                  <div class="counter" id="counter">step 1 of 5</div>
+                </div>
+              </div>
+              <div class="pane-right" id="pane-right"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="why">
+          <div class="why-intro">
+            <div class="eyebrow">Why it matters</div>
+            <h2>Four things change the day you wire it up.</h2>
+          </div>
+          <div class="table">
+            <div class="table-grid" id="gets">
+              <div class="th">Without Quirna</div>
+              <div class="th with">With Quirna</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="waitlist" id="waitlist">
+          <div class="wl-card">
+            <div class="wl">
+              <div class="wl-eyebrow">Early access</div>
+              <h2>Join the waitlist.</h2>
+              <p class="wl-sub">Leave your details and we'll reach out as we open access.</p>
+            </div>
+            <div class="wl-form">
+              <div class="joined" id="joined" hidden>
+                <div class="check">✓</div>
+                <div class="joined-title">You're on the list.</div>
+                <div class="joined-body">We'll reach out as we open access.</div>
+                <button class="btn-link" type="button" data-action="reset">Use another address</button>
+              </div>
+              <form class="form" id="join-form" novalidate>
+                <div class="field">
+                  <label for="wl-name">Name</label>
+                  <input id="wl-name" name="name" type="text" placeholder="Dana Kessler" autocomplete="name" />
+                </div>
+                <div class="field">
+                  <label for="wl-email">Email</label>
+                  <input id="wl-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" />
+                </div>
+                <div class="field">
+                  <label for="wl-company">Company (optional)</label>
+                  <input id="wl-company" name="company" type="text" placeholder="Acme Payments" autocomplete="organization" />
+                </div>
+                <button class="btn-join" type="submit" id="join-btn">Count me in</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <section class="contact">
+        <a class="contact-card" href="mailto:hello@quirna.com">
+          <div class="eyebrow">Questions, early access, anything</div>
+          <div class="contact-mail">hello@quirna.com</div>
+          <div class="contact-note">A person reads it, usually the same day.</div>
+        </a>
+      </section>
+
+      <footer class="foot">
+        <div class="foot-in">© 2026 Quirna · made by takihama</div>
+      </footer>
+
+      <div class="toast" id="toast" hidden></div>
+    </div>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

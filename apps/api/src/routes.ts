@@ -30,6 +30,7 @@ import { error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 import { checkRateLimit } from "./rate-limit";
+import { joinWaitlist, notifyWaitlist } from "./waitlist";
 import {
   handleSlackCommand,
   handleSlackEvents,
@@ -77,6 +78,10 @@ export async function handle(req: Request): Promise<Response> {
   }
   if (req.method === "POST" && url.pathname === "/v1/devices") {
     return withCors(await registerDevice(req), req);
+  }
+
+  if (req.method === "POST" && url.pathname === "/v1/waitlist") {
+    return withCors(await waitlist(req), req);
   }
 
   if (req.method === "POST" && url.pathname === "/v1/approvals") {
@@ -158,6 +163,33 @@ async function create(req: Request): Promise<Response> {
     void notifyPush(result.approval);
   }
   return json(result.approval, 201);
+}
+
+/**
+ * Public, unauthenticated: the site's "Join the waitlist" form. Rate limited
+ * per client address (behind Coolify's proxy that is X-Forwarded-For) so a
+ * script cannot fill the table; the body itself is capped in joinWaitlist.
+ */
+async function waitlist(req: Request): Promise<Response> {
+  const client =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "anonymous";
+  const limited = checkRateLimit(
+    "waitlist:join",
+    client,
+    config.waitlistRateLimit,
+    config.waitlistRateWindowMs,
+  );
+  if (!limited.allowed) {
+    return error("rate limit exceeded", 429, { "retry-after": String(limited.retryAfterSeconds) });
+  }
+  const body = (await readJson(req)) as Record<string, unknown> | null;
+  if (!body) return error("invalid json", 400);
+  const result = joinWaitlist(body);
+  if ("error" in result) return error(result.error, result.status);
+  if (result.created) void notifyWaitlist(result.entry);
+  return json({ ok: true }, result.created ? 201 : 200);
 }
 
 async function readOne(req: Request, approvalId: string): Promise<Response> {

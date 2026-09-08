@@ -392,6 +392,26 @@ CREATE TABLE IF NOT EXISTS slack_drafts (
 `);
     },
   },
+  {
+    // Early-access waitlist from the public site (apps/site, quirna.com).
+    // One row per email: a second signup from the same address refreshes
+    // name/company instead of duplicating. Not scoped to an org — these are
+    // prospects, not Users.
+    id: "012_waitlist",
+    up(database) {
+      database.exec(`
+CREATE TABLE IF NOT EXISTS waitlist (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  company TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
