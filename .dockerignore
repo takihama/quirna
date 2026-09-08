@@ -1,0 +1,33 @@
+# Reinstalled fresh inside the image — never ship a host node_modules in,
+# it can carry macOS/arm64 native binaries that don't run in the container.
+node_modules
+**/node_modules
+
+.git
+
+# Runtime data, never baked into an image — mounted as a volume instead.
+data
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal
+
+.env
+.env.*
+!.env.example
+
+# Mobile-only local artifacts, irrelevant to the three server apps but the
+# workspace source itself stays (bun.lock's workspace set expects it).
+apps/mobile/.expo
+apps/mobile/.vscode
+apps/mobile/.claude
+
+# Not needed at build or runtime — keep the build context small.
+.agents
+.cursor
+docs
+Claude outputs
+*.md
+!README.md
+coverage
+*.lcov
