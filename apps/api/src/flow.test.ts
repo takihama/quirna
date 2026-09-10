@@ -16,14 +16,20 @@ import { jwks } from "./keys";
 test("originator executes only after a verified signed callback", async () => {
   process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
 
-  let received: WebhookBody | null = null;
+  // Collected rather than held in a `let`: TypeScript cannot see the write
+  // inside `fetch`, so a nullable local would narrow to `null` and type every
+  // assertion below as `never`. The array also pins down *how many* callbacks
+  // arrived, which is the thing that matters once delivery retries.
+  const received: WebhookBody[] = [];
   const webhook = Bun.serve({
     port: 0,
     async fetch(req) {
       const raw = await req.text();
-      received = await verifyCallback(raw, req.headers, {
-        keys: (await jwks()).keys,
-      });
+      received.push(
+        await verifyCallback(raw, req.headers, {
+          keys: (await jwks()).keys,
+        }),
+      );
       return Response.json({ ok: true });
     },
   });
@@ -44,7 +50,7 @@ test("originator executes only after a verified signed callback", async () => {
   });
   if ("error" in created) throw new Error(created.error);
 
-  expect(received).toBeNull();
+  expect(received).toHaveLength(0);
 
   const decided = applyDecision(
     {
@@ -59,9 +65,11 @@ test("originator executes only after a verified signed callback", async () => {
   if ("error" in decided) throw new Error(decided.error);
   await deliverCallback(decided.approval);
 
-  expect(received?.decision).toBe("approved");
-  expect(received?.approval_id).toBe(created.approval.id);
-  expect(received?.identifiers.refund_id).toBe("re_flow");
+  expect(received).toHaveLength(1);
+  const callback = received[0];
+  expect(callback?.decision).toBe("approved");
+  expect(callback?.approval_id).toBe(created.approval.id);
+  expect(callback?.identifiers.refund_id).toBe("re_flow");
 
   webhook.stop();
 });

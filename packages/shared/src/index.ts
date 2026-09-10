@@ -1,3 +1,5 @@
+import type { webcrypto } from "node:crypto";
+
 export const APPROVAL_STATUSES = [
   "pending",
   "approved",
@@ -193,6 +195,16 @@ export const WEBHOOK_HEADERS = {
 } as const;
 
 export const TIMESTAMP_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * A JSON Web Key, as it travels over the wire and into `crypto.subtle`.
+ *
+ * This is what `crypto.subtle.exportKey("jwk", ...)` hands back, plus `kid` —
+ * which the spec'd type omits but a JWKS needs, so a verifier can pick the
+ * right key out of the set. Derived rather than redeclared so it can't drift
+ * from the runtime's own shape.
+ */
+export type Jwk = webcrypto.JsonWebKey & { kid?: string };
 
 export function isTier(value: unknown): value is Tier {
   return typeof value === "string" && (TIERS as readonly string[]).includes(value);

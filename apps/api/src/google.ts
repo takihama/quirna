@@ -1,10 +1,11 @@
+import type { Jwk } from "@quirna/shared";
 import { config } from "./config";
 
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.com"]);
 const DEFAULT_JWKS_TTL_MS = 60 * 60_000;
 
-type GoogleJwk = JsonWebKey & { kid: string };
+type GoogleJwk = Jwk & { kid: string };
 
 let cachedKeys: { keys: GoogleJwk[]; expiresAt: number } | null = null;
 

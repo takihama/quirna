@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  # Also on main so the default branch has its own status, and so PRs opened
+  # later can compare against a known-good baseline.
+  push:
+    branches: [main]
+
+# A new push to a PR makes the in-flight run irrelevant; don't pay for it.
+# Runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # apps/mobile is excluded from the root tsconfig — it is Expo/React
+      # Native and needs expo/tsconfig.base plus its own "@/*" paths.
+      - name: Typecheck workspaces
+        run: bun run typecheck
+
+      - name: Typecheck mobile
+        run: bun run typecheck:mobile
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Verified to pass with no .env present: the suite builds its own SQLite
+      # state and binds throwaway localhost ports, so it needs no secrets and
+      # no external services.
+      - name: Run tests
+        run: bun test

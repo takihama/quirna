@@ -12,6 +12,7 @@
     "example:webhook": "bun run examples/src/webhook.ts",
     "example:approve": "bun run examples/src/approve-once.ts",
     "example:seed": "bun run examples/src/seed.ts",
+    "typecheck": "tsc --noEmit",
     "typecheck:mobile": "cd apps/mobile && bunx tsc --noEmit -p tsconfig.json",
     "mobile": "bun run apps/mobile/scripts/dev.ts",
     "test": "bun test"

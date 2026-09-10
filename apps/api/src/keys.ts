@@ -1,16 +1,17 @@
+import type { Jwk } from "@quirna/shared";
 import { config } from "./config";
 import { db } from "./db";
 import { nowIso } from "./ids";
 
 export type PlatformKey = {
   kid: string;
-  publicJwk: JsonWebKey;
+  publicJwk: Jwk;
   privateKey: CryptoKey;
 };
 
 let cached: PlatformKey | null = null;
 
-async function importPrivate(jwk: JsonWebKey): Promise<CryptoKey> {
+async function importPrivate(jwk: Jwk): Promise<CryptoKey> {
   return crypto.subtle.importKey("jwk", jwk, "Ed25519", true, ["sign"]);
 }
 
@@ -19,7 +20,7 @@ export async function getPlatformKey(): Promise<PlatformKey> {
 
   const envJwk = config.signingPrivateJwk;
   if (envJwk) {
-    const privateJwk = JSON.parse(envJwk) as JsonWebKey;
+    const privateJwk = JSON.parse(envJwk) as Jwk;
     const kid = config.signingKid;
     const privateKey = await importPrivate(privateJwk);
     const publicJwk = { ...privateJwk };
@@ -40,9 +41,9 @@ export async function getPlatformKey(): Promise<PlatformKey> {
   if (existing) {
     cached = {
       kid: existing.kid,
-      publicJwk: JSON.parse(existing.public_jwk) as JsonWebKey,
+      publicJwk: JSON.parse(existing.public_jwk) as Jwk,
       privateKey: await importPrivate(
-        JSON.parse(existing.private_jwk) as JsonWebKey,
+        JSON.parse(existing.private_jwk) as Jwk,
       ),
     };
     return cached;
@@ -82,7 +83,7 @@ export function signingInput(
   timestamp: string,
   eventId: string,
   body: string,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(`${timestamp}.${eventId}.${body}`);
 }
 
@@ -101,7 +102,7 @@ export async function signWebhook(
 }
 
 export async function verifyWebhookSignature(
-  publicJwk: JsonWebKey,
+  publicJwk: Jwk,
   timestamp: string,
   eventId: string,
   body: string,
