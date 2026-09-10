@@ -208,16 +208,26 @@ as of 2026-09-10:
 - GitHub App connected successfully once the callback had a real
   domain+443 to hit — confirms the step-8 diagnosis (GitHub redirecting to
   a blocked public IP:8000) was correct.
+- Cloudflare Access now sits in front of the Coolify panel (Zero Trust
+  Free plan) — proxy on, SSL/TLS Full (strict), three self-hosted Access
+  apps (GitHub webhook IP bypass, ACME challenge bypass, email-gated
+  root). Verified end to end: root redirects to the Access login (never
+  Coolify's), ACME path reaches the origin, and GitHub's own Recent
+  Deliveries log shows 4/4 real webhook deliveries succeeding past the
+  bypass rule. Full setup and verification detail in
+  `docs/production-launch-todo.md` §1 ("Coolify panel access control").
+  Zero Trust team name renamed from the auto-generated `dbboardly` to
+  `takihama` (cosmetic only, `<team>.cloudflareaccess.com` can't be
+  replaced with a fully custom domain — that's a Cloudflare platform
+  limit, not something to keep chasing).
 - Still open: UpCloud trial state itself hasn't been resolved (no attempt
-  made to get out of it — turned out unnecessary once 80/443 were
-  confirmed open and the domain path was used instead). `ufw` on the box
-  is inactive — the only firewall in effect is UpCloud's cloud firewall,
-  worth keeping in mind if/when out of trial and tightening the network
-  firewall further (e.g. restricting 443 to Cloudflare's IP ranges once
-  Access is in front of the panel).
-- Next session: apply Cloudflare Access in front of the Coolify panel —
-  full plan and exact policies in `docs/production-launch-todo.md` §1
-  ("Coolify panel access control"). Paused before this step at the user's
-  request (time constraint, not a technical blocker) — Free plan decided,
-  but Cloudflare's Zero Trust signup asks for a payment method even at
-  $0/mo, which needs the user present to enter.
+  made to get out of it — turned out unnecessary for reaching this point).
+  `ufw` on the box is inactive — the only firewall in effect is UpCloud's
+  cloud firewall. Worth resolving once out of trial: restrict port 443 to
+  Cloudflare's published IP ranges so the origin can't be reached directly
+  around Access (`85.9.193.19:443` is still open to anyone right now, only
+  masked by Access for requests that go through the `coolify.quirna.com`
+  hostname).
+- Next session: pick hosting/Dockerfiles for `apps/api` and
+  `apps/dashboard` on this same Coolify instance — see
+  `docs/production-launch-todo.md` §1 for the remaining items.

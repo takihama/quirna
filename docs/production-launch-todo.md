@@ -44,16 +44,12 @@ state of *this* provisioning run.
       once out of trial, tightening the UpCloud firewall to Cloudflare's
       IP ranges (see below) is the only network-level protection available
       — there's no OS-level firewall backing it up yet.
-- [ ] **Next session starts here**: finish locking down the Coolify panel
-      with Cloudflare Access (see "Coolify panel access control" below) —
-      free plan chosen (up to 50 users, self-hosted Access apps included),
-      but signup still requires entering a payment method even for $0/mo
-      (Cloudflare's own copy: "this step is still needed but you will not
-      be charged"). Paused 2026-09-10 at the user's request before that
-      step. Until this is done, `coolify.quirna.com` is reachable by
-      anyone who finds the hostname and only gated by the Coolify login —
-      acceptable short-term exposure (unlisted host, no indexing) but
-      should not stay open indefinitely.
+- [x] Locked down the Coolify panel with Cloudflare Access (see "Coolify
+      panel access control" below for the full setup and verification) —
+      Free plan (50 users, self-hosted Access apps included). `dbboardly`
+      auto-generated team name renamed to `takihama` for readability
+      (`takihama.cloudflareaccess.com`); purely cosmetic, no functional
+      change, confirmed working post-rename.
 - [ ] Pick hosting for `apps/api` (Bun runtime — Coolify + Docker on the
       VPS now the decided path, superseding the earlier "Fly/Railway/
       Render/VPS" open question)
@@ -84,42 +80,56 @@ state of *this* provisioning run.
       top of the plan depending on retention) but that's whole-disk
       snapshots, not a substitute for an app-level SQLite backup story
 
-### Coolify panel access control (planned, not yet applied)
+### Coolify panel access control (applied and verified, 2026-09-10)
 
-Decided 2026-09-10: Cloudflare Access (Zero Trust, Free plan — 50 users,
-self-hosted Access apps included) in front of `coolify.quirna.com`, rather
-than closing the port outright — GitHub still needs to reach the webhook
-routes directly, so a blanket IP-block isn't an option. Sequenced GitHub
-App connection *before* Access on purpose: fewer moving parts to debug if
-the App step failed again, and it's the harder failure mode to diagnose
-once Access is in the mix.
+Cloudflare Access (Zero Trust, Free plan — 50 users, self-hosted Access
+apps included) sits in front of `coolify.quirna.com`, rather than closing
+the port outright — GitHub still needs to reach the webhook routes
+directly, so a blanket IP-block wasn't an option. Sequenced GitHub App
+connection *before* Access on purpose: fewer moving parts to debug if the
+App step failed again, and it's the harder failure mode to diagnose once
+Access is in the mix.
 
-Steps to finish (all in the Cloudflare dashboard, `quirna.com` zone):
+What's live (Cloudflare dashboard, `quirna.com` zone):
 
-1. Flip the `coolify` DNS record from DNS-only (grey cloud) to Proxied
-   (orange cloud) — safe now that the Let's Encrypt cert is already issued
-   (HTTP-01 already validated once; don't need the grey-cloud window for
-   that anymore).
-2. SSL/TLS → Overview → mode **Full (strict)**. Doing this before step 1
-   avoids a redirect loop (Cloudflare talking HTTP to an origin that
-   force-redirects to HTTPS).
+1. `coolify` DNS record flipped from DNS-only (grey cloud) to Proxied
+   (orange cloud) — done after the Let's Encrypt cert was already issued,
+   so no HTTP-01 interference.
+2. SSL/TLS → Overview → mode **Full (strict)**. Set *before* flipping the
+   proxy on, to avoid a redirect loop (Cloudflare talking HTTP to an
+   origin that force-redirects to HTTPS). Verified: `ssl_verify_result: 0`
+   end to end, no loop.
 3. Zero Trust → Access → Applications, three self-hosted apps on the same
    `coolify.quirna.com` host (path-scoped rules win over the host-only
-   rule):
+   rule — confirmed by Cloudflare evaluating Bypass/Service-Auth policies
+   before anything else, regardless of creation order):
    - `coolify.quirna.com/webhooks/source/github` → policy **Bypass** →
      IP ranges: `192.30.252.0/22`, `185.199.108.0/22`, `140.82.112.0/20`,
      `143.55.64.0/20`, `2a0a:a440::/29`, `2606:50c0::/32` (GitHub's
-     published webhook ranges, from `api.github.com/meta` — re-fetch
-     before applying in case they've changed)
+     published webhook ranges, from `api.github.com/meta` — re-fetch if
+     touching this again, in case they've changed)
    - `coolify.quirna.com/.well-known/acme-challenge` → policy **Bypass** →
      Everyone (needed so cert renewal keeps working; skipping this makes
      the cert silently fail to renew in ~60 days)
    - `coolify.quirna.com` (root, no path) → policy **Allow** → Email:
      `danielcalderonuns@gmail.com`
-4. Verify: incognito load of `https://coolify.quirna.com` shows the
-   Cloudflare Access wall, never the Coolify login; a push to the repo
-   still triggers a deploy (proves the webhook bypass rule works, not just
-   that it was created).
+
+**Verification performed 2026-09-10** (don't skip this if touching Access
+config again — a misconfigured Bypass fails silently as "GitHub webhooks
+stopped working" days later, not as an obvious error):
+- Root (`/`) with no Access session → `302` to
+  `https://takihama.cloudflareaccess.com/cdn-cgi/access/login/...`, never
+  Coolify's own login. Confirms the panel is actually gated.
+- `/.well-known/acme-challenge/*` → reaches the origin (Coolify's own
+  `302` to `/login`, i.e. past Access entirely) — confirms cert renewal
+  won't silently break.
+- `/webhooks/source/github/events` → a request from a non-GitHub IP gets
+  blocked by Access with a `403` (correct — Bypass only lets through IPs
+  in the list, it's not a public route). The real test is GitHub's own
+  **Recent Deliveries** (`github.com/settings/apps/<app>/advanced`): 4/4
+  recent deliveries (`ping`, `installation.created`, `push`,
+  `pull_request.opened`) show green checkmarks — confirms GitHub's real
+  webhook traffic reaches Coolify past the Bypass rule.
 
 Route paths confirmed from Coolify's own `routes/webhooks.php` (prefix
 `webhooks`, per `RouteServiceProvider.php`) — the GitHub events endpoints
