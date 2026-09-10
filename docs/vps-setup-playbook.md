@@ -174,10 +174,15 @@ webhooks, and push-triggered deploys.
 - Buy on a registrar that sells at cost with integrated DNS — Cloudflare
   is a solid default (no markup, free DNS, free privacy protection).
 - Point A records at the server's IP for whatever subdomains you need.
-- Keep them **DNS-only (grey cloud)**, not proxied, while Coolify/Caddy is
+- Keep them **DNS-only (grey cloud)**, not proxied, while Coolify's proxy
+  (Traefik by default, not Caddy — confirmed by inspecting the TLS cert
+  served pre-domain, which came from Traefik's default self-signed CN) is
   issuing Let's Encrypt certificates — Cloudflare's proxy can interfere
   with the validation. Turn proxying on afterward if you want it, once TLS
-  is confirmed working.
+  is confirmed working. If you do turn proxying on to put Cloudflare
+  Access in front of the panel, do it *after* the cert is already issued
+  (HTTP-01 already validated once) and set SSL/TLS mode to **Full
+  (strict)** first, or you'll hit a redirect loop.
 - Set the domain as Coolify's own instance URL once it's live — this also
   gets you off `http://<IP>:8000` (unencrypted, exposed by raw port) onto
   a proper HTTPS panel URL, and unblocks any external-callback flow (like
@@ -186,19 +191,33 @@ webhooks, and push-triggered deploys.
 ## Part 2 — This run's status (quirna, `quirna-nyc1`)
 
 See `docs/production-launch-todo.md` §1 for the live checklist. Snapshot
-as of 2026-09-09:
+as of 2026-09-10:
 
 - Provider/region/plan/OS decided and server is up (UpCloud, US-NYC1, 2
   vCPU/4GB/50GB Premium, Ubuntu 24.04 LTS).
 - Coolify installed, admin account created, "This machine" added as the
   server.
-- **Stuck**: UpCloud account is in trial mode, can't edit the firewall,
-  port 8000 blocked externally. Using an SSH tunnel to reach the panel,
-  which is enough for normal dashboard use but **not enough to finish
-  connecting the GitHub App** (the manifest-conversion redirect needs
-  GitHub to reach the server directly).
-- Next session: resolve the UpCloud trial/billing state, or skip straight
-  to buying the domain and wiring up 443 (confirm whether 80/443 are
-  already open — this was mentioned as likely already fine, only 8000 was
-  missing) so the GitHub App and the Coolify panel itself move off the
-  raw-IP:8000 workaround entirely.
+- 80/443 confirmed open on the UpCloud cloud firewall (only 8000 was ever
+  blocked — the trial restriction described in step 6 above). The
+  workaround-vs-fix decision in that step resolved to the "fix" branch:
+  domain + 443 wired up, tunnel no longer needed for normal panel access.
+- `coolify.quirna.com` DNS-only → the server IP, Let's Encrypt cert issued
+  via Traefik automatically once the domain was set as Coolify's instance
+  URL (Settings → General → **URL** field — this Coolify version doesn't
+  call it "Instance's FQDN").
+- GitHub App connected successfully once the callback had a real
+  domain+443 to hit — confirms the step-8 diagnosis (GitHub redirecting to
+  a blocked public IP:8000) was correct.
+- Still open: UpCloud trial state itself hasn't been resolved (no attempt
+  made to get out of it — turned out unnecessary once 80/443 were
+  confirmed open and the domain path was used instead). `ufw` on the box
+  is inactive — the only firewall in effect is UpCloud's cloud firewall,
+  worth keeping in mind if/when out of trial and tightening the network
+  firewall further (e.g. restricting 443 to Cloudflare's IP ranges once
+  Access is in front of the panel).
+- Next session: apply Cloudflare Access in front of the Coolify panel —
+  full plan and exact policies in `docs/production-launch-todo.md` §1
+  ("Coolify panel access control"). Paused before this step at the user's
+  request (time constraint, not a technical blocker) — Free plan decided,
+  but Cloudflare's Zero Trust signup asks for a payment method even at
+  $0/mo, which needs the user present to enter.

@@ -12,7 +12,7 @@ build/submit.
 
 ## 1. Hosting & infra
 
-Status as of 2026-09-09 — see `docs/vps-setup-playbook.md` for the generic
+Status as of 2026-09-10 — see `docs/vps-setup-playbook.md` for the generic
 step-by-step (reusable for any future VPS, not just this one) and the exact
 state of *this* provisioning run.
 
@@ -21,33 +21,39 @@ state of *this* provisioning run.
       tier, Ubuntu 24.04 LTS
 - [x] SSH key `~/.ssh/quirna_upcloud` generated and working
 - [x] Coolify installed and admin account created
-- [ ] **Blocked: UpCloud account still in trial mode** — can't edit the
-      cloud firewall (port 8000 for the Coolify panel isn't open publicly;
-      80/443 reportedly already are — confirm). Workaround in use: SSH
-      tunnel (`ssh -i ~/.ssh/quirna_upcloud -L 8000:localhost:8000
-      root@<IP>`) to reach the panel at `http://localhost:8000`. This
-      breaks any flow that needs GitHub (or another external service) to
-      hit the server directly — confirmed blocking GitHub App creation
-      (the manifest-conversion callback times out against the blocked
-      public IP:8000). Resolve by either (a) getting UpCloud out of trial
-      so the firewall can be opened, or (b) skip the 8000 workaround
-      entirely and get the domain + 443 wired up first (see below) so
-      Coolify's own HTTPS URL is reachable instead of relying on
-      `localhost:8000`.
+- [x] 80/443 confirmed open publicly on the UpCloud cloud firewall (only
+      8000 is blocked — trial restriction). Confirmed 2026-09-10 by direct
+      port probe against the server IP.
 - [x] `quirna.com` bought on Cloudflare — active
-- [ ] **Next session starts here**: decide the subdomain for the Coolify
-      panel (`console.quirna.com` — already earmarked for the dashboard —
-      vs. a dedicated `coolify.quirna.com` to avoid clashing later) and
-      create the A record → server IP, **DNS-only / grey cloud** (not
-      proxied) so Coolify/Caddy can issue the Let's Encrypt cert without
-      interference
-- [ ] Set that domain as the Coolify instance URL (Settings → Instance
-      Settings) — confirm it loads over HTTPS without the SSH tunnel /
-      `:8000`
-- [ ] Retry connecting the GitHub App (source: only-select-repositories,
-      quirna repo only) once the domain/HTTPS is in place — this should
-      unblock the manifest-conversion callback that was failing against
-      the blocked public IP:8000
+- [x] Subdomain decided: `coolify.quirna.com` (kept `console.quirna.com`
+      free for the product dashboard, per the earmark below). A record →
+      server IP, DNS-only/grey cloud, created 2026-09-10.
+- [x] Domain set as the Coolify instance URL (Settings → General → URL —
+      this Coolify version calls the field "URL", not "Instance's FQDN").
+      Confirmed loading over HTTPS with a valid Let's Encrypt cert
+      (`coolify.quirna.com`, issued 2026-09-10, expires 2026-12-09), no
+      more dependency on the SSH tunnel / `:8000` for normal panel access.
+- [x] GitHub App connected 2026-09-10 (source: only-select-repositories,
+      quirna repo only) — the manifest-conversion callback went through
+      once the domain/443 was in place, confirming that was the blocker.
+      `installation_id` populated in Coolify's `github_apps` table.
+- [ ] **Blocked: UpCloud account still in trial mode** — cloud firewall
+      still can't be edited (port 8000 stays blocked; not an issue anymore
+      since the panel no longer needs it). Real remaining cost of trial
+      mode: `ufw` is inactive on the box itself (confirmed 2026-09-10), so
+      once out of trial, tightening the UpCloud firewall to Cloudflare's
+      IP ranges (see below) is the only network-level protection available
+      — there's no OS-level firewall backing it up yet.
+- [ ] **Next session starts here**: finish locking down the Coolify panel
+      with Cloudflare Access (see "Coolify panel access control" below) —
+      free plan chosen (up to 50 users, self-hosted Access apps included),
+      but signup still requires entering a payment method even for $0/mo
+      (Cloudflare's own copy: "this step is still needed but you will not
+      be charged"). Paused 2026-09-10 at the user's request before that
+      step. Until this is done, `coolify.quirna.com` is reachable by
+      anyone who finds the hostname and only gated by the Coolify login —
+      acceptable short-term exposure (unlisted host, no indexing) but
+      should not stay open indefinitely.
 - [ ] Pick hosting for `apps/api` (Bun runtime — Coolify + Docker on the
       VPS now the decided path, superseding the earlier "Fly/Railway/
       Render/VPS" open question)
@@ -64,15 +70,70 @@ state of *this* provisioning run.
       `QUIRNA_SITE_ORIGINS=https://quirna.com` on the API)
 - [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` on the API, and make sure
       that mailbox exists — the site prints the address
-- [ ] Decide TLS story — self-hosting via Coolify/Caddy, automatic via
-      Let's Encrypt once the domain points at the server
+- [x] Decide TLS story — self-hosting via Coolify's Traefik proxy,
+      automatic via Let's Encrypt now that the domain points at the server
+      (done for `coolify.quirna.com`; repeat per-service domain as each
+      one is added)
 - [ ] Once past trial: configure UpCloud's cloud firewall properly (22, 80,
       443 open; close 8000 back down — it was only ever a stopgap for
-      panel access before the domain existed)
+      panel access before the domain existed). Once Access is in front of
+      the panel, consider tightening 443 further to Cloudflare's IP ranges
+      only (see "Coolify panel access control" below)
 - [ ] Decide backup strategy for `data/quirna.sqlite` (see §2) — UpCloud
       offers automated disk-snapshot backups as a paid add-on (10-60% on
       top of the plan depending on retention) but that's whole-disk
       snapshots, not a substitute for an app-level SQLite backup story
+
+### Coolify panel access control (planned, not yet applied)
+
+Decided 2026-09-10: Cloudflare Access (Zero Trust, Free plan — 50 users,
+self-hosted Access apps included) in front of `coolify.quirna.com`, rather
+than closing the port outright — GitHub still needs to reach the webhook
+routes directly, so a blanket IP-block isn't an option. Sequenced GitHub
+App connection *before* Access on purpose: fewer moving parts to debug if
+the App step failed again, and it's the harder failure mode to diagnose
+once Access is in the mix.
+
+Steps to finish (all in the Cloudflare dashboard, `quirna.com` zone):
+
+1. Flip the `coolify` DNS record from DNS-only (grey cloud) to Proxied
+   (orange cloud) — safe now that the Let's Encrypt cert is already issued
+   (HTTP-01 already validated once; don't need the grey-cloud window for
+   that anymore).
+2. SSL/TLS → Overview → mode **Full (strict)**. Doing this before step 1
+   avoids a redirect loop (Cloudflare talking HTTP to an origin that
+   force-redirects to HTTPS).
+3. Zero Trust → Access → Applications, three self-hosted apps on the same
+   `coolify.quirna.com` host (path-scoped rules win over the host-only
+   rule):
+   - `coolify.quirna.com/webhooks/source/github` → policy **Bypass** →
+     IP ranges: `192.30.252.0/22`, `185.199.108.0/22`, `140.82.112.0/20`,
+     `143.55.64.0/20`, `2a0a:a440::/29`, `2606:50c0::/32` (GitHub's
+     published webhook ranges, from `api.github.com/meta` — re-fetch
+     before applying in case they've changed)
+   - `coolify.quirna.com/.well-known/acme-challenge` → policy **Bypass** →
+     Everyone (needed so cert renewal keeps working; skipping this makes
+     the cert silently fail to renew in ~60 days)
+   - `coolify.quirna.com` (root, no path) → policy **Allow** → Email:
+     `danielcalderonuns@gmail.com`
+4. Verify: incognito load of `https://coolify.quirna.com` shows the
+   Cloudflare Access wall, never the Coolify login; a push to the repo
+   still triggers a deploy (proves the webhook bypass rule works, not just
+   that it was created).
+
+Route paths confirmed from Coolify's own `routes/webhooks.php` (prefix
+`webhooks`, per `RouteServiceProvider.php`) — the GitHub events endpoints
+have no `auth` middleware (they're validated by HMAC signature instead),
+which is exactly why they need the bypass rather than being reachable by
+being logged in.
+
+**Known follow-up, not blocking**: proxying (orange cloud) hides the
+origin IP only for requests that go through Cloudflare's hostname. The
+origin (`85.9.193.19:443`) is still directly reachable and would bypass
+Access entirely if someone hit the IP or another hostname pointed at it
+directly. Closing that gap means restricting the UpCloud cloud firewall's
+port 443 to Cloudflare's published IP ranges — blocked on getting out of
+trial mode (see above).
 
 ## 2. Database
 
