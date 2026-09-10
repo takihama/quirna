@@ -412,6 +412,23 @@ CREATE TABLE IF NOT EXISTS waitlist (
 `);
     },
   },
+  {
+    // Webhook delivery used to be a single attempt. These track the retry
+    // loop: when the next attempt is due (NULL = nothing scheduled), when it
+    // finally landed, and whether we gave up. Rows that failed before this
+    // migration keep NULL everywhere and are not retried retroactively.
+    id: "013_callback_retry",
+    up(database) {
+      addColumn(database, "approval_requests", "callback_next_attempt_at", "TEXT");
+      addColumn(database, "approval_requests", "callback_delivered_at", "TEXT");
+      addColumn(
+        database,
+        "approval_requests",
+        "callback_exhausted",
+        "INTEGER NOT NULL DEFAULT 0",
+      );
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
