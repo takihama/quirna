@@ -12,11 +12,44 @@ build/submit.
 
 ## 1. Hosting & infra
 
-- [ ] Pick hosting for `apps/api` (Bun runtime — check platform support:
-      Fly.io, Railway, Render all work; plain Docker + any VPS works too)
-- [ ] Pick hosting for `apps/dashboard` (static-ish server, same platform
-      as API is simplest)
-- [ ] Write a `Dockerfile` (or platform-native build) for the API
+Status as of 2026-09-09 — see `docs/vps-setup-playbook.md` for the generic
+step-by-step (reusable for any future VPS, not just this one) and the exact
+state of *this* provisioning run.
+
+- [x] Provider chosen: UpCloud (see playbook for why over Hetzner)
+- [x] Server provisioned: `quirna-nyc1`, US-NYC1, 2 vCPU/4GB/50GB, Premium
+      tier, Ubuntu 24.04 LTS
+- [x] SSH key `~/.ssh/quirna_upcloud` generated and working
+- [x] Coolify installed and admin account created
+- [ ] **Blocked: UpCloud account still in trial mode** — can't edit the
+      cloud firewall (port 8000 for the Coolify panel isn't open publicly;
+      80/443 reportedly already are — confirm). Workaround in use: SSH
+      tunnel (`ssh -i ~/.ssh/quirna_upcloud -L 8000:localhost:8000
+      root@<IP>`) to reach the panel at `http://localhost:8000`. This
+      breaks any flow that needs GitHub (or another external service) to
+      hit the server directly — confirmed blocking GitHub App creation
+      (the manifest-conversion callback times out against the blocked
+      public IP:8000). Resolve by either (a) getting UpCloud out of trial
+      so the firewall can be opened, or (b) skip the 8000 workaround
+      entirely and get the domain + 443 wired up first (see below) so
+      Coolify's own HTTPS URL is reachable instead of relying on
+      `localhost:8000`.
+- [ ] Buy `quirna.com` on Cloudflare (registrar chosen; not yet purchased)
+- [ ] Point a DNS A record (`console.quirna.com` or similar) at the server
+      IP, **DNS-only / grey cloud** (not proxied) so Coolify/Caddy can
+      issue the Let's Encrypt cert without interference
+- [ ] Set that domain as the Coolify instance URL — this should also
+      unblock the GitHub App flow (see above)
+- [ ] Retry connecting the GitHub App (source: only-select-repositories,
+      quirna repo only) once the domain/HTTPS is in place
+- [ ] Pick hosting for `apps/api` (Bun runtime — Coolify + Docker on the
+      VPS now the decided path, superseding the earlier "Fly/Railway/
+      Render/VPS" open question)
+- [ ] Pick hosting for `apps/dashboard` (same Coolify instance, separate
+      resource)
+- [ ] Write a `Dockerfile` (or platform-native build) for the API — note:
+      repo already has Docker setup per recent `chore(infra): Dockerize
+      api/dashboard/site` commit, confirm it's what Coolify will build from
 - [ ] Point `apps.quirna.com` (or similar) DNS at the API once quirna.com
       is bought
 - [ ] Point `console.quirna.com` (or similar) at the dashboard
@@ -25,7 +58,15 @@ build/submit.
       `QUIRNA_SITE_ORIGINS=https://quirna.com` on the API)
 - [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` on the API, and make sure
       that mailbox exists — the site prints the address
-- [ ] Decide TLS story (most PaaS handle this; confirm if self-hosting)
+- [ ] Decide TLS story — self-hosting via Coolify/Caddy, automatic via
+      Let's Encrypt once the domain points at the server
+- [ ] Once past trial: configure UpCloud's cloud firewall properly (22, 80,
+      443 open; close 8000 back down — it was only ever a stopgap for
+      panel access before the domain existed)
+- [ ] Decide backup strategy for `data/quirna.sqlite` (see §2) — UpCloud
+      offers automated disk-snapshot backups as a paid add-on (10-60% on
+      top of the plan depending on retention) but that's whole-disk
+      snapshots, not a substitute for an app-level SQLite backup story
 
 ## 2. Database
 
