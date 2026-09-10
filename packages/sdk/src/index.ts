@@ -3,6 +3,7 @@ import {
   WEBHOOK_HEADERS,
   type Approval,
   type CreateApprovalInput,
+  type Jwk,
   type WebhookBody,
 } from "@quirna/shared";
 
@@ -89,7 +90,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export type Jwks = { keys: JsonWebKey[] };
+export type Jwks = { keys: Jwk[] };
 
 export async function fetchJwks(baseUrl: string): Promise<Jwks> {
   const res = await fetch(new URL("/v1/.well-known/jwks.json", baseUrl));

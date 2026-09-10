@@ -1,4 +1,7 @@
 {
+  // apps/mobile is Expo/React Native and typechecks against its own tsconfig
+  // (expo/tsconfig.base + "@/*" paths). Run it with `bun run typecheck:mobile`.
+  "exclude": ["node_modules", "apps/mobile"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],

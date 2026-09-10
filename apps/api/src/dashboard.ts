@@ -205,7 +205,7 @@ async function dispatchDashboard(
   if (req.method === "PATCH" && groupPath) {
     const current = db
       .query(`SELECT name FROM groups WHERE id = ? AND org_id = ?`)
-      .get(groupPath[1], orgId) as { name: string } | undefined;
+      .get(groupPath[1]!, orgId) as { name: string } | undefined;
     if (!current) return error("not found", 404);
     const result = renameGroup(
       orgId,
@@ -264,7 +264,7 @@ async function dispatchDashboard(
   if (req.method === "POST" && reenroll) {
     const user = db
       .query(`SELECT id, email FROM users WHERE id = ? AND org_id = ?`)
-      .get(reenroll[1], orgId) as { id: string; email: string } | undefined;
+      .get(reenroll[1]!, orgId) as { id: string; email: string } | undefined;
     if (!user) return error("not found", 404);
     try {
       const enroll = await deliverEnrollLink(user.id, user.email);
