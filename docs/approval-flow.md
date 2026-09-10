@@ -168,7 +168,9 @@ Webhook body (timeouts are mapped to `decision: "rejected"`):
 }
 ```
 
-Headers: `x-quirna-signature`, `x-quirna-timestamp`, `x-quirna-event-id`, `x-quirna-key-id`. Verify with `verifyCallback(rawBody, headers, jwksOrUrl)` against `GET /v1/.well-known/jwks.json` (Ed25519, ±5 min timestamp skew). Delivery is a single attempt; there is no retry loop.
+Headers: `x-quirna-signature`, `x-quirna-timestamp`, `x-quirna-event-id`, `x-quirna-key-id`. Verify with `verifyCallback(rawBody, headers, jwksOrUrl)` against `GET /v1/.well-known/jwks.json` (Ed25519, ±5 min timestamp skew).
+
+**Delivery and retries** (`apps/api/src/callbacks.ts`): the first attempt fires as soon as the request turns terminal. A non-2xx response, a network error, or a 10s timeout counts as a failure and schedules the next attempt with growing backoff — 30s, 2m, 10m, 30m, 1h, 2h — for **7 attempts over ~3h45m**, after which the webhook is marked exhausted and not retried. The 10s poll loop in `index.ts` picks up due retries (`dueCallbackRetries()`). Every attempt carries the **same `event_id`** (`<approval_id>:<decided_at>`) with a fresh timestamp and signature, so receivers should dedupe on `event_id` and answer 2xx quickly. The audit log records `callback_attempted` / `callback_failed` (with `attempt` and `next_attempt_at`) / `callback_succeeded` / `callback_exhausted` per request; the row itself keeps `callback_attempts`, `callback_next_attempt_at`, `callback_delivered_at`, `callback_exhausted`.
 
 ```mermaid
 flowchart TB

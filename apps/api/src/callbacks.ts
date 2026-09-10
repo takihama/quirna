@@ -4,8 +4,9 @@ import {
   type Approval,
   type WebhookBody,
 } from "@quirna/shared";
+import { rowToApproval } from "./approvals";
 import { audit } from "./audit";
-import { db } from "./db";
+import { db, type ApprovalRow } from "./db";
 import { nowIso } from "./ids";
 import { signWebhook } from "./keys";
 import { pathGroupIds } from "./policy";
@@ -14,8 +15,113 @@ function decisionOf(approval: Approval): "approved" | "rejected" {
   return approval.status === "approved" ? "approved" : "rejected";
 }
 
+/**
+ * Wait before each retry, indexed by how many attempts have already failed.
+ * Attempt 1 fires as soon as the request turns terminal; attempt N+1 waits
+ * `RETRY_DELAYS_MS[N-1]`. Once the list is spent the webhook is exhausted —
+ * roughly 3h45m of trying in total, enough to ride out a deploy or an
+ * outage on the customer's side without holding the event forever.
+ */
+export const RETRY_DELAYS_MS = [
+  30_000,
+  2 * 60_000,
+  10 * 60_000,
+  30 * 60_000,
+  60 * 60_000,
+  2 * 60 * 60_000,
+];
+export const MAX_CALLBACK_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
+
+/** How long one delivery may hang before it counts as failed. */
+const CALLBACK_TIMEOUT_MS = 10_000;
+
+type CallbackState = Pick<
+  ApprovalRow,
+  "callback_attempts" | "callback_delivered_at" | "callback_exhausted"
+>;
+
+function callbackState(approvalId: string): CallbackState | undefined {
+  return db
+    .query(
+      `SELECT callback_attempts, callback_delivered_at, callback_exhausted
+       FROM approval_requests WHERE id = ?`,
+    )
+    .get(approvalId) as CallbackState | undefined;
+}
+
+/**
+ * Records a failed attempt: schedules the next one per `RETRY_DELAYS_MS`, or
+ * marks the webhook exhausted when there are none left. The event_id stays
+ * the same across attempts so the receiver can dedupe.
+ */
+function scheduleRetry(
+  approval: Approval,
+  attempts: number,
+  reason: Record<string, unknown>,
+): void {
+  const delay = RETRY_DELAYS_MS[attempts - 1];
+  if (delay === undefined) {
+    db.query(
+      `UPDATE approval_requests
+       SET callback_exhausted = 1, callback_next_attempt_at = NULL
+       WHERE id = ?`,
+    ).run(approval.id);
+    audit(approval.org_id, "callback_failed", { attempt: attempts, ...reason }, approval.id);
+    audit(approval.org_id, "callback_exhausted", { attempts }, approval.id);
+    return;
+  }
+  const nextAttemptAt = new Date(Date.now() + delay).toISOString();
+  db.query(
+    `UPDATE approval_requests SET callback_next_attempt_at = ? WHERE id = ?`,
+  ).run(nextAttemptAt, approval.id);
+  audit(
+    approval.org_id,
+    "callback_failed",
+    { attempt: attempts, next_attempt_at: nextAttemptAt, ...reason },
+    approval.id,
+  );
+}
+
+/**
+ * Webhooks whose next attempt is due. Each row is claimed (its schedule
+ * cleared) before being returned, so an attempt still in flight when the
+ * next poll tick runs is not fired a second time — a failed attempt puts a
+ * fresh schedule back via `scheduleRetry`.
+ */
+export function dueCallbackRetries(now = nowIso()): Approval[] {
+  const rows = db
+    .query(
+      `SELECT * FROM approval_requests
+       WHERE callback_next_attempt_at IS NOT NULL
+         AND callback_next_attempt_at <= ?
+         AND callback_delivered_at IS NULL
+         AND callback_exhausted = 0`,
+    )
+    .all(now) as ApprovalRow[];
+  const due: Approval[] = [];
+  for (const row of rows) {
+    const claimed = db
+      .query(
+        `UPDATE approval_requests SET callback_next_attempt_at = NULL
+         WHERE id = ? AND callback_next_attempt_at = ?`,
+      )
+      .run(row.id, row.callback_next_attempt_at);
+    if (claimed.changes === 0) continue;
+    due.push(rowToApproval(row));
+  }
+  return due;
+}
+
+/**
+ * One delivery attempt. Called when a request turns terminal and again by
+ * the poll loop for every due retry. A non-2xx response, a network error or
+ * a timeout all count as a failure and schedule the next attempt; a webhook
+ * that already landed or was given up on is left alone.
+ */
 export async function deliverCallback(approval: Approval): Promise<void> {
   if (!approval.callback_url) return;
+  const state = callbackState(approval.id);
+  if (!state || state.callback_delivered_at || state.callback_exhausted) return;
 
   const eventId = approval.id + ":" + (approval.decided_at ?? nowIso());
   const timestamp = nowIso();
@@ -36,10 +142,16 @@ export async function deliverCallback(approval: Approval): Promise<void> {
   const raw = JSON.stringify(body);
   const { kid, signature } = await signWebhook(timestamp, eventId, raw);
 
+  const attempts = state.callback_attempts + 1;
   db.query(
-    `UPDATE approval_requests SET callback_attempts = callback_attempts + 1 WHERE id = ?`,
-  ).run(approval.id);
-  audit(approval.org_id, "callback_attempted", { event_id: eventId }, approval.id);
+    `UPDATE approval_requests SET callback_attempts = ? WHERE id = ?`,
+  ).run(attempts, approval.id);
+  audit(
+    approval.org_id,
+    "callback_attempted",
+    { event_id: eventId, attempt: attempts },
+    approval.id,
+  );
 
   try {
     const res = await fetch(approval.callback_url, {
@@ -52,24 +164,29 @@ export async function deliverCallback(approval: Approval): Promise<void> {
         [WEBHOOK_HEADERS.keyId]: kid,
       },
       body: raw,
+      // Cast: @types/bun and the ESNext lib each declare their own
+      // AbortSignal and disagree on `onabort`; the runtime object is the same.
+      signal: AbortSignal.timeout(CALLBACK_TIMEOUT_MS) as unknown as RequestInit["signal"],
     });
     if (!res.ok) {
-      audit(
-        approval.org_id,
-        "callback_failed",
-        { status: res.status },
-        approval.id,
-      );
+      scheduleRetry(approval, attempts, { status: res.status });
       return;
     }
-    audit(approval.org_id, "callback_succeeded", { event_id: eventId }, approval.id);
-  } catch (error) {
+    db.query(
+      `UPDATE approval_requests
+       SET callback_delivered_at = ?, callback_next_attempt_at = NULL
+       WHERE id = ?`,
+    ).run(nowIso(), approval.id);
     audit(
       approval.org_id,
-      "callback_failed",
-      { error: error instanceof Error ? error.message : "unknown" },
+      "callback_succeeded",
+      { event_id: eventId, attempt: attempts },
       approval.id,
     );
+  } catch (error) {
+    scheduleRetry(approval, attempts, {
+      error: error instanceof Error ? error.message : "unknown",
+    });
   }
 }
 

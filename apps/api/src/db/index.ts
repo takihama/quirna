@@ -89,6 +89,9 @@ export type ApprovalRow = {
   timeout_at: string;
   event_id: string | null;
   callback_attempts: number;
+  callback_next_attempt_at: string | null;
+  callback_delivered_at: string | null;
+  callback_exhausted: number;
   created_at: string;
   decided_at: string | null;
   decided_by: string | null;

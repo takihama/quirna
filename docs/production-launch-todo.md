@@ -90,14 +90,15 @@ build/submit.
 
 ## 6. Reliability gaps found in the code
 
-- [ ] **Webhook delivery has no retry.** `apps/api/src/callbacks.ts
-      deliverCallback` makes exactly one attempt; a transient failure on
-      the customer's endpoint is logged (`callback_failed`) and never
-      retried. For a compliance/SOC2 buyer this is a real gap — add a
-      retry queue with backoff (even a simple "retry N times over M
-      minutes" beats zero retries) before pitching this as reliable infra
+- [x] **Webhook delivery has no retry.** Done 2026-09-10: `deliverCallback`
+      retries with backoff (30s, 2m, 10m, 30m, 1h, 2h — 7 attempts over
+      ~3h45m) driven by the 10s poll loop, same `event_id` on every attempt,
+      10s per-attempt timeout. Migration `013_callback_retry`. See
+      `docs/approval-flow.md` "Delivery and retries"
 - [ ] No dead-letter/alerting when a webhook exhausts retries — decide how
-      the org finds out ("Systems" page badge? email?)
+      the org finds out ("Systems" page badge? email?). The data is there
+      now: `callback_exhausted = 1` on the row and a `callback_exhausted`
+      audit event; only the surfacing is missing
 - [ ] No rate-limit alerting/dashboarding — limits exist
       (`QUIRNA_API_KEY_RATE_LIMIT`, `QUIRNA_SLACK_RATE_LIMIT`) but nothing
       surfaces when an org is getting throttled

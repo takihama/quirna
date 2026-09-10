@@ -1,5 +1,5 @@
 import { dueReminders, expireTimeouts } from "./approvals";
-import { deliverCallback, notifyPush } from "./callbacks";
+import { deliverCallback, dueCallbackRetries, notifyPush } from "./callbacks";
 import { config } from "./config";
 import { handle } from "./routes";
 import { getPlatformKey } from "./keys";
@@ -18,6 +18,10 @@ setInterval(() => {
   // "Remind outstanding approvers": one more push at half of the window.
   for (const approval of dueReminders()) {
     void notifyPush(approval);
+  }
+  // Webhooks that failed earlier and are due for another go.
+  for (const approval of dueCallbackRetries()) {
+    void deliverCallback(approval);
   }
 }, 10_000);
 
