@@ -95,10 +95,6 @@ build/submit.
       ~3h45m) driven by the 10s poll loop, same `event_id` on every attempt,
       10s per-attempt timeout. Migration `013_callback_retry`. See
       `docs/approval-flow.md` "Delivery and retries"
-- [ ] No dead-letter/alerting when a webhook exhausts retries — decide how
-      the org finds out ("Systems" page badge? email?). The data is there
-      now: `callback_exhausted = 1` on the row and a `callback_exhausted`
-      audit event; only the surfacing is missing
 - [ ] No rate-limit alerting/dashboarding — limits exist
       (`QUIRNA_API_KEY_RATE_LIMIT`, `QUIRNA_SLACK_RATE_LIMIT`) but nothing
       surfaces when an org is getting throttled
