@@ -34,14 +34,20 @@ state of *this* provisioning run.
       entirely and get the domain + 443 wired up first (see below) so
       Coolify's own HTTPS URL is reachable instead of relying on
       `localhost:8000`.
-- [ ] Buy `quirna.com` on Cloudflare (registrar chosen; not yet purchased)
-- [ ] Point a DNS A record (`console.quirna.com` or similar) at the server
-      IP, **DNS-only / grey cloud** (not proxied) so Coolify/Caddy can
-      issue the Let's Encrypt cert without interference
-- [ ] Set that domain as the Coolify instance URL — this should also
-      unblock the GitHub App flow (see above)
+- [x] `quirna.com` bought on Cloudflare — active
+- [ ] **Next session starts here**: decide the subdomain for the Coolify
+      panel (`console.quirna.com` — already earmarked for the dashboard —
+      vs. a dedicated `coolify.quirna.com` to avoid clashing later) and
+      create the A record → server IP, **DNS-only / grey cloud** (not
+      proxied) so Coolify/Caddy can issue the Let's Encrypt cert without
+      interference
+- [ ] Set that domain as the Coolify instance URL (Settings → Instance
+      Settings) — confirm it loads over HTTPS without the SSH tunnel /
+      `:8000`
 - [ ] Retry connecting the GitHub App (source: only-select-repositories,
-      quirna repo only) once the domain/HTTPS is in place
+      quirna repo only) once the domain/HTTPS is in place — this should
+      unblock the manifest-conversion callback that was failing against
+      the blocked public IP:8000
 - [ ] Pick hosting for `apps/api` (Bun runtime — Coolify + Docker on the
       VPS now the decided path, superseding the earlier "Fly/Railway/
       Render/VPS" open question)
