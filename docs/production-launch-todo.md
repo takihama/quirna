@@ -331,10 +331,12 @@ Agreement is ever signed.
       decide "free during early access" and say so somewhere
 - [x] **How billing will work is decided** — see
       [`docs/adr/0009-monetizacion-y-cuenta-apple.md`](./adr/0009-monetizacion-y-cuenta-apple.md).
-      Charged on the web Console via merchant of record (Lemon Squeezy or
-      Paddle; **not** Polar — it pays out via Stripe Connect, unsupported in
-      Argentina), never via Apple IAP. Nothing to build until there is a
-      paying customer
+      Charged on the web Console via merchant of record, never via Apple
+      IAP. **Polar** is the candidate — corrected 2026-09-11: an earlier
+      version of this line ruled it out over a Stripe Connect payout claim
+      that turned out to be false (Polar uses Connect *Express*, and
+      Argentina is on its supported list). It is the only one of the three
+      whose Argentina payout is confirmed in official docs
 - [ ] Hard rule for `apps/mobile` once billing exists: no prices, no
       subscribe button, no link to checkout in the iOS app — login only.
       Breaking this is an App Review rejection

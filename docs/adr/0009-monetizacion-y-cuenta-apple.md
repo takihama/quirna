@@ -89,10 +89,19 @@ Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
 - **Regla dura en `apps/mobile`**: la app de iOS no menciona precios, no tiene
   botón de suscripción y no linkea al checkout. Solo login. Romper esto es
   rechazo en App Review.
-- **Polar queda descartado** pese a ser buen candidato: paga vía Stripe
-  Connect, que tampoco soporta payouts a Argentina. Quedan **Lemon Squeezy**
-  (gira por Wise/PayPal) y **Paddle**. Verificar la lista de países en el
-  onboarding antes de construir nada encima — cambian.
+- **Corrección (2026-09-11): Polar NO está descartado.** La versión original
+  de este ADR decía que Polar quedaba afuera porque "paga vía Stripe Connect,
+  que tampoco soporta payouts a Argentina". Eso era una inferencia, no un
+  hecho, y es falso: Polar usa Stripe Connect **Express**, cuya cobertura es
+  mucho más amplia (~120 países), y Argentina figura explícitamente en su
+  lista de países soportados
+  (https://polar.sh/docs/merchant-of-record/supported-countries, verificado
+  2026-09-11). De los tres candidatos es el único cuyo payout a Argentina se
+  puede confirmar contra documentación oficial: la página de "200+ países" de
+  Paddle es de **compradores**, no de vendedores, y la elegibilidad del seller
+  pasa por KYC manual; Lemon Squeezy paga a 79 países por banco y 200+ por
+  PayPal, sin confirmación para Argentina. Sigue valiendo el consejo de
+  verificar en el onboarding antes de construir encima — las listas cambian.
 - **El merchant of record cobra más** (~5% vs ~3% de Stripe) y eso es
   deliberado: a cambio emite la factura al cliente y absorbe IVA/sales tax de
   cada país, que es justo lo que un titular sin estructura no puede resolver.
