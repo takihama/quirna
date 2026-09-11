@@ -214,6 +214,13 @@ Coolify API token can't read them back):
 
 ## 4. Mobile app distribution
 
+Apple account decisions live in
+[`docs/adr/0009-monetizacion-y-cuenta-apple.md`](./adr/0009-monetizacion-y-cuenta-apple.md):
+individual (not organization — D-U-N-S takes weeks), paid Developer Program
+when push gets wired to the API (the free tier cannot do APNs at all, and its
+provisioning profiles expire every 7 days), and only the *Free* Applications
+Agreement is ever signed.
+
 - [ ] Because the bundle id/scheme just changed (`com.takihama.quirna`,
       `quirna://`), re-run `eas init` / confirm the EAS project id in
       `apps/mobile/app.json` still matches after the rename
@@ -265,8 +272,18 @@ Coolify API token can't read them back):
 - [ ] Privacy Policy — same
 - [ ] Decide pricing/billing model before public divulgación, or explicitly
       decide "free during early access" and say so somewhere
-- [ ] If billing: no Stripe integration exists yet — scope it separately,
-      don't block launch on it if early access is free
+- [x] **How billing will work is decided** — see
+      [`docs/adr/0009-monetizacion-y-cuenta-apple.md`](./adr/0009-monetizacion-y-cuenta-apple.md).
+      Charged on the web Console via merchant of record (Lemon Squeezy or
+      Paddle; **not** Polar — it pays out via Stripe Connect, unsupported in
+      Argentina), never via Apple IAP. Nothing to build until there is a
+      paying customer
+- [ ] Hard rule for `apps/mobile` once billing exists: no prices, no
+      subscribe button, no link to checkout in the iOS app — login only.
+      Breaking this is an App Review rejection
+- [ ] When billing lands: entitlement is server-side on the Organization
+      (`plan`, `status`, limits) and checked in `apps/api` — never an
+      `isPro` check in the mobile UI
 
 ## 8. Observability
 
