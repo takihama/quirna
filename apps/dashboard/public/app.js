@@ -2,9 +2,13 @@
    "Quirna Desktop.dc.html" against the real API. No build step: state +
    render functions, event delegation on #root. See docs/adr/0002-desktop-console.md. */
 
+// localStorage wins first so a manual override (devtools) still lets you
+// point this dashboard at a different API during dev/testing; otherwise use
+// what the server injected (see apps/dashboard/src/index.ts), falling back
+// to local dev's default only if neither is set.
 const API =
-  window.QUIRNA_API_URL ??
   localStorage.getItem("quirna_api_url") ??
+  window.QUIRNA_API_URL ??
   "http://127.0.0.1:3000";
 
 const GOOGLE_CLIENT_ID = window.QUIRNA_GOOGLE_CLIENT_ID ?? "";
