@@ -1,10 +1,15 @@
 import { DEFAULT_ORG_SETTINGS, type OrgSettings } from "@quirna/shared";
 import { db } from "./db";
 import { nowIso } from "./ids";
+import { hasFeature } from "./plans";
 
 const ESCALATIONS: OrgSettings["escalation"][] = ["nothing", "group_owner", "security_channel"];
 
-/** Stored document merged over the defaults so new keys always have a value. */
+/**
+ * Stored document merged over the defaults so new keys always have a value.
+ * Paid-tier settings read as off when the plan no longer includes them, so
+ * an org that cancels does not keep a toggle it can no longer switch on.
+ */
 export function getOrgSettings(orgId: string): OrgSettings {
   const row = db
     .query(`SELECT settings FROM org_settings WHERE org_id = ?`)
@@ -12,7 +17,9 @@ export function getOrgSettings(orgId: string): OrgSettings {
   if (!row) return { ...DEFAULT_ORG_SETTINGS, environments: [...DEFAULT_ORG_SETTINGS.environments] };
   try {
     const parsed = JSON.parse(row.settings) as Partial<OrgSettings>;
-    return sanitize({ ...DEFAULT_ORG_SETTINGS, ...parsed });
+    const settings = sanitize({ ...DEFAULT_ORG_SETTINGS, ...parsed });
+    if (settings.sso_only && !hasFeature(orgId, "sso")) settings.sso_only = false;
+    return settings;
   } catch {
     return { ...DEFAULT_ORG_SETTINGS };
   }

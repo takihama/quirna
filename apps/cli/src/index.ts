@@ -168,6 +168,9 @@ if (command === "seed") {
       id: string;
       name: string;
     });
+  // The canvas org has four approvers and seven policies — a Team-plan
+  // shape — so put it on Team, or the Console would show it over every limit.
+  await admin("/v1/admin/orgs/plan", { org_id: org.id, plan: "team", plan_status: "active" });
 
   const group = async (name: string, purpose: string) =>
     (await admin("/v1/admin/groups", { org_id: org.id, name, purpose })) as { id: string };

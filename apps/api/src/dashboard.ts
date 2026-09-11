@@ -37,6 +37,7 @@ import { listForOrg } from "./approvals";
 import { db, type ApiKeyRow } from "./db";
 import { error, json } from "./http";
 import { nowIso } from "./ids";
+import { checkLimit, getPlan, requireFeature, usageSummary } from "./plans";
 import { conditionOpOf, normalizePaths, tierOf } from "./policy";
 import { getOrgSettings, updateOrgSettings } from "./settings";
 
@@ -99,6 +100,11 @@ async function dispatchDashboard(
     return json({ settings: getOrgSettings(orgId) });
   }
 
+  /** What the org is on and how much of it is used — the Billing tab's data. */
+  if (req.method === "GET" && url.pathname === "/v1/dashboard/plan") {
+    return json({ plan: getPlan(orgId), usage: usageSummary(orgId) });
+  }
+
   /** Organizations this email belongs to — powers "Switch organization". */
   if (req.method === "GET" && url.pathname === "/v1/dashboard/orgs") {
     const orgs = db
@@ -143,6 +149,16 @@ async function dispatchDashboard(
     if (!paths.length && !groupId) return error("group is required", 400);
     for (const line of paths.flat()) {
       if (!requireGroupId(orgId, line.group_id)) return error("group not found", 404);
+    }
+    // Replacing the Policy for an existing (kind, environment) is an edit;
+    // only a new pair takes a slot on the ladder.
+    const environment = str("environment").trim();
+    const replacing = db
+      .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ?`)
+      .get(orgId, kind, environment);
+    if (!replacing) {
+      const slot = checkLimit(orgId, "policies");
+      if (!slot.allowed) return error(slot.error, slot.status);
     }
     const created = upsertKindPolicy(
       orgId,
@@ -247,6 +263,16 @@ async function dispatchDashboard(
     if (!email) return error("email is required", 400);
     const role = isUserRole(body.role) ? body.role : "approver";
     const name = str("name").trim();
+    // A seat is taken by a new person who may decide, or by re-inviting a
+    // viewer/auditor into a deciding role. Re-inviting an approver is free.
+    const existing = db
+      .query(`SELECT role FROM users WHERE org_id = ? AND email = ?`)
+      .get(orgId, email) as { role: string | null } | undefined;
+    const takesSeat = canApprove(role) && (!existing || !canApprove(existing.role));
+    if (takesSeat) {
+      const seat = checkLimit(orgId, "approvers");
+      if (!seat.allowed) return error(seat.error, seat.status);
+    }
     const result = createInvite(orgId, email, { role, name: name || undefined });
     const groupIds = groupIdsFrom(orgId, body);
     if ("error" in groupIds) return error(groupIds.error, 404);
@@ -374,6 +400,10 @@ async function dispatchDashboard(
   }
 
   if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {
+    if (body.sso_only === true) {
+      const sso = requireFeature(orgId, "sso");
+      if ("error" in sso) return error(sso.error, sso.status);
+    }
     return json({ settings: updateOrgSettings(orgId, body) });
   }
 
@@ -613,5 +643,7 @@ function overview(
     systems: perms.admin ? listSystems(orgId) : [],
     settings: getOrgSettings(orgId),
     allowlist,
+    plan: getPlan(orgId),
+    usage: usageSummary(orgId),
   };
 }

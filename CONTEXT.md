@@ -119,3 +119,7 @@ _Avoid_: OTP, password (informal), device passcode (the phone’s own unlock)
 **Hold to confirm**:
 The press-and-hold (900 ms) gesture on Approve / Reject that starts biometric verification. Releasing early cancels; nothing is sent before verification succeeds.
 _Avoid_: Long press (informal), swipe
+
+**Plan**:
+The rung of the ladder an Organization is on — Free (3 Approvers, 1 Kind Policy, 100 requests per rolling 30 days) or Team (USD 18 per Approver per month, unlimited, plus signed export and SSO). Priced per Approver, never per request. Entitlements are decided only in `apps/api` (`plans.ts`); the Console and the phone display them, never check them. A canceled Team subscription applies Free limits; `past_due` keeps Team limits and never blocks a request.
+_Avoid_: Tier (that is risk level), subscription (that is Polar's object), pro/premium
