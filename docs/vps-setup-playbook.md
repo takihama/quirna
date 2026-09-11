@@ -316,22 +316,27 @@ config problem and retrying blindly.
 - `quirna-api` boots clean and `/health` returns `{"ok":true}` (confirmed
   over plain HTTP and over HTTPS with cert verification skipped, since the
   real cert wasn't up yet at that point).
-- **Not yet confirmed**: real Let's Encrypt certs for `api.`, `console.`,
-  and root `quirna.com` — blocked by the rate limit + LE incident above.
-  Next session: check `docker logs coolify-proxy | grep -i acme` for
-  fresh (non-rate-limited) attempts, redeploy each app once if clean, and
-  verify with `openssl s_client -connect <host>:443 -servername <host> |
-  openssl x509 -noout -issuer` (should say Let's Encrypt, not `TRAEFIK
-  DEFAULT CERT`).
+- **Resolved 2026-09-11**: real Let's Encrypt certs confirmed for all three
+  domains once the rate limit window cleared and the LE incident above
+  resolved itself — no config change needed on our end. Verified via
+  `openssl s_client -connect <host>:443 -servername <host> | openssl x509
+  -noout -issuer -dates`:
+  - `api.quirna.com` — issuer `Let's Encrypt (CN=YR2)`, issued 2026-09-11,
+    expires 2026-12-10
+  - `console.quirna.com` — issuer `Let's Encrypt (CN=YR1)`, issued
+    2026-09-11, expires 2026-12-10
+  - `quirna.com` — issuer `Let's Encrypt (CN=YR2)`, issued 2026-09-11,
+    expires 2026-12-10
 - Slack app created for production via manifest import
   (`docs/slack-app-manifest.json`) rather than the old dev flow — the dev
   Slack app (from `scripts/slack-oauth-setup.sh`) was deleted in the
   process; recreating it is tracked as Linear ZUR-16 (low priority, local
   dev only, doesn't block prod).
   **Still pending**: Slack's Event Subscriptions and Interactivity request
-  URLs need to be (re)confirmed in the Slack app config once
-  `api.quirna.com` has a trusted cert — Slack's URL verification handshake
-  will fail against a self-signed cert.
+  URLs need to be (re)confirmed in the Slack app config now that
+  `api.quirna.com` has a trusted cert (Slack's URL verification handshake
+  fails against a self-signed cert, so this was blocked until the cert
+  landed on 2026-09-11).
 - Google OAuth: new Google Cloud project (`quirna`, project number
   `940250473275`), OAuth consent screen (External), one Web application
   OAuth Client ID — no client secret needed (Google Identity Services /
