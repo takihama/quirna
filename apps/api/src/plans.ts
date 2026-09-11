@@ -1,5 +1,8 @@
 import { canApprove } from "@quirna/shared";
+import { audit } from "./audit";
+import { config } from "./config";
 import { db } from "./db";
+import { nowIso } from "./ids";
 
 /**
  * The plan ladder, and the one place that answers "what may this org do".
@@ -285,4 +288,135 @@ export function checkLimit(orgId: string, meter: Meter, count = 1): LimitCheck {
     error: `the ${plan.name} plan allows ${limit} ${limit === 1 ? singular : plural}; upgrade to Team for unlimited`,
     status: 402,
   };
+}
+
+/* ------------------------------------------------------ request soft cap */
+
+/**
+ * The requests meter is the one meter that never says no at the plan line.
+ *
+ * The thing waiting on the other side of an Approval Request is not a human
+ * at a screen, it is a calling system with a pipeline paused behind it.
+ * Refusing the 101st request freezes someone's production deploy while they
+ * are evaluating us for free — they pull Quirna out that afternoon. So past
+ * the plan limit the request is still created; the admins are told once per
+ * window (Console banner + email) and pointed at the upgrade.
+ *
+ * Auto-approving past the ceiling was rejected outright and must never be
+ * reconsidered: a security product that fails open when someone does not
+ * pay is the headline that ends the company.
+ *
+ * Far above the plan limit (`HARD_CEILING_MULTIPLIER`×) sits an abuse guard
+ * so a runaway loop in a customer's integration cannot fill the SQLite file.
+ * That one does refuse, and says it is an abuse guard, not billing.
+ */
+export const HARD_CEILING_MULTIPLIER = 10;
+
+export type RequestGate =
+  | { allowed: true; used: number; limit: number | null; over_limit: boolean }
+  | { allowed: false; used: number; limit: number; ceiling: number; error: string; status: 429 };
+
+/** Call before inserting an Approval Request. `over_limit` means this one lands past the plan line. */
+export function admitRequest(orgId: string): RequestGate {
+  const { used, limit } = usage(orgId, "requests");
+  if (limit === null) return { allowed: true, used, limit, over_limit: false };
+  const ceiling = limit * HARD_CEILING_MULTIPLIER;
+  if (used >= ceiling) {
+    const plan = getPlan(orgId);
+    return {
+      allowed: false,
+      used,
+      limit,
+      ceiling,
+      error:
+        `abuse guard: ${used} requests in the last 30 days is ${HARD_CEILING_MULTIPLIER}x the ${plan.name} plan's ${limit}; ` +
+        `this is not a billing limit — check the caller for a runaway loop, or upgrade to Team for unlimited`,
+      status: 429,
+    };
+  }
+  return { allowed: true, used, limit, over_limit: used >= limit };
+}
+
+export type PlanNotice = {
+  meter: "requests";
+  used: number;
+  limit: number;
+  message: string;
+};
+
+/**
+ * What the Console shows at the top of every page while an org is past a
+ * soft cap; `null` when there is nothing to say. Display only — the Console
+ * never decides anything from it.
+ */
+export function planNotice(orgId: string): PlanNotice | null {
+  const { used, limit } = usage(orgId, "requests");
+  if (limit === null || used <= limit) return null;
+  const plan = getPlan(orgId);
+  return {
+    meter: "requests",
+    used,
+    limit,
+    message: `${used} of the ${plan.name} plan's ${limit} requests per month used in the last 30 days. Requests keep flowing; upgrade to Team for unlimited.`,
+  };
+}
+
+/**
+ * Call after inserting a request that `admitRequest` flagged `over_limit`.
+ * Tells the org's admins once per rolling window: an audit event, and an
+ * email (logged instead under QUIRNA_DEV). Returns whether this call was
+ * the one that told them.
+ */
+export function recordRequestOverLimit(orgId: string, now = nowIso()): boolean {
+  const row = db.query(`SELECT requests_notice_at FROM orgs WHERE id = ?`).get(orgId) as
+    | { requests_notice_at: string }
+    | undefined;
+  if (!row) return false;
+  const last = row.requests_notice_at ? Date.parse(row.requests_notice_at) : 0;
+  if (Date.parse(now) - last < REQUEST_WINDOW_MS) return false;
+  db.query(`UPDATE orgs SET requests_notice_at = ? WHERE id = ?`).run(now, orgId);
+
+  const { used, limit } = usage(orgId, "requests");
+  const plan = getPlan(orgId);
+  audit(orgId, "plan_limit_reached", { meter: "requests", used, limit, plan: plan.id });
+  void emailRequestLimit(orgId, used, limit ?? 0, plan.name);
+  return true;
+}
+
+async function emailRequestLimit(
+  orgId: string,
+  used: number,
+  limit: number,
+  planName: string,
+): Promise<void> {
+  const admins = (
+    db
+      .query(`SELECT email FROM users WHERE org_id = ? AND role = 'admin'`)
+      .all(orgId) as { email: string }[]
+  ).map((u) => u.email);
+  const consoleUrl = config.dashboardOrigins[0] ?? "";
+  const text = [
+    `Your organization has used ${used} of the ${planName} plan's ${limit} approval requests per month (rolling 30 days).`,
+    "",
+    "Nothing is blocked: requests keep being created and routed to your approvers.",
+    "Upgrade to Team for unlimited requests, unlimited approvers and Kind Policies, signed evidence export and SSO.",
+    "",
+    consoleUrl ? `Open the Console: ${consoleUrl}` : "",
+  ]
+    .filter((line, i, all) => line !== "" || i !== all.length - 1)
+    .join("\n");
+  if (config.isDev) {
+    console.log(`[quirna] Plan limit reached for ${orgId} (${used}/${limit}); would email ${admins.join(", ") || "nobody"}`);
+    return;
+  }
+  const { sendMail } = await import("./mail");
+  for (const to of admins) {
+    try {
+      await sendMail({ to, subject: `Quirna: your ${planName} plan's request limit is reached`, text });
+    } catch (err) {
+      // Best effort: the request is already created; a mail failure is ours to
+      // log, never the caller's to see.
+      console.error(`[quirna] plan limit email to ${to} failed:`, err);
+    }
+  }
 }
