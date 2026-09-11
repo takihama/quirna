@@ -3,6 +3,7 @@ import { createOrg } from "./admin";
 import { createInvite } from "./auth";
 import { db } from "./db";
 import { __resetGoogleKeysCacheForTests } from "./google";
+import { resetRateLimits } from "./rate-limit";
 import { handle } from "./routes";
 
 const GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
@@ -58,6 +59,10 @@ function stubGoogleJwks(jwk: object) {
     globalThis.fetch = original;
   };
 }
+
+beforeEach(() => {
+  resetRateLimits();
+});
 
 afterEach(() => {
   db.exec(`
@@ -204,4 +209,37 @@ test("google sign-in: email spanning multiple orgs asks to disambiguate", async 
 test("google sign-in: rejects an invalid credential", async () => {
   const res = await postGoogle({ credential: "not-a-jwt" });
   expect(res.status).toBe(401);
+});
+
+function postJson(path: string, body: Record<string, unknown>, headers: Record<string, string> = {}) {
+  return handle(
+    new Request(`http://quirna.test${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+test("rate limits otp/request per client address", async () => {
+  process.env.QUIRNA_AUTH_RATE_LIMIT = "3";
+  const limited = { "x-forwarded-for": "10.1.0.1" };
+  for (let i = 0; i < 3; i++) {
+    const res = await postJson("/v1/auth/otp/request", { email: `p${i}@example.com` }, limited);
+    expect(res.status).toBe(200);
+  }
+  const blocked = await postJson("/v1/auth/otp/request", { email: "late@example.com" }, limited);
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBeTruthy();
+  delete process.env.QUIRNA_AUTH_RATE_LIMIT;
+});
+
+test("otp/request and otp verify are rate limited independently, per bucket", async () => {
+  process.env.QUIRNA_AUTH_RATE_LIMIT = "1";
+  const from = { "x-forwarded-for": "10.1.0.2" };
+  expect((await postJson("/v1/auth/otp/request", { email: "a@example.com" }, from)).status).toBe(200);
+  expect((await postJson("/v1/auth/otp/request", { email: "b@example.com" }, from)).status).toBe(429);
+  // Same IP, different bucket (verify vs request) — its own counter, not shared.
+  expect((await postJson("/v1/auth/otp", { email: "a@example.com", code: "000000" }, from)).status).not.toBe(429);
+  delete process.env.QUIRNA_AUTH_RATE_LIMIT;
 });

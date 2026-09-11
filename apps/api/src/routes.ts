@@ -26,10 +26,10 @@ import { deliverCallback, notifyPush } from "./callbacks";
 import { config } from "./config";
 import { db, type UserRow } from "./db";
 import { verifyGoogleIdToken } from "./google";
-import { error, json, readJson, withCors } from "./http";
+import { clientIp, error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
-import { checkRateLimit } from "./rate-limit";
+import { rateLimitOrError } from "./rate-limit";
 import { joinWaitlist, notifyWaitlist } from "./waitlist";
 import {
   handleSlackCommand,
@@ -136,15 +136,13 @@ export async function handle(req: Request): Promise<Response> {
 async function create(req: Request): Promise<Response> {
   const auth = requireApiKey(req);
   if (!auth) return error("unauthorized", 401);
-  const limited = checkRateLimit(
+  const limited = rateLimitOrError(
     "approvals:create",
     auth.apiKeyId,
     config.apiKeyRateLimit,
     config.apiKeyRateWindowMs,
   );
-  if (!limited.allowed) {
-    return error("rate limit exceeded", 429, { "retry-after": String(limited.retryAfterSeconds) });
-  }
+  if (limited) return limited;
   const body = (await readJson(req)) as CreateApprovalInput | null;
   if (!body) return error("invalid json", 400);
   // A System registered with an explicit "May request" list is held to it.
@@ -171,19 +169,13 @@ async function create(req: Request): Promise<Response> {
  * script cannot fill the table; the body itself is capped in joinWaitlist.
  */
 async function waitlist(req: Request): Promise<Response> {
-  const client =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "anonymous";
-  const limited = checkRateLimit(
+  const limited = rateLimitOrError(
     "waitlist:join",
-    client,
+    clientIp(req),
     config.waitlistRateLimit,
     config.waitlistRateWindowMs,
   );
-  if (!limited.allowed) {
-    return error("rate limit exceeded", 429, { "retry-after": String(limited.retryAfterSeconds) });
-  }
+  if (limited) return limited;
   const body = (await readJson(req)) as Record<string, unknown> | null;
   if (!body) return error("invalid json", 400);
   const result = joinWaitlist(body);
@@ -331,6 +323,13 @@ async function claimInvite(req: Request): Promise<Response> {
 }
 
 async function requestOtp(req: Request): Promise<Response> {
+  const limited = rateLimitOrError(
+    "auth:otp-request",
+    clientIp(req),
+    config.authRateLimit,
+    config.authRateWindowMs,
+  );
+  if (limited) return limited;
   const body = (await readJson(req)) as {
     email?: string;
     org_id?: string;
@@ -364,6 +363,13 @@ async function requestOtp(req: Request): Promise<Response> {
 }
 
 async function verifyOtp(req: Request): Promise<Response> {
+  const limited = rateLimitOrError(
+    "auth:otp-verify",
+    clientIp(req),
+    config.authRateLimit,
+    config.authRateWindowMs,
+  );
+  if (limited) return limited;
   const body = (await readJson(req)) as {
     email?: string;
     code?: string;
@@ -406,6 +412,13 @@ async function verifyOtp(req: Request): Promise<Response> {
 }
 
 async function verifyMagic(req: Request): Promise<Response> {
+  const limited = rateLimitOrError(
+    "auth:magic",
+    clientIp(req),
+    config.authRateLimit,
+    config.authRateWindowMs,
+  );
+  if (limited) return limited;
   const body = (await readJson(req)) as {
     token?: string;
     push_token?: string;
@@ -426,6 +439,13 @@ async function verifyMagic(req: Request): Promise<Response> {
  * `/v1/auth/otp/request` does when an email spans multiple orgs or has none.
  */
 async function verifyGoogle(req: Request): Promise<Response> {
+  const limited = rateLimitOrError(
+    "auth:google",
+    clientIp(req),
+    config.authRateLimit,
+    config.authRateWindowMs,
+  );
+  if (limited) return limited;
   const body = (await readJson(req)) as {
     credential?: string;
     org_id?: string;

@@ -97,6 +97,19 @@ export const config = {
   get slackRateWindowMs() {
     return Number(env.QUIRNA_SLACK_RATE_WINDOW_MS ?? 60_000);
   },
+  /**
+   * Per-IP limit shared by the public, unauthenticated auth endpoints
+   * (otp/request, otp verify, magic, google) — each gets its own bucket via
+   * `checkRateLimit`'s namespacing, but the same limit/window, since they're
+   * all the same shape of risk: an anonymous caller spamming mail sends or
+   * guessing codes.
+   */
+  get authRateLimit() {
+    return Number(env.QUIRNA_AUTH_RATE_LIMIT ?? 20);
+  },
+  get authRateWindowMs() {
+    return Number(env.QUIRNA_AUTH_RATE_WINDOW_MS ?? 10 * 60_000);
+  },
   /** The one Slack App's signing secret — shared by every workspace that installs it. */
   get slackSigningSecret() {
     return env.QUIRNA_SLACK_SIGNING_SECRET;

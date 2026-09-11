@@ -38,3 +38,17 @@ export async function readJson(req: Request): Promise<unknown> {
     return null;
   }
 }
+
+/**
+ * Best-effort caller address, for rate limiting only (not authentication —
+ * headers are attacker-controlled unless something in front, like Coolify's
+ * proxy, sets them honestly). Falls back to a single shared bucket when
+ * neither header is present, e.g. in local dev with no proxy.
+ */
+export function clientIp(req: Request): string {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "anonymous"
+  );
+}
