@@ -1,0 +1,53 @@
+{
+  "_comment": "Slack App Manifest for the PRODUCTION Quirna Slack app (api.quirna.com). Created 2026-09-10 via https://api.slack.com/apps → Create New App → From a manifest. Scopes/URLs derived from apps/api/src/slack.ts (SLACK_OAUTH_SCOPES, and the routes registered in apps/api/src/routes.ts). Not a secret — Client ID/Secret/Signing Secret live only in quirna-api's Coolify env vars, never here.",
+  "display_information": {
+    "name": "Quirna",
+    "description": "Create and manage Quirna approvals from Slack"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Quirna",
+      "always_online": true
+    },
+    "slash_commands": [
+      {
+        "command": "/quirna",
+        "url": "https://api.quirna.com/v1/slack/command",
+        "description": "Create a Quirna approval",
+        "usage_hint": "[kind=<kind>] [tier=<tier>] [environment=<env>] <message>",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "redirect_urls": [
+      "https://api.quirna.com/v1/slack/oauth/callback"
+    ],
+    "scopes": {
+      "bot": [
+        "commands",
+        "app_mentions:read",
+        "chat:write",
+        "chat:write.public",
+        "users:read",
+        "users:read.email",
+        "im:write"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "request_url": "https://api.quirna.com/v1/slack/events",
+      "bot_events": [
+        "app_mention"
+      ]
+    },
+    "interactivity": {
+      "is_enabled": true,
+      "request_url": "https://api.quirna.com/v1/slack/interactive"
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

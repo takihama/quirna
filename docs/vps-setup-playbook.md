@@ -231,3 +231,117 @@ as of 2026-09-10:
 - Next session: pick hosting/Dockerfiles for `apps/api` and
   `apps/dashboard` on this same Coolify instance — see
   `docs/production-launch-todo.md` §1 for the remaining items.
+
+## Part 3 — Deploying the three apps (2026-09-10/11)
+
+`apps/api`, `apps/dashboard`, `apps/site` created as three separate Coolify
+applications on the same server/project (`Quirna` project, `production`
+environment), all from the same `takihama/quirna` repo via the already-
+connected GitHub App, `build_pack: dockerfile`. Subdomains: `api.quirna.com`
+(API), `console.quirna.com` (dashboard/product), `quirna.com` root (public
+site) — `console.` was reserved for the product back when the domain was
+bought, so there's no `app.quirna.com`.
+
+### Automating Coolify through Cloudflare Access (reusable technique)
+
+Coolify's REST API (`/api/v1/...`, token from **Keys & Tokens → API
+Tokens** — needs the **"Enable API"** toggle in Settings turned on first,
+it's off by default) is normally enough to script application setup. But
+`coolify.quirna.com` sits behind Cloudflare Access (see §1 above), so a
+plain Bearer token hits Access's login redirect before it ever reaches
+Coolify. Fix, without touching the existing panel-login policy:
+
+1. Cloudflare Zero Trust → Access → Service Auth → create a **Service
+   Token** (via API: `POST /accounts/{account_id}/access/service_tokens`)
+   → gives a `client_id`/`client_secret` pair, shown once.
+2. Add a **fourth self-hosted Access Application** scoped to
+   `coolify.quirna.com/api` (path-scoped, same pattern as the GitHub
+   webhook bypass) with a `non_identity` policy whose `include` is
+   `{"service_token": {"token_id": "<service token's `id`, NOT its
+   `client_id`>"}}` — the `id` field, easy to get wrong since both look
+   like plausible identifiers.
+3. Every API call then needs three headers together: `CF-Access-Client-Id`,
+   `CF-Access-Client-Secret` (the service token), and `Authorization:
+   Bearer <coolify token>`.
+
+Coolify API quirks hit along the way: `dockerfile_location` must start
+with `/` (e.g. `/apps/api/Dockerfile`) or the create call 422s; there's no
+bulk env-var endpoint in 4.3.18 (`POST .../envs/bulk` 404s, one at a time
+via `POST .../envs` works); persistent storage has no documented API field
+on the application object — use `GET/POST .../storages` directly (not in
+the published OpenAPI spec, but reachable on the live instance); `GET
+.../envs` redacts/omits values unless the token has the `read:sensitive`
+scope (a deliberate choice here — the token was scoped to
+`read`+`write`+`deploy` only, so values could be set but not read back by
+the automation).
+
+### Gotcha: bind-mount ownership breaks a non-root container's SQLite
+
+`apps/api`'s Dockerfile does `chown -R bun:bun /app/data` before `USER
+bun`, so the non-root user can write there — but that only applies inside
+the image. Coolify's "Volume mount" persistent storage is a **host bind
+mount** (`Source Path` must be an absolute host path, e.g.
+`/data/quirna-api` → `Destination Path` `/app/data`), and Docker creates a
+fresh bind-mount host directory as `root:root`, which shadows the image's
+`chown`. Result: `SQLiteError: unable to open database file (SQLITE_CANTOPEN)`
+at boot, since `bun` can't write into a root-owned directory. Fix: SSH in
+and `chown -R 1000:1000 <host path>` (1000 is the `bun` user's UID in the
+`oven/bun` base image) once, then redeploy (restart is enough, no rebuild
+needed). Scoped to that one directory — doesn't touch anything else on the
+host or grant any host-level privilege.
+
+### Gotcha: Let's Encrypt rate limit from redeploy-as-retry
+
+Don't repeatedly hit **Redeploy** to retry a stuck certificate — each
+attempt that fails counts against Let's Encrypt's **"too many failed
+authorizations" limit (5 per hostname per hour)**. Hit that on `quirna.com`
+after a handful of redeploys while chasing a cert issue that turned out to
+be an active Let's Encrypt incident (their own secondary DNS validation
+resolver, confirmed via https://letsencrypt.status.io — nothing wrong on
+our end: DNS checked clean from multiple public resolvers, no CAA
+restriction, no DNSSEC). Once rate-limited, further redeploys just extend
+the lockout window instead of helping — check
+`docker logs coolify-proxy | grep -i acme` on the server (needs SSH; not
+reachable via the Coolify API) for the actual error before assuming a
+config problem and retrying blindly.
+
+### Status as of this session
+
+- All three apps created, env vars set (Google/Slack/Resend production
+  credentials, a freshly generated `QUIRNA_SIGNING_PRIVATE_JWK` pinned up
+  front — deliberately, to avoid the API minting one into SQLite on first
+  boot, per the warning in `docs/production-launch-todo.md` §3), DNS
+  A records created (DNS-only, not proxied, same as `coolify.quirna.com`
+  was initially).
+- `quirna-api` boots clean and `/health` returns `{"ok":true}` (confirmed
+  over plain HTTP and over HTTPS with cert verification skipped, since the
+  real cert wasn't up yet at that point).
+- **Not yet confirmed**: real Let's Encrypt certs for `api.`, `console.`,
+  and root `quirna.com` — blocked by the rate limit + LE incident above.
+  Next session: check `docker logs coolify-proxy | grep -i acme` for
+  fresh (non-rate-limited) attempts, redeploy each app once if clean, and
+  verify with `openssl s_client -connect <host>:443 -servername <host> |
+  openssl x509 -noout -issuer` (should say Let's Encrypt, not `TRAEFIK
+  DEFAULT CERT`).
+- Slack app created for production via manifest import
+  (`docs/slack-app-manifest.json`) rather than the old dev flow — the dev
+  Slack app (from `scripts/slack-oauth-setup.sh`) was deleted in the
+  process; recreating it is tracked as Linear ZUR-16 (low priority, local
+  dev only, doesn't block prod).
+  **Still pending**: Slack's Event Subscriptions and Interactivity request
+  URLs need to be (re)confirmed in the Slack app config once
+  `api.quirna.com` has a trusted cert — Slack's URL verification handshake
+  will fail against a self-signed cert.
+- Google OAuth: new Google Cloud project (`quirna`, project number
+  `940250473275`), OAuth consent screen (External), one Web application
+  OAuth Client ID — no client secret needed (Google Identity Services /
+  Sign In With Google is client-side only, ID tokens verified against
+  Google's own JWKS, no server-side redirect flow) — confirmed by reading
+  `apps/dashboard/public/app.js` before assuming a redirect URI was
+  needed.
+- Resend: domain `quirna.com` added with custom Return-Path/MAIL FROM
+  enabled (better DMARC/SPF alignment) and click/open tracking
+  deliberately left **off** (rewriting auth/invite links through a
+  tracking redirect domain is a phishing-shaped pattern for exactly the
+  kind of email this product sends — fine for marketing, not for this).
+
