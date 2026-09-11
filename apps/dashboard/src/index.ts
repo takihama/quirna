@@ -7,15 +7,16 @@ const root = join(import.meta.dir, "..", "public");
 const indexPath = join(root, "index.html");
 
 /**
- * Serves index.html with the Google OAuth client id injected as a global —
- * the one piece of server config the static page needs. Everything else
- * (API origin) stays a client-side override via localStorage, unchanged.
+ * Serves index.html with the Google OAuth client id and API origin injected
+ * as globals — the server config the static page needs. app.js still lets a
+ * devtools localStorage override win over this for dev/testing.
  */
 async function renderIndex(): Promise<Response> {
   const html = await Bun.file(indexPath).text();
   const injected = html.replace(
     "</head>",
-    `  <script>window.QUIRNA_GOOGLE_CLIENT_ID = ${JSON.stringify(config.googleClientId)};</script>\n  </head>`,
+    `  <script>window.QUIRNA_GOOGLE_CLIENT_ID = ${JSON.stringify(config.googleClientId)};` +
+      `window.QUIRNA_API_URL = ${JSON.stringify(config.apiUrl)};</script>\n  </head>`,
   );
   return new Response(injected, {
     headers: { "content-type": "text/html; charset=utf-8" },
