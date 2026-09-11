@@ -2,6 +2,8 @@
 // (one sqlite file, no worker pool), so a process-local map is sufficient —
 // no shared store needed unless we ever go multi-instance.
 
+import { error } from "./http";
+
 type Window = { count: number; resetAt: number };
 
 const windows = new Map<string, Window>();
@@ -40,6 +42,26 @@ export function checkRateLimit(
 
   existing.count += 1;
   return { allowed: true };
+}
+
+/**
+ * Same check as `checkRateLimit`, collapsed to the one thing every route
+ * does with the result: pass through on `null`, or return the 429 with a
+ * `retry-after` header. One place for that response shape so routes don't
+ * each reinvent it — each caller still owns its own `bucket`/`key`/`limit`,
+ * i.e. its own counter.
+ */
+export function rateLimitOrError(
+  bucket: string,
+  key: string,
+  limit: number,
+  windowMs: number,
+): Response | null {
+  const limited = checkRateLimit(bucket, key, limit, windowMs);
+  if (limited.allowed) return null;
+  return error("rate limit exceeded", 429, {
+    "retry-after": String(limited.retryAfterSeconds),
+  });
 }
 
 function evictOldest(): void {
