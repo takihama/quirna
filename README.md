@@ -59,6 +59,8 @@ Raise N in dashboard Policies if more than one person must approve.
 
 Set in `.env`: `QUIRNA_DEV=0`, `RESEND_API_KEY`, `QUIRNA_INVITE_FROM` on a verified domain (for example `Quirna <otp@quirna.com>`), `QUIRNA_MAIL_DOMAIN`. Optionally pin the webhook signing key with `QUIRNA_SIGNING_PRIVATE_JWK`.
 
+The API fails closed: with `NODE_ENV=production` (the Docker image sets it) and `QUIRNA_DEV=1` or `QUIRNA_DEV_OTP=1` in the environment it logs the reason and exits instead of starting, because those flags return OTP codes in API responses.
+
 ## Slack
 
 Requests can be created from Slack via a `/quirna <message>` slash command — decisions still always happen in the app, never a Slack button. See `docs/adr/0001-slack-approval-creation.md`. To connect a real Slack workspace to your local API: `bash scripts/slack-oauth-setup.sh` (walks you through creating the Slack App, a dev tunnel, and the OAuth install).
