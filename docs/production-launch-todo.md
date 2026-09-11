@@ -50,22 +50,32 @@ state of *this* provisioning run.
       auto-generated team name renamed to `takihama` for readability
       (`takihama.cloudflareaccess.com`); purely cosmetic, no functional
       change, confirmed working post-rename.
-- [ ] Pick hosting for `apps/api` (Bun runtime — Coolify + Docker on the
-      VPS now the decided path, superseding the earlier "Fly/Railway/
-      Render/VPS" open question)
-- [ ] Pick hosting for `apps/dashboard` (same Coolify instance, separate
-      resource)
-- [ ] Write a `Dockerfile` (or platform-native build) for the API — note:
-      repo already has Docker setup per recent `chore(infra): Dockerize
-      api/dashboard/site` commit, confirm it's what Coolify will build from
-- [ ] Point `apps.quirna.com` (or similar) DNS at the API once quirna.com
-      is bought
-- [ ] Point `console.quirna.com` (or similar) at the dashboard
-- [ ] Point `quirna.com` at `apps/site` (third Coolify service; set
-      `QUIRNA_PUBLIC_API_URL=https://apps.quirna.com` on it and
-      `QUIRNA_SITE_ORIGINS=https://quirna.com` on the API)
-- [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` on the API, and make sure
-      that mailbox exists — the site prints the address
+- [x] Pick hosting for `apps/api`: Coolify + Docker on the VPS, deployed as
+      `quirna-api` → `api.quirna.com` (2026-09-10). See
+      `docs/vps-setup-playbook.md` Part 3 for how the three apps were
+      created (via Coolify's API, scripted) and the gotchas hit along the
+      way (bind-mount ownership, Let's Encrypt rate limit).
+- [x] Pick hosting for `apps/dashboard`: same Coolify instance, deployed as
+      `quirna-dashboard` → `console.quirna.com`
+- [x] Dockerfiles confirmed working as Coolify's build source for all
+      three apps (`build_pack: dockerfile`, base directory `/`,
+      `dockerfile_location` per app)
+- [x] `apps/site` deployed as `quirna-site` → `quirna.com` (root domain).
+      `QUIRNA_PUBLIC_API_URL=https://api.quirna.com` set on it,
+      `QUIRNA_SITE_ORIGINS=https://quirna.com` set on the API
+- [x] DNS: A records for `api`, `console`, and root `quirna.com` created
+      (DNS-only, not proxied — same as `coolify.quirna.com` was pre-cert)
+- [ ] **Blocked**: real Let's Encrypt certs for all three domains not yet
+      confirmed — hit an LE rate limit while chasing what turned out to be
+      an active LE incident (their own secondary DNS validation). See
+      `docs/vps-setup-playbook.md` Part 3, "Status as of this session", for
+      the exact next step (check proxy logs, redeploy once clean, verify
+      with openssl). Until this clears, the three domains serve Traefik's
+      self-signed fallback cert — browsers will show a trust warning, this
+      is expected and not a compromise.
+- [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` set on the API — mailbox
+      existence still unconfirmed (does `hello@quirna.com` actually receive
+      mail anywhere?)
 - [x] Decide TLS story — self-hosting via Coolify's Traefik proxy,
       automatic via Let's Encrypt now that the domain points at the server
       (done for `coolify.quirna.com`; repeat per-service domain as each
@@ -137,6 +147,19 @@ have no `auth` middleware (they're validated by HMAC signature instead),
 which is exactly why they need the bypass rather than being reachable by
 being logged in.
 
+**New standing credential (2026-09-10)**: a fourth self-hosted Access app,
+`coolify.quirna.com/api` → policy **non_identity/Service Auth** → a
+Cloudflare Access Service Token (`claude-coolify-api-automation`, 1-year
+expiry), was added to let this session's automation reach Coolify's API
+past Access without touching the panel-login policy. The token's
+`client_id`/`client_secret` live only in this session's scratchpad, not
+committed anywhere. **Decide**: keep it for future scripted Coolify setup
+(convenient, reusable per `docs/vps-setup-playbook.md` Part 3) or revoke it
+now that the initial three-app setup is done (Cloudflare Zero Trust →
+Access → Service Auth → Service Tokens) — it's a standing credential with
+write access to the Coolify API, so it shouldn't just be forgotten either
+way.
+
 **Known follow-up, not blocking**: proxying (orange cloud) hides the
 origin IP only for requests that go through Cloudflare's hostname. The
 origin (`85.9.193.19:443`) is still directly reachable and would bypass
@@ -159,25 +182,35 @@ trial mode (see above).
 
 ## 3. Secrets & config for prod
 
-- [ ] `QUIRNA_SIGNING_PRIVATE_JWK` — pin explicitly in prod (README already
-      warns: don't let the API mint one into SQLite, or losing the DB loses
-      the webhook signing identity that customers may have pinned)
-- [ ] `QUIRNA_ADMIN_TOKEN` — rotate off `dev-admin`
-- [ ] `RESEND_API_KEY` — production key (currently a dev key in local `.env`)
-- [ ] `QUIRNA_INVITE_FROM` / `QUIRNA_MAIL_DOMAIN` — verify `quirna.com` in
-      Resend once the domain is bought (SPF/DKIM records); currently
-      defaults to `otp@quirna.com` unverified
-- [ ] `QUIRNA_GOOGLE_CLIENT_ID` — confirm this is a prod-appropriate OAuth
-      client (see §5)
-- [ ] `QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — confirm prod Slack
-      app credentials, not the dev app from `slack-oauth-setup.sh`
-- [ ] `QUIRNA_PUBLIC_URL` — currently an ngrok tunnel; needs the real
-      public API URL for Slack to call back to
-- [ ] `QUIRNA_DASHBOARD_ORIGINS` — set to the real dashboard origin (CORS)
-- [ ] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — must be unset/0 in prod (currently
-      `1` locally, intentionally, for the http webhook example)
-- [ ] `QUIRNA_DEV` — must be `0` in prod (dev mode prints OTPs/enroll links
-      instead of emailing them)
+All set on `quirna-api` in Coolify as of 2026-09-10 (values live only
+there — see `docs/vps-setup-playbook.md` Part 3 for how, and for why
+`read:sensitive` was deliberately not requested, so even this session's own
+Coolify API token can't read them back):
+
+- [x] `QUIRNA_SIGNING_PRIVATE_JWK` / `QUIRNA_SIGNING_KID` — generated fresh
+      (Ed25519) and pinned before first boot, specifically to avoid the API
+      minting one into SQLite (the footgun this item used to warn about —
+      there were no customers yet, so this was the last easy window to do
+      it right)
+- [x] `QUIRNA_ADMIN_TOKEN` — rotated to a random 24-byte hex value, off
+      `dev-admin`
+- [x] `RESEND_API_KEY` — production key set
+- [x] `QUIRNA_INVITE_FROM` / `QUIRNA_MAIL_DOMAIN` — `quirna.com` added in
+      Resend with custom Return-Path/MAIL FROM (better DMARC/SPF
+      alignment); click/open tracking deliberately left off (rewriting
+      auth/invite links through a tracking-redirect domain reads as
+      phishing for exactly this kind of email)
+- [x] `QUIRNA_GOOGLE_CLIENT_ID` — prod OAuth Client ID from a new Google
+      Cloud project (`quirna`, project number `940250473275`); no client
+      secret needed (see §5)
+- [x] `QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — new production Slack
+      app created via manifest (`docs/slack-app-manifest.json`), not the
+      old dev app (which was deleted in the process — recreating it for
+      local dev is Linear ZUR-16, low priority)
+- [x] `QUIRNA_PUBLIC_URL` — `https://api.quirna.com`
+- [x] `QUIRNA_DASHBOARD_ORIGINS` — `https://console.quirna.com`
+- [x] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — set to `0`
+- [x] `QUIRNA_DEV` — set to `0`
 
 ## 4. Mobile app distribution
 
@@ -197,14 +230,22 @@ trial mode (see above).
 
 ## 5. Auth providers (need "public" config, not dev config)
 
-- [ ] Google Sign-In: check OAuth consent screen verification status —
-      unverified apps show a scary warning and cap total users; get it
-      verified (or at minimum into "testing" with prospects added as test
-      users) before inviting anyone outside your own org
-- [ ] Slack app: confirm distribution status — is it still a single
-      workspace dev install via `slack-oauth-setup.sh`, or does it need to
-      go through Slack's app directory / public distribution flow for
-      prospects to install it themselves?
+- [ ] Google Sign-In: OAuth consent screen created (External, project
+      `quirna`) but not yet submitted for verification — unverified apps
+      show a scary warning and cap total users; get it verified (or at
+      minimum into "testing" with prospects added as test users) before
+      inviting anyone outside your own org
+- [x] Slack app: production app created 2026-09-10 via manifest
+      (`docs/slack-app-manifest.json`), separate from the dev app. Still
+      **not distributed** beyond the one workspace it was installed to —
+      decide before onboarding other workspaces whether that's fine
+      (customers install it themselves via the same OAuth flow the dev app
+      used) or whether it needs Slack's App Directory / public
+      distribution review
+- [ ] Slack app's Event Subscriptions + Interactivity request URLs need to
+      be (re)confirmed once `api.quirna.com` has a real TLS cert — Slack's
+      URL-verification handshake fails against a self-signed one, and this
+      was still pending when the cert itself got stuck (see §1)
 
 ## 6. Reliability gaps found in the code
 
