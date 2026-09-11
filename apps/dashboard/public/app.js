@@ -634,7 +634,9 @@ function headerHtml() {
   const meta = pageMeta();
   const showCta = Boolean(meta.cta) && canWrite(store.area, store.tab);
   const tabs = store.area === "users" ? ["People", "Systems"] : [];
+  const notice = store.overview?.planNotice;
   return `<div class="head" id="head">
+    ${notice ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span></div>` : ""}
     <div class="head-row">
       <div><div class="title">${esc(meta.title)}</div><div class="sub">${esc(meta.sub)}</div></div>
       ${showCta ? `<button type="button" class="btn-solid" data-act="cta">${esc(meta.cta)}</button>` : ""}

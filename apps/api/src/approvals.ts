@@ -23,6 +23,7 @@ import {
 } from "./policy";
 import { db, type ApprovalRow, type UserRow } from "./db";
 import { id, nowIso, sha256Hex } from "./ids";
+import { admitRequest, recordRequestOverLimit } from "./plans";
 import { getOrgSettings } from "./settings";
 import type { PolicyPath } from "@quirna/shared";
 
@@ -171,6 +172,11 @@ export function createApproval(
     callbackUrl = allowed.href;
   }
 
+  // Soft cap: past the plan line the request is still created (a paused
+  // pipeline is waiting on it); only the abuse guard far above refuses.
+  const gate = admitRequest(orgId);
+  if (!gate.allowed) return { error: gate.error, status: gate.status };
+
   const created = nowIso();
   const timeoutAt = new Date(
     Date.parse(created) + effectiveTimeoutSeconds(policy.timeout_seconds) * 1000,
@@ -219,6 +225,7 @@ export function createApproval(
   if (!needsHuman) {
     audit(orgId, "auto_approved", { condition: policy.condition }, approvalId);
   }
+  if (gate.over_limit) recordRequestOverLimit(orgId, created);
   const row = db
     .query(`SELECT * FROM approval_requests WHERE id = ?`)
     .get(approvalId) as ApprovalRow;

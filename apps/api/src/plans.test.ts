@@ -12,10 +12,14 @@ import { createApproval } from "./approvals";
 import { createInvite, issueSession } from "./auth";
 import { db, type UserRow } from "./db";
 import {
+  admitRequest,
   checkLimit,
   getPlan,
+  HARD_CEILING_MULTIPLIER,
   hasFeature,
   PLANS,
+  planNotice,
+  recordRequestOverLimit,
   requireFeature,
   setOrgPlan,
   usage,
@@ -195,6 +199,121 @@ test("requests meter is a rolling 30-day window", () => {
     policies: { used: 0, limit: 2 },
     requests: { used: 2, limit: 100 },
   });
+});
+
+/* ------------------------------------------------------ request soft cap */
+
+/** Backfills `n` requests inside the rolling window without paying for createApproval each time. */
+function backfillRequests(orgId: string, n: number, ageMs = 60_000) {
+  const createdAt = new Date(Date.now() - ageMs).toISOString();
+  const insert = db.query(
+    `INSERT INTO approval_requests (
+      id, org_id, kind, identifiers, message, requester_id, requester_name, environment, tier,
+      status, callback_url, policy_group_id, policy_name, policy_required_approvals,
+      policy_requester_can_approve, policy_paths, api_key_id, auto_approved, event_id,
+      decided_at, timeout_at, created_at
+    ) VALUES (?, ?, 'refund', '{}', 'fill', 'bot@l.test', 'Bot', '', 'routine',
+      'approved', '', 'grp', 'refund', 1, 0, '[]', '', 0, 'evt', ?, ?, ?)`,
+  );
+  const batch = crypto.randomUUID().slice(0, 8);
+  for (let i = 0; i < n; i++) {
+    insert.run(`apr_fill_${batch}_${i}`, orgId, createdAt, createdAt, createdAt);
+  }
+}
+
+function requestNow(orgId: string, i: number) {
+  return createApproval(orgId, {
+    kind: "refund",
+    identifiers: { i: String(i) },
+    message: `Refund ${i}`,
+    requester_id: "bot@l.test",
+  });
+}
+
+function limitEvents(orgId: string) {
+  return db
+    .query(`SELECT payload FROM audit_events WHERE org_id = ? AND type = 'plan_limit_reached'`)
+    .all(orgId) as { payload: string }[];
+}
+
+test("the 101st free request is still created; admins are told once per window", () => {
+  const { org, group } = seed();
+  const alice = createInvite(org.id, "alice@l.test");
+  addMember(group.id, alice.userId);
+  createInvite(org.id, "admin@l.test", { role: "admin" });
+  backfillRequests(org.id, PLANS.free.limits.requests_per_month!);
+  expect(admitRequest(org.id)).toMatchObject({ allowed: true, used: 100, over_limit: true });
+
+  const first = requestNow(org.id, 101);
+  if ("error" in first) throw new Error(first.error);
+  expect(first.approval.status).toBe("pending"); // never auto-approved past the line
+  expect(usage(org.id, "requests").used).toBe(101);
+  expect(limitEvents(org.id)).toHaveLength(1);
+  expect(JSON.parse(limitEvents(org.id)[0]!.payload)).toMatchObject({
+    meter: "requests",
+    used: 101,
+    limit: 100,
+    plan: "free",
+  });
+
+  // The 102nd flows too, and does not nag again.
+  const second = requestNow(org.id, 102);
+  expect("error" in second).toBe(false);
+  expect(limitEvents(org.id)).toHaveLength(1);
+  expect(recordRequestOverLimit(org.id)).toBe(false);
+
+  // Once the last notice is a full window old, the next one tells them again.
+  const longAgo = new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString();
+  db.query(`UPDATE orgs SET requests_notice_at = ? WHERE id = ?`).run(longAgo, org.id);
+  expect(recordRequestOverLimit(org.id)).toBe(true);
+  expect(limitEvents(org.id)).toHaveLength(2);
+});
+
+test("the Console gets a notice past the soft cap and nothing below it", async () => {
+  const { org } = seed();
+  const token = sessionFor(org.id, "admin@l.test");
+  expect(planNotice(org.id)).toBeNull();
+  backfillRequests(org.id, 100);
+  expect(planNotice(org.id)).toBeNull(); // at the line is fine; past it is not
+  backfillRequests(org.id, 4, 30_000);
+  const notice = planNotice(org.id);
+  expect(notice).toMatchObject({ meter: "requests", used: 104, limit: 100 });
+  expect(notice!.message).toContain("upgrade to Team");
+
+  const plan = (await (await dashboard(token, "/v1/dashboard/plan")).json()) as {
+    notice: { used: number } | null;
+  };
+  expect(plan.notice?.used).toBe(104);
+  const overview = (await (await dashboard(token, "/v1/dashboard/overview")).json()) as {
+    planNotice: { used: number } | null;
+  };
+  expect(overview.planNotice?.used).toBe(104);
+
+  setOrgPlan(org.id, { plan: "team" });
+  expect(planNotice(org.id)).toBeNull();
+});
+
+test("ten times the plan limit is an abuse guard: refused, and says it is not billing", () => {
+  const { org, group } = seed();
+  const alice = createInvite(org.id, "alice@l.test");
+  addMember(group.id, alice.userId);
+  const ceiling = PLANS.free.limits.requests_per_month! * HARD_CEILING_MULTIPLIER;
+  backfillRequests(org.id, ceiling - 1);
+
+  const last = requestNow(org.id, ceiling);
+  expect("error" in last).toBe(false);
+
+  const refused = requestNow(org.id, ceiling + 1);
+  expect(refused).toMatchObject({ status: 429 });
+  if (!("error" in refused)) throw new Error("expected the abuse guard to refuse");
+  expect(refused.error).toContain("abuse guard");
+  expect(refused.error).toContain("not a billing limit");
+  expect(usage(org.id, "requests").used).toBe(ceiling);
+
+  // Team has no line, so it has no ceiling either.
+  setOrgPlan(org.id, { plan: "team" });
+  expect(admitRequest(org.id)).toMatchObject({ allowed: true, limit: null, over_limit: false });
+  expect("error" in requestNow(org.id, ceiling + 2)).toBe(false);
 });
 
 /* ------------------------------------------------------------ features */

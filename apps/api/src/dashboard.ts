@@ -37,7 +37,7 @@ import { listForOrg } from "./approvals";
 import { db, type ApiKeyRow } from "./db";
 import { error, json } from "./http";
 import { nowIso } from "./ids";
-import { checkLimit, getPlan, requireFeature, usageSummary } from "./plans";
+import { checkLimit, getPlan, planNotice, requireFeature, usageSummary } from "./plans";
 import { conditionOpOf, normalizePaths, tierOf } from "./policy";
 import { getOrgSettings, updateOrgSettings } from "./settings";
 
@@ -102,7 +102,7 @@ async function dispatchDashboard(
 
   /** What the org is on and how much of it is used — the Billing tab's data. */
   if (req.method === "GET" && url.pathname === "/v1/dashboard/plan") {
-    return json({ plan: getPlan(orgId), usage: usageSummary(orgId) });
+    return json({ plan: getPlan(orgId), usage: usageSummary(orgId), notice: planNotice(orgId) });
   }
 
   /** Organizations this email belongs to — powers "Switch organization". */
@@ -645,5 +645,7 @@ function overview(
     allowlist,
     plan: getPlan(orgId),
     usage: usageSummary(orgId),
+    // Soft-cap banner (ZUR-27): the Console shows it, never acts on it.
+    planNotice: planNotice(orgId),
   };
 }

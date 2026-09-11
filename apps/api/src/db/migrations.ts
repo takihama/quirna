@@ -446,6 +446,16 @@ CREATE TABLE IF NOT EXISTS waitlist (
       addColumn(database, "orgs", "polar_subscription_id", "TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    // Free-tier soft cap (plans.ts admitRequest): when an org passes its
+    // requests-per-month limit the request is still created and the admins
+    // are told once — this is when they were last told, so the same rolling
+    // window does not nag on every request past the line.
+    id: "015_request_limit_notice",
+    up(database) {
+      addColumn(database, "orgs", "requests_notice_at", "TEXT NOT NULL DEFAULT ''");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
