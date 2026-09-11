@@ -71,6 +71,14 @@ state of *this* provisioning run.
       with `openssl s_client` — see `docs/vps-setup-playbook.md`, "Status as
       of this session," for issuer/expiry per domain (all expire
       2026-12-10).
+- [x] Flipped `api`, `console`, and root `quirna.com` from DNS-only to
+      **Proxied** (orange cloud) 2026-09-11, now that real certs were
+      confirmed — was the actual gap letting bots hit the VPS's IP
+      directly, bypassing Cloudflare entirely. Confirmed via
+      `curl -sI https://<host>/` showing `server: cloudflare` + a `cf-ray`
+      header on all three. See "Cloudflare edge protection" below for the
+      rest of what was applied at the same time (Bot Fight Mode, WAF, rate
+      limiting on the API).
 - [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` set on the API — mailbox
       existence still unconfirmed (does `hello@quirna.com` actually receive
       mail anywhere?)
@@ -82,7 +90,11 @@ state of *this* provisioning run.
       443 open; close 8000 back down — it was only ever a stopgap for
       panel access before the domain existed). Once Access is in front of
       the panel, consider tightening 443 further to Cloudflare's IP ranges
-      only (see "Coolify panel access control" below)
+      only (see "Coolify panel access control" below) — this is also the
+      remaining gap for `api`/`console`/`quirna.com`: proxying hides the
+      origin IP from casual discovery, but the IP itself is still reachable
+      directly on 443 until this firewall restriction lands, which would
+      let something bypass all the Cloudflare-side protections below
 - [ ] Decide backup strategy for `data/quirna.sqlite` (see §2) — UpCloud
       offers automated disk-snapshot backups as a paid add-on (10-60% on
       top of the plan depending on retention) but that's whole-disk
@@ -144,6 +156,53 @@ Route paths confirmed from Coolify's own `routes/webhooks.php` (prefix
 have no `auth` middleware (they're validated by HMAC signature instead),
 which is exactly why they need the bypass rather than being reachable by
 being logged in.
+
+### Cloudflare edge protection for api/console/quirna.com (applied 2026-09-11)
+
+Prompted by the domains going public and getting immediate bot traffic —
+they were DNS-only (grey cloud) up to this point, so all of it was hitting
+the VPS directly with none of Cloudflare's protections in front. All of the
+following is on the Free plan, zone `quirna.com`, `Security` tab unless
+noted:
+
+- **DNS → Records**: `api`, `console`, and root all flipped from DNS-only
+  to **Proxied** (orange cloud). This is the one that actually matters —
+  everything else below is inert without it. Safe to do only because real
+  certs were already confirmed (proxying before that risks interfering
+  with Let's Encrypt's HTTP-01 validation, see the playbook's Part 3
+  gotcha). SSL/TLS mode is already **Full (strict)** zone-wide from the
+  `coolify.quirna.com` setup, so it applied automatically — no redirect
+  loop. Verified with `curl -sI https://<host>/` → `server: cloudflare` +
+  a `cf-ray` header present on all three.
+- **Security → Bots**: **Bot Fight Mode** on. Free-tier bot mitigation,
+  challenges known bot signatures automatically, no further config.
+- **Security → Settings → Security level**: nothing to configure —
+  Cloudflare has since made this fully automated ("always protected" by
+  default) rather than a manual dial. Confirmed active, not a gap.
+- **Security → WAF → Managed rules**: Cloudflare's free Managed Ruleset
+  enabled (the full OWASP Core Ruleset is Pro+; this covers known CVEs and
+  bad-bot signatures on Free).
+- **Security → WAF → Rate limiting rules**: one rule scoped to the API,
+  since it's the only endpoint doing real machine-to-machine traffic:
+  - Match expression (Free plan's rule-builder dropdown doesn't list
+    `Hostname` as a field option — had to use **Edit expression** and
+    write it directly): `(http.host eq "api.quirna.com")`
+  - Rate: `15 requests / 10 seconds` per IP (`With the same
+    characteristics` → `IP`) — Free plan only offers a 10s counting
+    window, no 1-minute option, so the request count is what's tuned
+    instead. Revisit once there's real traffic data; this is a
+    conservative starting point, not a measured one.
+  - Action: **Block** for `10s` (Free plan's only duration option for this
+    rule type). `Managed Challenge` isn't available as an action on Free —
+    which is fine here anyway, since a JS/interactive challenge doesn't
+    make sense against a machine client; a `429`-equivalent block and
+    retry is the right shape for an API.
+- **Not done yet**: origin-level lockdown (UpCloud firewall restricted to
+  Cloudflare's published IP ranges + `ufw` enabled on the box) — blocked
+  on the UpCloud trial the same as the Coolify-panel version of this, see
+  the item above. Until that lands, the origin IP is still directly
+  reachable on 443 for anyone who has it, bypassing every protection in
+  this section.
 
 **New standing credential (2026-09-10)**: a fourth self-hosted Access app,
 `coolify.quirna.com/api` → policy **non_identity/Service Auth** → a
