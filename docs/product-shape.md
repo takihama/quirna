@@ -31,6 +31,10 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 4. **Decide** on mobile: hold Approve/Reject → biometric (Passcode fallback) → challenge nonce → decide → Receipt. Inbox polls; Expo push is alert-only and is re-sent to remaining approvers after each partial approve. Subsequent app opens unlock with Face ID / fingerprint (Passcode fallback).
 5. **Terminal** statuses: `approved` (quorum), `rejected` (any eligible reject), `timed_out`. Intermediate votes do not webhook.
 
+## Plan ladder (decided 2026-09-11)
+
+Free: 3 Approvers, 2 Kind Policies beside the default (one is not enough to see kind policies being chosen between — the feature itself), 100 requests per rolling 30 days. Team: USD 18 per Approver per month, unlimited, plus signed export and `sso_only`. Per Approver, never per request — a customer who hesitates before sending an approval approves in Slack by hand instead. `plan` / `plan_status` / `plan_ends_at` (paid through — a canceled org keeps Team until then) / Polar ids live on `orgs`; `apps/api/src/plans.ts` is the only module that answers "what may this org do" (`getPlan`, `checkLimit`, `requireFeature`), and it is called from the Console's write routes (invites, role changes, new Kind Policies, `sso_only`). The `/v1/admin/*` operator routes are ours and are not metered, so `bun run cli bootstrap` still seeds the canvas org (it is put on Team). Over a request limit the request is still created — see the soft-cap decision (ZUR-27); `past_due` keeps Team limits until the billing webhook says otherwise (ZUR-29). Never check a plan in the phone or the Console: the API reports `plan` and `usage` on `/v1/dashboard/overview` and `/v1/dashboard/plan` for display only.
+
 ## Auth and identity (decided)
 
 - **Same email, multiple orgs** is allowed. Login without `org_id` returns `{ orgs, can_signup: true }`. An invite does **not** lock the email out of “Create organization”.

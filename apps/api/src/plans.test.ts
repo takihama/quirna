@@ -1,0 +1,356 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  addAllowlist,
+  addMember,
+  createGroup,
+  createOrg,
+  setDefaultPolicy,
+  updateUserRole,
+  upsertKindPolicy,
+} from "./admin";
+import { createApproval } from "./approvals";
+import { createInvite, issueSession } from "./auth";
+import { db, type UserRow } from "./db";
+import {
+  checkLimit,
+  getPlan,
+  hasFeature,
+  PLANS,
+  requireFeature,
+  setOrgPlan,
+  usage,
+  usageSummary,
+} from "./plans";
+import { handle } from "./routes";
+import { getOrgSettings, updateOrgSettings } from "./settings";
+
+afterEach(() => {
+  db.exec(`
+    DELETE FROM decisions;
+    DELETE FROM approval_requests;
+    DELETE FROM audit_events;
+    DELETE FROM group_memberships;
+    DELETE FROM kind_policies;
+    DELETE FROM org_default_policies;
+    DELETE FROM org_settings;
+    DELETE FROM endpoint_allowlist;
+    DELETE FROM groups;
+    DELETE FROM sessions;
+    DELETE FROM devices;
+    DELETE FROM invites;
+    DELETE FROM system_keys;
+    DELETE FROM api_keys;
+    DELETE FROM magic_links;
+    DELETE FROM users;
+    DELETE FROM orgs;
+  `);
+});
+
+function seed() {
+  const org = createOrg("Ladder");
+  const group = createGroup(org.id, "ops");
+  setDefaultPolicy(org.id, group.id, 1, false, 60);
+  return { org, group };
+}
+
+function sessionFor(orgId: string, email: string, role: "admin" | "approver" = "admin") {
+  const { userId } = createInvite(orgId, email, { role });
+  const user = db
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
+    .get(userId) as UserRow;
+  return issueSession(user).token;
+}
+
+function dashboard(token: string, path: string, init: RequestInit = {}) {
+  return handle(
+    new Request(`http://quirna.test${path}`, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        ...(init.headers ?? {}),
+      },
+    }),
+  );
+}
+
+/* --------------------------------------------------------- definitions */
+
+test("every org starts on the free tier, active", () => {
+  const { org } = seed();
+  const plan = getPlan(org.id);
+  expect(plan.id).toBe("free");
+  expect(plan.status).toBe("active");
+  expect(plan.effective).toBe("free");
+  expect(plan.limits).toEqual(PLANS.free.limits);
+  expect(plan.price_usd_per_approver_month).toBe(0);
+  expect(plan.polar_subscription_id).toBeNull();
+});
+
+test("an unknown org is treated as free (fail closed), not an exception", () => {
+  expect(getPlan("org_nope").effective).toBe("free");
+  expect(hasFeature("org_nope", "sso")).toBe(false);
+});
+
+test("setOrgPlan moves the org to Team and back, validating input", () => {
+  const { org } = seed();
+  const team = setOrgPlan(org.id, {
+    plan: "team",
+    polar_customer_id: "cus_1",
+    polar_subscription_id: "sub_1",
+  });
+  expect("error" in team).toBe(false);
+  if ("error" in team) return;
+  expect(team.effective).toBe("team");
+  expect(team.limits.approvers).toBeNull();
+  expect(team.polar_subscription_id).toBe("sub_1");
+  // Untouched fields survive a partial patch.
+  const status = setOrgPlan(org.id, { plan_status: "past_due" });
+  if ("error" in status) throw new Error(status.error);
+  expect(status.polar_customer_id).toBe("cus_1");
+
+  expect(setOrgPlan(org.id, { plan: "enterprise" as never })).toMatchObject({ status: 400 });
+  expect(setOrgPlan(org.id, { plan_status: "paused" as never })).toMatchObject({ status: 400 });
+  expect(setOrgPlan("org_nope", { plan: "team" })).toMatchObject({ status: 404 });
+});
+
+test("a canceled Team subscription keeps Team until the paid period ends", () => {
+  const { org } = seed();
+  const inTenDays = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
+  setOrgPlan(org.id, { plan: "team", plan_status: "canceled", plan_ends_at: inTenDays });
+  const canceled = getPlan(org.id);
+  expect(canceled.id).toBe("team");
+  expect(canceled.status).toBe("canceled");
+  expect(canceled.effective).toBe("team");
+  expect(canceled.plan_ends_at).toBe(inTenDays);
+
+  // The day after the period ends, the same row reads as free.
+  const later = new Date(Date.now() + 11 * 24 * 3600 * 1000);
+  expect(getPlan(org.id, later).effective).toBe("free");
+  expect(getPlan(org.id, later).limits.approvers).toBe(3);
+});
+
+test("a canceled subscription with no known period end drops at once; past_due keeps Team", () => {
+  const { org } = seed();
+  setOrgPlan(org.id, { plan: "team", plan_status: "canceled" });
+  expect(getPlan(org.id).effective).toBe("free");
+
+  setOrgPlan(org.id, { plan_status: "past_due" });
+  expect(getPlan(org.id).effective).toBe("team");
+});
+
+/* -------------------------------------------------------------- meters */
+
+test("approver seats count people who may decide, not viewers or auditors", () => {
+  const { org } = seed();
+  createInvite(org.id, "a@l.test", { role: "admin" });
+  createInvite(org.id, "b@l.test", { role: "policy_admin" });
+  createInvite(org.id, "c@l.test", { role: "viewer" });
+  createInvite(org.id, "d@l.test", { role: "auditor" });
+  expect(usage(org.id, "approvers")).toEqual({ used: 2, limit: 3 });
+  expect(checkLimit(org.id, "approvers").allowed).toBe(true);
+  createInvite(org.id, "e@l.test", { role: "approver" });
+  const fourth = checkLimit(org.id, "approvers");
+  expect(fourth.allowed).toBe(false);
+  if (fourth.allowed) return;
+  expect(fourth.status).toBe(402);
+  expect(fourth.error).toContain("3 approvers");
+  // Asking for room for several at once.
+  setOrgPlan(org.id, { plan: "team" });
+  expect(checkLimit(org.id, "approvers", 50).allowed).toBe(true);
+});
+
+test("policies count Kind Policies only, never the default", () => {
+  const { org, group } = seed();
+  expect(usage(org.id, "policies")).toEqual({ used: 0, limit: 2 });
+  upsertKindPolicy(org.id, "refund", group.id, 1, false, 60, "Refunds");
+  expect(checkLimit(org.id, "policies").allowed).toBe(true);
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 60, "Wires");
+  expect(usage(org.id, "policies").used).toBe(2);
+  expect(checkLimit(org.id, "policies")).toMatchObject({ allowed: false, status: 402 });
+});
+
+test("requests meter is a rolling 30-day window", () => {
+  process.env.QUIRNA_ALLOW_INSECURE_CALLBACKS = "1";
+  const { org, group } = seed();
+  const alice = createInvite(org.id, "alice@l.test");
+  addMember(group.id, alice.userId);
+  addAllowlist(org.id, "http://127.0.0.1:8787/");
+  for (let i = 0; i < 3; i++) {
+    const created = createApproval(org.id, {
+      kind: "refund",
+      identifiers: { i: String(i) },
+      message: `Refund ${i}`,
+      requester_id: "bot@l.test",
+    });
+    if ("error" in created) throw new Error(created.error);
+  }
+  // One old request outside the window must not count.
+  db.query(`UPDATE approval_requests SET created_at = ? WHERE message = 'Refund 0'`).run(
+    new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString(),
+  );
+  expect(usage(org.id, "requests")).toEqual({ used: 2, limit: 100 });
+  expect(usageSummary(org.id)).toMatchObject({
+    approvers: { used: 1, limit: 3 },
+    policies: { used: 0, limit: 2 },
+    requests: { used: 2, limit: 100 },
+  });
+});
+
+/* ------------------------------------------------------------ features */
+
+test("signed export and SSO are Team-only", () => {
+  const { org } = seed();
+  expect(hasFeature(org.id, "signed_export")).toBe(false);
+  expect(requireFeature(org.id, "sso")).toMatchObject({ status: 402 });
+  setOrgPlan(org.id, { plan: "team" });
+  expect(hasFeature(org.id, "signed_export")).toBe(true);
+  expect(requireFeature(org.id, "sso")).toEqual({ ok: true });
+});
+
+test("sso_only reads as off once the plan no longer includes it", () => {
+  const { org } = seed();
+  setOrgPlan(org.id, { plan: "team" });
+  updateOrgSettings(org.id, { sso_only: true });
+  expect(getOrgSettings(org.id).sso_only).toBe(true);
+  setOrgPlan(org.id, { plan_status: "canceled" });
+  expect(getOrgSettings(org.id).sso_only).toBe(false);
+});
+
+/* -------------------------------------------------- enforcement (HTTP) */
+
+test("Console: the fourth approver is refused with 402; a viewer is not a seat", async () => {
+  const { org } = seed();
+  const token = sessionFor(org.id, "admin@l.test");
+  createInvite(org.id, "two@l.test", { role: "approver" });
+  createInvite(org.id, "three@l.test", { role: "approver" });
+
+  const viewer = await dashboard(token, "/v1/dashboard/invites", {
+    method: "POST",
+    body: JSON.stringify({ email: "viewer@l.test", role: "viewer" }),
+  });
+  expect(viewer.status).toBe(200);
+
+  const fourth = await dashboard(token, "/v1/dashboard/invites", {
+    method: "POST",
+    body: JSON.stringify({ email: "four@l.test", role: "approver" }),
+  });
+  expect(fourth.status).toBe(402);
+  expect(((await fourth.json()) as { error: string }).error).toContain("upgrade to Team");
+  expect(db.query(`SELECT id FROM users WHERE email = 'four@l.test'`).get()).toBeNull();
+
+  // Re-inviting someone who already holds a seat is not a new seat.
+  const again = await dashboard(token, "/v1/dashboard/invites", {
+    method: "POST",
+    body: JSON.stringify({ email: "two@l.test", role: "approver" }),
+  });
+  expect(again.status).toBe(200);
+
+  // Promoting the viewer into a deciding role would be a fourth seat.
+  const viewerId = (db.query(`SELECT id FROM users WHERE email = 'viewer@l.test'`).get() as { id: string }).id;
+  expect(updateUserRole(org.id, viewerId, "approver")).toMatchObject({ status: 402 });
+  const promote = await dashboard(token, `/v1/dashboard/users/${viewerId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ role: "approver" }),
+  });
+  expect(promote.status).toBe(402);
+
+  setOrgPlan(org.id, { plan: "team" });
+  const unlimited = await dashboard(token, "/v1/dashboard/invites", {
+    method: "POST",
+    body: JSON.stringify({ email: "four@l.test", role: "approver" }),
+  });
+  expect(unlimited.status).toBe(200);
+});
+
+test("Console: a third Kind Policy is refused on free; replacing one is not", async () => {
+  const { org, group } = seed();
+  const token = sessionFor(org.id, "admin@l.test");
+  const policy = (kind: string, name: string, environment = "") =>
+    dashboard(token, "/v1/dashboard/policies/kind", {
+      method: "POST",
+      body: JSON.stringify({ kind, name, group_id: group.id, environment }),
+    });
+
+  expect((await policy("refund", "Refunds")).status).toBe(200);
+  expect((await policy("wire", "Wires")).status).toBe(200);
+  // Same (kind, environment) = an edit, still within the two slots.
+  expect((await policy("refund", "Refunds v2")).status).toBe(200);
+  const third = await policy("ban", "Bans");
+  expect(third.status).toBe(402);
+  expect(usage(org.id, "policies").used).toBe(2);
+  // A different environment of the same kind is a new Policy, so it counts.
+  expect((await policy("refund", "Prod refunds", "Production")).status).toBe(402);
+
+  setOrgPlan(org.id, { plan: "team" });
+  expect((await policy("ban", "Bans")).status).toBe(200);
+});
+
+test("Console: switching sso_only on needs Team; other settings are untouched", async () => {
+  const { org } = seed();
+  const token = sessionFor(org.id, "admin@l.test");
+  const refused = await dashboard(token, "/v1/dashboard/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ sso_only: true }),
+  });
+  expect(refused.status).toBe(402);
+  expect(getOrgSettings(org.id).sso_only).toBe(false);
+
+  const other = await dashboard(token, "/v1/dashboard/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ remind_half: false, sso_only: false }),
+  });
+  expect(other.status).toBe(200);
+
+  setOrgPlan(org.id, { plan: "team" });
+  const allowed = await dashboard(token, "/v1/dashboard/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ sso_only: true }),
+  });
+  expect(allowed.status).toBe(200);
+  expect(((await allowed.json()) as { settings: { sso_only: boolean } }).settings.sso_only).toBe(true);
+});
+
+test("Console: GET /v1/dashboard/plan and the overview report plan + usage", async () => {
+  const { org } = seed();
+  const token = sessionFor(org.id, "admin@l.test");
+  const res = await dashboard(token, "/v1/dashboard/plan");
+  expect(res.status).toBe(200);
+  const data = (await res.json()) as {
+    plan: { id: string; effective: string; limits: { approvers: number | null } };
+    usage: { approvers: { used: number; limit: number | null } };
+  };
+  expect(data.plan.id).toBe("free");
+  expect(data.plan.limits.approvers).toBe(3);
+  expect(data.usage.approvers).toEqual({ used: 1, limit: 3 });
+
+  const overview = (await (await dashboard(token, "/v1/dashboard/overview")).json()) as {
+    plan?: { id: string };
+    usage?: { policies: { used: number } };
+  };
+  expect(overview.plan?.id).toBe("free");
+  expect(overview.usage?.policies.used).toBe(0);
+});
+
+test("Operator API: /v1/admin/orgs/plan moves an org along the ladder", async () => {
+  process.env.QUIRNA_ADMIN_TOKEN = "test-admin";
+  const { org } = seed();
+  const res = await handle(
+    new Request("http://quirna.test/v1/admin/orgs/plan", {
+      method: "POST",
+      headers: { authorization: "Bearer test-admin", "content-type": "application/json" },
+      body: JSON.stringify({ org_id: org.id, plan: "team", polar_subscription_id: "sub_9" }),
+    }),
+  );
+  expect(res.status).toBe(200);
+  expect(getPlan(org.id)).toMatchObject({ effective: "team", polar_subscription_id: "sub_9" });
+
+  const bad = await handle(
+    new Request("http://quirna.test/v1/admin/orgs/plan", {
+      method: "POST",
+      headers: { authorization: "Bearer test-admin", "content-type": "application/json" },
+      body: JSON.stringify({ org_id: org.id, plan: "gold" }),
+    }),
+  );
+  expect(bad.status).toBe(400);
+});

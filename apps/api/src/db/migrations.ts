@@ -429,6 +429,23 @@ CREATE TABLE IF NOT EXISTS waitlist (
       );
     },
   },
+  {
+    // Plan ladder (plans.ts): which tier an Organization is on and what it
+    // may do. `plan` is the ladder id (free/team), `plan_status` mirrors the
+    // subscription's state (active/trialing/past_due/canceled), `plan_ends_at`
+    // is how far the current period is paid for (a canceled org keeps Team
+    // until then), and the Polar ids let a billing webhook map a
+    // subscription back to its org. Every existing org lands on free, active.
+    id: "014_org_plan",
+    up(database) {
+      addColumn(database, "orgs", "plan", "TEXT NOT NULL DEFAULT 'free'");
+      addColumn(database, "orgs", "plan_status", "TEXT NOT NULL DEFAULT 'active'");
+      addColumn(database, "orgs", "plan_ends_at", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "orgs", "trial_ends_at", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "orgs", "polar_customer_id", "TEXT NOT NULL DEFAULT ''");
+      addColumn(database, "orgs", "polar_subscription_id", "TEXT NOT NULL DEFAULT ''");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

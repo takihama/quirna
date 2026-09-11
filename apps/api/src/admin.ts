@@ -1,4 +1,5 @@
 import {
+  canApprove,
   isUserRole,
   type ConditionOp,
   type PolicyCondition,
@@ -9,6 +10,7 @@ import {
 import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintSystem, normalizeKinds, requireAdmin } from "./auth";
 import { id, nowIso } from "./ids";
+import { checkLimit, setOrgPlan } from "./plans";
 import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
 import { buildSlackInstallUrl, registerSlackIntegration } from "./slack";
 import { listWaitlist } from "./waitlist";
@@ -78,6 +80,11 @@ export function updateUserRole(
       .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
       .get(orgId) as { n: number };
     if (admins.n <= 1) return { error: "cannot demote the last admin", status: 409 };
+  }
+  // Promoting a viewer/auditor to a deciding role takes an approver seat.
+  if (!canApprove(user.role) && canApprove(role)) {
+    const seat = checkLimit(orgId, "approvers");
+    if (!seat.allowed) return { error: seat.error, status: seat.status };
   }
   db.query(`UPDATE users SET role = ? WHERE id = ? AND org_id = ?`).run(role, userId, orgId);
   return { ok: true };
@@ -454,6 +461,26 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
 
   if (req.method === "POST" && url.pathname === "/v1/admin/orgs") {
     return Response.json(createOrg(str("name") || "Org"));
+  }
+
+  // Operator-side plan changes (bootstrap, support). Note the /v1/admin
+  // routes are ours, not a customer's, so they are never metered against
+  // the plan ladder — `bun run cli bootstrap` seeds well past the free tier.
+  if (req.method === "POST" && url.pathname === "/v1/admin/orgs/plan") {
+    const result = setOrgPlan(str("org_id"), {
+      plan: body.plan !== undefined ? (body.plan as never) : undefined,
+      plan_status: body.plan_status !== undefined ? (body.plan_status as never) : undefined,
+      plan_ends_at: body.plan_ends_at !== undefined ? (str("plan_ends_at") || null) : undefined,
+      trial_ends_at: body.trial_ends_at !== undefined ? (str("trial_ends_at") || null) : undefined,
+      polar_customer_id:
+        body.polar_customer_id !== undefined ? (str("polar_customer_id") || null) : undefined,
+      polar_subscription_id:
+        body.polar_subscription_id !== undefined
+          ? (str("polar_subscription_id") || null)
+          : undefined,
+    });
+    if ("error" in result) return Response.json({ error: result.error }, { status: result.status });
+    return Response.json({ plan: result });
   }
 
   // Prospects who signed up on quirna.com. Read-only; there is no console
