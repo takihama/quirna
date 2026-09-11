@@ -2,7 +2,7 @@
 
 Living checklist for the gap between "works on my machine" and "safe to
 point real prospects at." Revisit and check items off as they land — don't
-let this go stale. Last audited: 2026-09-06 (repo: Quirna, formerly Checkpoint).
+let this go stale. Last audited: 2026-09-11 (repo: Quirna, formerly Checkpoint).
 
 Status snapshot at audit time: **nothing is deployed**. No `Dockerfile`,
 `fly.toml`, `railway.json`, `vercel.json`, or deploy doc anywhere in the
@@ -65,14 +65,12 @@ state of *this* provisioning run.
       `QUIRNA_SITE_ORIGINS=https://quirna.com` set on the API
 - [x] DNS: A records for `api`, `console`, and root `quirna.com` created
       (DNS-only, not proxied — same as `coolify.quirna.com` was pre-cert)
-- [ ] **Blocked**: real Let's Encrypt certs for all three domains not yet
-      confirmed — hit an LE rate limit while chasing what turned out to be
-      an active LE incident (their own secondary DNS validation). See
-      `docs/vps-setup-playbook.md` Part 3, "Status as of this session", for
-      the exact next step (check proxy logs, redeploy once clean, verify
-      with openssl). Until this clears, the three domains serve Traefik's
-      self-signed fallback cert — browsers will show a trust warning, this
-      is expected and not a compromise.
+- [x] Real Let's Encrypt certs confirmed for all three domains (`api.`,
+      `console.`, root `quirna.com`) 2026-09-11, once the rate limit window
+      + LE incident from the previous session cleared on their own. Verified
+      with `openssl s_client` — see `docs/vps-setup-playbook.md`, "Status as
+      of this session," for issuer/expiry per domain (all expire
+      2026-12-10).
 - [ ] `QUIRNA_WAITLIST_NOTIFY_TO=hello@quirna.com` set on the API — mailbox
       existence still unconfirmed (does `hello@quirna.com` actually receive
       mail anywhere?)
