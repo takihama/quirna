@@ -149,9 +149,11 @@ test("approver seats count people who may decide, not viewers or auditors", () =
 
 test("policies count Kind Policies only, never the default", () => {
   const { org, group } = seed();
-  expect(usage(org.id, "policies")).toEqual({ used: 0, limit: 1 });
+  expect(usage(org.id, "policies")).toEqual({ used: 0, limit: 2 });
   upsertKindPolicy(org.id, "refund", group.id, 1, false, 60, "Refunds");
-  expect(usage(org.id, "policies").used).toBe(1);
+  expect(checkLimit(org.id, "policies").allowed).toBe(true);
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 60, "Wires");
+  expect(usage(org.id, "policies").used).toBe(2);
   expect(checkLimit(org.id, "policies")).toMatchObject({ allowed: false, status: 402 });
 });
 
@@ -177,7 +179,7 @@ test("requests meter is a rolling 30-day window", () => {
   expect(usage(org.id, "requests")).toEqual({ used: 2, limit: 100 });
   expect(usageSummary(org.id)).toMatchObject({
     approvers: { used: 1, limit: 3 },
-    policies: { used: 0, limit: 1 },
+    policies: { used: 0, limit: 2 },
     requests: { used: 2, limit: 100 },
   });
 });
@@ -248,7 +250,7 @@ test("Console: the fourth approver is refused with 402; a viewer is not a seat",
   expect(unlimited.status).toBe(200);
 });
 
-test("Console: a second Kind Policy is refused on free; replacing the first is not", async () => {
+test("Console: a third Kind Policy is refused on free; replacing one is not", async () => {
   const { org, group } = seed();
   const token = sessionFor(org.id, "admin@l.test");
   const policy = (kind: string, name: string, environment = "") =>
@@ -258,16 +260,17 @@ test("Console: a second Kind Policy is refused on free; replacing the first is n
     });
 
   expect((await policy("refund", "Refunds")).status).toBe(200);
-  // Same (kind, environment) = an edit, still within the one slot.
+  expect((await policy("wire", "Wires")).status).toBe(200);
+  // Same (kind, environment) = an edit, still within the two slots.
   expect((await policy("refund", "Refunds v2")).status).toBe(200);
-  const second = await policy("wire", "Wires");
-  expect(second.status).toBe(402);
-  expect(usage(org.id, "policies").used).toBe(1);
+  const third = await policy("ban", "Bans");
+  expect(third.status).toBe(402);
+  expect(usage(org.id, "policies").used).toBe(2);
   // A different environment of the same kind is a new Policy, so it counts.
   expect((await policy("refund", "Prod refunds", "Production")).status).toBe(402);
 
   setOrgPlan(org.id, { plan: "team" });
-  expect((await policy("wire", "Wires")).status).toBe(200);
+  expect((await policy("ban", "Bans")).status).toBe(200);
 });
 
 test("Console: switching sso_only on needs Team; other settings are untouched", async () => {

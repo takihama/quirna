@@ -45,7 +45,9 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     price_usd_per_approver_month: 0,
     limits: {
       approvers: 3,
-      policies: 1,
+      // Two, not one: with a single Kind Policy next to the default you can
+      // never see kind policies being chosen between — the feature itself.
+      policies: 2,
       requests_per_month: 100,
       signed_export: false,
       sso: false,
