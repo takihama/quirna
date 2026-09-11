@@ -114,13 +114,26 @@ test("setOrgPlan moves the org to Team and back, validating input", () => {
   expect(setOrgPlan("org_nope", { plan: "team" })).toMatchObject({ status: 404 });
 });
 
-test("a canceled Team subscription drops to free limits; past_due keeps them", () => {
+test("a canceled Team subscription keeps Team until the paid period ends", () => {
   const { org } = seed();
-  setOrgPlan(org.id, { plan: "team", plan_status: "canceled" });
+  const inTenDays = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
+  setOrgPlan(org.id, { plan: "team", plan_status: "canceled", plan_ends_at: inTenDays });
   const canceled = getPlan(org.id);
   expect(canceled.id).toBe("team");
-  expect(canceled.effective).toBe("free");
-  expect(canceled.limits.approvers).toBe(3);
+  expect(canceled.status).toBe("canceled");
+  expect(canceled.effective).toBe("team");
+  expect(canceled.plan_ends_at).toBe(inTenDays);
+
+  // The day after the period ends, the same row reads as free.
+  const later = new Date(Date.now() + 11 * 24 * 3600 * 1000);
+  expect(getPlan(org.id, later).effective).toBe("free");
+  expect(getPlan(org.id, later).limits.approvers).toBe(3);
+});
+
+test("a canceled subscription with no known period end drops at once; past_due keeps Team", () => {
+  const { org } = seed();
+  setOrgPlan(org.id, { plan: "team", plan_status: "canceled" });
+  expect(getPlan(org.id).effective).toBe("free");
 
   setOrgPlan(org.id, { plan_status: "past_due" });
   expect(getPlan(org.id).effective).toBe("team");

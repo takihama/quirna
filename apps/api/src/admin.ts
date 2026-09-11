@@ -470,6 +470,7 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
     const result = setOrgPlan(str("org_id"), {
       plan: body.plan !== undefined ? (body.plan as never) : undefined,
       plan_status: body.plan_status !== undefined ? (body.plan_status as never) : undefined,
+      plan_ends_at: body.plan_ends_at !== undefined ? (str("plan_ends_at") || null) : undefined,
       trial_ends_at: body.trial_ends_at !== undefined ? (str("trial_ends_at") || null) : undefined,
       polar_customer_id:
         body.polar_customer_id !== undefined ? (str("polar_customer_id") || null) : undefined,

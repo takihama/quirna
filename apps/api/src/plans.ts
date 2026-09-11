@@ -81,14 +81,17 @@ export type OrgPlan = {
   name: string;
   status: PlanStatus;
   /**
-   * The plan whose limits actually apply. A canceled subscription drops the
-   * org to the free tier; `past_due` keeps the paid limits — delinquency
+   * The plan whose limits actually apply. A canceled subscription keeps the
+   * paid limits until `plan_ends_at` (what the customer already paid for),
+   * then drops to free; `past_due` keeps the paid limits — delinquency
    * handling (grace period, escalating notices) is the billing webhook's
    * job, and it never freezes a customer's pipeline.
    */
   effective: PlanId;
   limits: PlanLimits;
   price_usd_per_approver_month: number;
+  /** End of the paid period (ISO). Empty on free. */
+  plan_ends_at: string | null;
   trial_ends_at: string | null;
   polar_customer_id: string | null;
   polar_subscription_id: string | null;
@@ -97,23 +100,28 @@ export type OrgPlan = {
 type OrgPlanRow = {
   plan: string;
   plan_status: string;
+  plan_ends_at: string;
   trial_ends_at: string;
   polar_customer_id: string;
   polar_subscription_id: string;
 };
 
-export function getPlan(orgId: string): OrgPlan {
+const PLAN_COLUMNS =
+  "plan, plan_status, plan_ends_at, trial_ends_at, polar_customer_id, polar_subscription_id";
+
+export function getPlan(orgId: string, now: Date = new Date()): OrgPlan {
   const row = db
-    .query(
-      `SELECT plan, plan_status, trial_ends_at, polar_customer_id, polar_subscription_id
-       FROM orgs WHERE id = ?`,
-    )
+    .query(`SELECT ${PLAN_COLUMNS} FROM orgs WHERE id = ?`)
     .get(orgId) as OrgPlanRow | undefined;
   // An unknown org (or a value the ladder no longer knows) gets the free
   // tier rather than an exception: entitlements fail closed.
   const id = isPlanId(row?.plan) ? row.plan : "free";
   const status = isPlanStatus(row?.plan_status) ? row.plan_status : "active";
-  const effective: PlanId = status === "canceled" ? "free" : id;
+  const endsAt = row?.plan_ends_at || null;
+  // Canceling keeps what was paid for: Team until the period ends. Without
+  // a known period end there is nothing paid to honour, so drop at once.
+  const paidThrough = endsAt !== null && Date.parse(endsAt) > now.getTime();
+  const effective: PlanId = status === "canceled" && !paidThrough ? "free" : id;
   const definition = PLANS[effective];
   return {
     id,
@@ -122,6 +130,7 @@ export function getPlan(orgId: string): OrgPlan {
     effective,
     limits: definition.limits,
     price_usd_per_approver_month: definition.price_usd_per_approver_month,
+    plan_ends_at: endsAt,
     trial_ends_at: row?.trial_ends_at || null,
     polar_customer_id: row?.polar_customer_id || null,
     polar_subscription_id: row?.polar_subscription_id || null,
@@ -131,6 +140,7 @@ export function getPlan(orgId: string): OrgPlan {
 export type OrgPlanPatch = Partial<{
   plan: PlanId;
   plan_status: PlanStatus;
+  plan_ends_at: string | null;
   trial_ends_at: string | null;
   polar_customer_id: string | null;
   polar_subscription_id: string | null;
@@ -150,18 +160,16 @@ export function setOrgPlan(
     return { error: `plan_status must be one of ${PLAN_STATUSES.join(", ")}`, status: 400 };
   }
   const current = db
-    .query(
-      `SELECT plan, plan_status, trial_ends_at, polar_customer_id, polar_subscription_id
-       FROM orgs WHERE id = ?`,
-    )
+    .query(`SELECT ${PLAN_COLUMNS} FROM orgs WHERE id = ?`)
     .get(orgId) as OrgPlanRow;
   db.query(
-    `UPDATE orgs SET plan = ?, plan_status = ?, trial_ends_at = ?,
+    `UPDATE orgs SET plan = ?, plan_status = ?, plan_ends_at = ?, trial_ends_at = ?,
        polar_customer_id = ?, polar_subscription_id = ?
      WHERE id = ?`,
   ).run(
     patch.plan ?? current.plan,
     patch.plan_status ?? current.plan_status,
+    patch.plan_ends_at !== undefined ? (patch.plan_ends_at ?? "") : current.plan_ends_at,
     patch.trial_ends_at !== undefined ? (patch.trial_ends_at ?? "") : current.trial_ends_at,
     patch.polar_customer_id !== undefined
       ? (patch.polar_customer_id ?? "")
