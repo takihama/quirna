@@ -1,6 +1,6 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text } from "react-native";
-import { router } from "expo-router";
 import { GateScreen } from "@/components/gate-screen";
 import { PinPad } from "@/components/pin-pad";
 import { sans } from "@/theme";
@@ -22,8 +22,7 @@ export function ChangePinScreen() {
   const [busy, setBusy] = useState(false);
 
   const value = step === "current" ? current : step === "next" ? next : confirm;
-  const setValue =
-    step === "current" ? setCurrent : step === "next" ? setNext : setConfirm;
+  const setValue = step === "current" ? setCurrent : step === "next" ? setNext : setConfirm;
 
   async function onComplete(code: string) {
     setError(null);
@@ -67,11 +66,7 @@ export function ChangePinScreen() {
   }
 
   const copy =
-    step === "current"
-      ? s.currentPasscode
-      : step === "next"
-        ? s.newPasscode
-        : s.confirmNewPasscode;
+    step === "current" ? s.currentPasscode : step === "next" ? s.newPasscode : s.confirmNewPasscode;
 
   return (
     <GateScreen>

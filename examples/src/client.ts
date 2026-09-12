@@ -6,9 +6,7 @@ export const API = config.apiUrl;
 export function quirnaClient(): Quirna {
   const apiKey = config.apiKey;
   if (!apiKey || apiKey.includes("…") || /[^\x21-\x7E]/.test(apiKey)) {
-    console.error(
-      "QUIRNA_API_KEY is missing",
-    );
+    console.error("QUIRNA_API_KEY is missing");
     process.exit(1);
   }
   return new Quirna({ apiKey, baseUrl: API });

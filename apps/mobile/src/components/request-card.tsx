@@ -61,13 +61,8 @@ export function RequestCard({
         </Text>
       </View>
 
-      <Text style={[sans(600, 19, 1.25, -0.018), { color: t.inkHex }]}>
-        {approval.message}
-      </Text>
-      <Text
-        numberOfLines={2}
-        style={[sans(400, 13.5, 1.45), { color: t.ink(0.55), marginTop: 6 }]}
-      >
+      <Text style={[sans(600, 19, 1.25, -0.018), { color: t.inkHex }]}>{approval.message}</Text>
+      <Text numberOfLines={2} style={[sans(400, 13.5, 1.45), { color: t.ink(0.55), marginTop: 6 }]}>
         {byLine(approval)}
       </Text>
 

@@ -1,9 +1,9 @@
 import {
+  type ConditionOp,
   canApprove,
+  type Identifiers,
   isConditionOp,
   isTier,
-  type ConditionOp,
-  type Identifiers,
   type PolicyCondition,
   type PolicyPath,
   type PolicySnapshot,
@@ -100,7 +100,7 @@ export function quorumReached(paths: PolicyPath[], approvedUserIds: string[]): b
 /* -------------------------------------------------------------- condition */
 
 function numberOf(value: string): number | null {
-  const cleaned = value.replace(/[^0-9.\-]/g, "");
+  const cleaned = value.replace(/[^0-9.-]/g, "");
   if (!cleaned || cleaned === "-" || cleaned === ".") return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
@@ -180,9 +180,7 @@ export function resolvePolicy(
 
   const paths = parsePaths(row.paths, row);
   for (const groupId of pathGroupIds(paths)) {
-    const group = db
-      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-      .get(groupId, orgId);
+    const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(groupId, orgId);
     if (!group) return { error: "policy group does not exist" };
   }
   const members = (

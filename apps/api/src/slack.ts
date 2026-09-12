@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Approval, CreateApprovalInput, Identifiers } from "@quirna/shared";
 import { cancelApproval, createApproval } from "./approvals";
+import { audit } from "./audit";
 import { notifyPush } from "./callbacks";
 import { config } from "./config";
 import { db } from "./db";
-import { audit } from "./audit";
 import { id, nowIso } from "./ids";
 import { inferKind } from "./kind-inference";
 import { pathGroupIds, resolvePolicy } from "./policy";
@@ -87,9 +87,9 @@ export function registerSlackIntegration(
 }
 
 export function getSlackIntegrationByTeam(teamId: string): SlackIntegration | undefined {
-  return db
-    .query(`SELECT * FROM slack_integrations WHERE team_id = ?`)
-    .get(teamId) as SlackIntegration | undefined;
+  return db.query(`SELECT * FROM slack_integrations WHERE team_id = ?`).get(teamId) as
+    | SlackIntegration
+    | undefined;
 }
 
 /**
@@ -131,7 +131,8 @@ function inChannel(text: string, status = 200): SlackResponse {
   return { status, body: { response_type: "in_channel", text } };
 }
 
-const USAGE = "Usage: /quirna [kind=<kind>] [tier=<tier>] [environment=<env>] <what you need approved>";
+const USAGE =
+  "Usage: /quirna [kind=<kind>] [tier=<tier>] [environment=<env>] <what you need approved>";
 
 type ParsedCommandText = {
   kind?: string;
@@ -255,7 +256,8 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
   // create that kind, not whatever the workspace happened to be set up with.
   // See docs/adr/0006-slack-full-flow.md — this was the "everything shows up
   // as refund" bug.
-  const kind = parsed.kind || inferKind(integration.org_id, parsed.message) || integration.default_kind;
+  const kind =
+    parsed.kind || inferKind(integration.org_id, parsed.message) || integration.default_kind;
 
   const result = createApproval(integration.org_id, {
     kind,
@@ -321,7 +323,10 @@ function formatSlackConfirmation(approval: Approval): string {
 type SlackBlock = Record<string, unknown>;
 
 function shortReqId(approvalId: string): string {
-  return `REQ-${approvalId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase()}`;
+  return `REQ-${approvalId
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(-6)
+    .toUpperCase()}`;
 }
 
 function statusLabel(approval: Approval): string {
@@ -362,7 +367,11 @@ function accentFor(approval: Approval): string {
 function formatWhen(iso: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return "—";
-  return new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(ms).toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }
 
 /**
@@ -435,7 +444,11 @@ function transitionText(approval: Approval): string {
 /** No approve/reject affordance, ever — the copy is deliberately the canvas's. */
 function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock[] } {
   const link = `${config.appScheme}://approval/${approval.id}`;
-  const details = [approval.tier, approval.environment || null, `expires ${formatWhen(approval.timeout_at)}`]
+  const details = [
+    approval.tier,
+    approval.environment || null,
+    `expires ${formatWhen(approval.timeout_at)}`,
+  ]
     .filter(Boolean)
     .join(" · ");
   const text = "A request is waiting for you. Open Quirna on your phone to review it.";
@@ -610,9 +623,9 @@ export async function notifySlack(approval: Approval): Promise<void> {
  * because it didn't come in through Slack).
  */
 export async function updateSlackMessage(approval: Approval): Promise<void> {
-  const row = db
-    .query(`SELECT * FROM slack_messages WHERE approval_id = ?`)
-    .get(approval.id) as SlackMessageRow | undefined;
+  const row = db.query(`SELECT * FROM slack_messages WHERE approval_id = ?`).get(approval.id) as
+    | SlackMessageRow
+    | undefined;
   if (!row) return;
   const integration = getSlackIntegrationByTeam(row.team_id);
   if (!integration?.bot_token) return;
@@ -911,7 +924,12 @@ function textInputValue(
 }
 
 /** Whether the resolved policy for `kind`/`environment` needs a reason before Quirna will create the request — see the "reason code" simplification in docs/adr/0006-slack-full-flow.md. */
-function reasonRequired(orgId: string, kind: string, environment: string, haveReason: boolean): boolean {
+function reasonRequired(
+  orgId: string,
+  kind: string,
+  environment: string,
+  haveReason: boolean,
+): boolean {
   if (haveReason || !kind) return false;
   const policy = resolvePolicy(orgId, kind, environment);
   if ("error" in policy) return false;
@@ -931,7 +949,8 @@ async function createFromDraftFields(
     channelId: string;
   },
 ): Promise<{ approval: Approval } | { error: string }> {
-  const kind = fields.kind || inferKind(integration.org_id, fields.message) || integration.default_kind;
+  const kind =
+    fields.kind || inferKind(integration.org_id, fields.message) || integration.default_kind;
   const result = createApproval(integration.org_id, {
     kind,
     message: fields.message,

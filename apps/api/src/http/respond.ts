@@ -1,14 +1,10 @@
-import { config } from "./config";
+import { config } from "../config";
 
 export function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
 }
 
-export function error(
-  message: string,
-  status: number,
-  headers?: Record<string, string>,
-): Response {
+export function error(message: string, status: number, headers?: Record<string, string>): Response {
   const res = json({ error: message }, status);
   if (!headers) return res;
   for (const [key, value] of Object.entries(headers)) res.headers.set(key, value);

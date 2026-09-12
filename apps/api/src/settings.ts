@@ -11,10 +11,11 @@ const ESCALATIONS: OrgSettings["escalation"][] = ["nothing", "group_owner", "sec
  * an org that cancels does not keep a toggle it can no longer switch on.
  */
 export function getOrgSettings(orgId: string): OrgSettings {
-  const row = db
-    .query(`SELECT settings FROM org_settings WHERE org_id = ?`)
-    .get(orgId) as { settings: string } | undefined;
-  if (!row) return { ...DEFAULT_ORG_SETTINGS, environments: [...DEFAULT_ORG_SETTINGS.environments] };
+  const row = db.query(`SELECT settings FROM org_settings WHERE org_id = ?`).get(orgId) as
+    | { settings: string }
+    | undefined;
+  if (!row)
+    return { ...DEFAULT_ORG_SETTINGS, environments: [...DEFAULT_ORG_SETTINGS.environments] };
   try {
     const parsed = JSON.parse(row.settings) as Partial<OrgSettings>;
     const settings = sanitize({ ...DEFAULT_ORG_SETTINGS, ...parsed });
@@ -55,14 +56,26 @@ function sanitize(value: OrgSettings): OrgSettings {
     environments: environments.length ? environments : [...DEFAULT_ORG_SETTINGS.environments],
     sso_only: bool(value.sso_only, DEFAULT_ORG_SETTINGS.sso_only),
     default_expiry_seconds:
-      Number.isFinite(expiry) && expiry >= 0 ? Math.floor(expiry) : DEFAULT_ORG_SETTINGS.default_expiry_seconds,
-    escalation: ESCALATIONS.includes(value.escalation) ? value.escalation : DEFAULT_ORG_SETTINGS.escalation,
+      Number.isFinite(expiry) && expiry >= 0
+        ? Math.floor(expiry)
+        : DEFAULT_ORG_SETTINGS.default_expiry_seconds,
+    escalation: ESCALATIONS.includes(value.escalation)
+      ? value.escalation
+      : DEFAULT_ORG_SETTINGS.escalation,
     remind_half: bool(value.remind_half, DEFAULT_ORG_SETTINGS.remind_half),
     require_attested: bool(value.require_attested, DEFAULT_ORG_SETTINGS.require_attested),
-    critical_ignore_quiet: bool(value.critical_ignore_quiet, DEFAULT_ORG_SETTINGS.critical_ignore_quiet),
+    critical_ignore_quiet: bool(
+      value.critical_ignore_quiet,
+      DEFAULT_ORG_SETTINGS.critical_ignore_quiet,
+    ),
     audit_export: bool(value.audit_export, DEFAULT_ORG_SETTINGS.audit_export),
     retention_months:
-      Number.isFinite(retention) && retention > 0 ? Math.floor(retention) : DEFAULT_ORG_SETTINGS.retention_months,
-    export_destination: typeof value.export_destination === "string" ? value.export_destination.trim().slice(0, 300) : "",
+      Number.isFinite(retention) && retention > 0
+        ? Math.floor(retention)
+        : DEFAULT_ORG_SETTINGS.retention_months,
+    export_destination:
+      typeof value.export_destination === "string"
+        ? value.export_destination.trim().slice(0, 300)
+        : "",
   };
 }

@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Card, ScreenTitle, SectionLabel } from "@/components/ui";
 import { mono, sans } from "@/theme";
-import { api, type ActivityItem } from "@/utils/api";
+import { type ActivityItem, api } from "@/utils/api";
 import { activityMeta, groupByDay, timeOfDay } from "@/utils/approval-copy";
 import { usePrefs, useTokens } from "@/utils/prefs";
 
@@ -71,9 +71,7 @@ export function ActivityScreen() {
                   backgroundColor: selected ? t.solid : "transparent",
                 }}
               >
-                <Text
-                  style={[sans(500, 12.5, 1), { color: selected ? t.onSolid : t.ink(0.6) }]}
-                >
+                <Text style={[sans(500, 12.5, 1), { color: selected ? t.onSolid : t.ink(0.6) }]}>
                   {f.label}
                 </Text>
               </Pressable>
@@ -111,10 +109,15 @@ export function ActivityScreen() {
 function ActivityRow({ item }: { item: ActivityItem }) {
   const t = useTokens();
   const { t: s, lang } = usePrefs();
-  const ink =
-    item.status === "approved" ? t.ok2 : item.status === "rejected" ? t.bad : t.ink(0.42);
+  const ink = item.status === "approved" ? t.ok2 : item.status === "rejected" ? t.bad : t.ink(0.42);
   const glyph =
-    item.status === "approved" ? "✓" : item.status === "rejected" ? "✕" : item.status === "pending" ? "…" : "—";
+    item.status === "approved"
+      ? "✓"
+      : item.status === "rejected"
+        ? "✕"
+        : item.status === "pending"
+          ? "…"
+          : "—";
   return (
     <Card
       radius={18}

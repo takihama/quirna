@@ -1,3 +1,4 @@
+import type { Approval } from "@quirna/shared";
 import { quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
@@ -7,7 +8,7 @@ const quirna = quirnaClient();
 const refundId = `re_${crypto.randomUUID().slice(0, 8)}`;
 const amount = process.argv[2] ?? "50.00";
 
-let approval;
+let approval: Approval;
 try {
   approval = await quirna.approvals.create({
     kind: "refund",

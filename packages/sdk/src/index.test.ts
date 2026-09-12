@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { Quirna, QuirnaError, verifyCallback } from "./index";
 import type { Approval } from "@quirna/shared";
+import { Quirna, QuirnaError, verifyCallback } from "./index";
 
 function approval(status: Approval["status"]): Approval {
   return {
@@ -97,7 +97,7 @@ test("wait times out while still pending", async () => {
 });
 
 test("verifyCallback is fail-closed without signed headers", async () => {
-  await expect(
-    verifyCallback("{}", new Headers(), { keys: [] }),
-  ).rejects.toBeInstanceOf(QuirnaError);
+  await expect(verifyCallback("{}", new Headers(), { keys: [] })).rejects.toBeInstanceOf(
+    QuirnaError,
+  );
 });

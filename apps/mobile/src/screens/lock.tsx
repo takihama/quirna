@@ -8,10 +8,10 @@ import { Logo } from "@/components/logo";
 import { SolidButton } from "@/components/ui";
 import { sans } from "@/theme";
 import { api } from "@/utils/api";
+import { useAuth } from "@/utils/auth-context";
 import { authenticate, hasBiometrics } from "@/utils/biometrics";
 import { pin } from "@/utils/pin";
 import { usePrefs, useTokens } from "@/utils/prefs";
-import { useAuth } from "@/utils/auth-context";
 
 /**
  * The design's Launch screen: mark, "Quirna", organization name, Unlock.

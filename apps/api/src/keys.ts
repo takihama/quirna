@@ -34,17 +34,13 @@ export async function getPlatformKey(): Promise<PlatformKey> {
     .query(
       `SELECT kid, public_jwk, private_jwk FROM platform_keys ORDER BY created_at DESC LIMIT 1`,
     )
-    .get() as
-    | { kid: string; public_jwk: string; private_jwk: string }
-    | undefined;
+    .get() as { kid: string; public_jwk: string; private_jwk: string } | undefined;
 
   if (existing) {
     cached = {
       kid: existing.kid,
       publicJwk: JSON.parse(existing.public_jwk) as Jwk,
-      privateKey: await importPrivate(
-        JSON.parse(existing.private_jwk) as Jwk,
-      ),
+      privateKey: await importPrivate(JSON.parse(existing.private_jwk) as Jwk),
     };
     return cached;
   }
@@ -108,18 +104,7 @@ export async function verifyWebhookSignature(
   body: string,
   signatureB64: string,
 ): Promise<boolean> {
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    publicJwk,
-    "Ed25519",
-    true,
-    ["verify"],
-  );
+  const key = await crypto.subtle.importKey("jwk", publicJwk, "Ed25519", true, ["verify"]);
   const sig = Buffer.from(signatureB64, "base64url");
-  return crypto.subtle.verify(
-    "Ed25519",
-    key,
-    sig,
-    signingInput(timestamp, eventId, body),
-  );
+  return crypto.subtle.verify("Ed25519", key, sig, signingInput(timestamp, eventId, body));
 }

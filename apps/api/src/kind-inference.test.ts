@@ -1,14 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { createGroup, createOrg, upsertKindPolicy } from "./admin";
-import { db } from "./db";
 import { inferKind } from "./kind-inference";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
-  db.exec(`
-    DELETE FROM kind_policies;
-    DELETE FROM groups;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 test("inferKind matches a policy's kind as a whole word", () => {
@@ -33,25 +29,14 @@ test("inferKind matches a policy's name too", () => {
     "routine",
   );
 
-  expect(inferKind(org.id, "please process a customer refund for #124")).toBe(
-    "payments.refund",
-  );
+  expect(inferKind(org.id, "please process a customer refund for #124")).toBe("payments.refund");
 });
 
 test("inferKind prefers the longer, more specific match", () => {
   const org = createOrg("Infer");
   const group = createGroup(org.id, "ops");
   upsertKindPolicy(org.id, "transfer", group.id, 1, true, 3600, "Transfer", "routine");
-  upsertKindPolicy(
-    org.id,
-    "wire_transfer",
-    group.id,
-    1,
-    true,
-    3600,
-    "Wire transfer",
-    "critical",
-  );
+  upsertKindPolicy(org.id, "wire_transfer", group.id, 1, true, 3600, "Wire transfer", "critical");
 
   expect(inferKind(org.id, "need a wire transfer to acme corp")).toBe("wire_transfer");
 });

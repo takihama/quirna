@@ -1,9 +1,6 @@
 import { config } from "./config";
 
-export async function sendOtpEmail(input: {
-  to: string;
-  code: string;
-}): Promise<void> {
+export async function sendOtpEmail(input: { to: string; code: string }): Promise<void> {
   await sendMail({
     to: input.to,
     subject: "Your Quirna sign-in code",
@@ -17,18 +14,11 @@ export async function sendOtpEmail(input: {
   });
 }
 
-export async function sendEnrollEmail(input: {
-  to: string;
-  link: string;
-}): Promise<void> {
+export async function sendEnrollEmail(input: { to: string; link: string }): Promise<void> {
   await sendMail({
     to: input.to,
     subject: "Open Quirna",
-    text: [
-      "Open this link on your phone to join Quirna:",
-      "",
-      input.link,
-    ].join("\n"),
+    text: ["Open this link on your phone to join Quirna:", "", input.link].join("\n"),
   });
 }
 

@@ -1,6 +1,6 @@
+import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Logo } from "@/components/logo";
 import { sans } from "@/theme";
@@ -10,13 +10,7 @@ import { usePrefs, useTokens } from "@/utils/prefs";
  * Enroll and passcode screens. Not on the design canvas, so they borrow the
  * Launch screen's composition: logo, wordmark, then the form on paper.
  */
-export function GateScreen({
-  children,
-  subtitle,
-}: {
-  children: ReactNode;
-  subtitle?: string;
-}) {
+export function GateScreen({ children, subtitle }: { children: ReactNode; subtitle?: string }) {
   const t = useTokens();
   const { scheme, t: s } = usePrefs();
   const insets = useSafeAreaInsets();

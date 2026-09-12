@@ -17,9 +17,7 @@ export const pin = {
 
   set: async (code: string) => {
     const bytes = await Crypto.getRandomBytesAsync(16);
-    const salt = [...bytes]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
+    const salt = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     await SecureStore.setItemAsync(SALT_KEY, salt);
     await SecureStore.setItemAsync(HASH_KEY, await hashPin(code, salt));
   },

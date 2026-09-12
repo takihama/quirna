@@ -36,11 +36,7 @@ async function admin(path: string, body?: Json, method = "POST"): Promise<Json> 
   return data;
 }
 
-async function createApproval(
-  apiUrl: string,
-  apiKey: string,
-  body: Json,
-): Promise<void> {
+async function createApproval(apiUrl: string, apiKey: string, body: Json): Promise<void> {
   const res = await fetch(`${apiUrl}/v1/approvals`, {
     method: "POST",
     headers: {
@@ -100,9 +96,7 @@ if (command === "seed") {
     console.error("OTP email sent");
   }
 } else if (command === "group" && process.argv[3] === "create") {
-  console.log(
-    await admin("/v1/admin/groups", { org_id: arg("org"), name: arg("name") }),
-  );
+  console.log(await admin("/v1/admin/groups", { org_id: arg("org"), name: arg("name") }));
 } else if (command === "group" && process.argv[3] === "add") {
   console.log(
     await admin("/v1/admin/groups/members", {
@@ -149,9 +143,7 @@ if (command === "seed") {
     }),
   );
 } else if (command === "users") {
-  console.log(
-    await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"),
-  );
+  console.log(await admin(`/v1/admin/users?org_id=${arg("org")}`, undefined, "GET"));
 } else if (command === "bootstrap") {
   // Mirrors the Claude Design canvas ("Quirna Desktop.dc.html") so the
   // console can be reviewed against the design with real data. Alice and Bob
@@ -163,8 +155,9 @@ if (command === "seed") {
   )) as {
     orgs?: { id: string; name: string }[];
   };
-  const org = listed.orgs?.[0]
-    ?? ((await admin("/v1/admin/orgs", { name: config.orgName })) as {
+  const org =
+    listed.orgs?.[0] ??
+    ((await admin("/v1/admin/orgs", { name: config.orgName })) as {
       id: string;
       name: string;
     });
@@ -215,44 +208,80 @@ if (command === "seed") {
   // Policies as drawn on the canvas, plus the kinds `bun run example:seed` uses.
   const policies: Json[] = [
     {
-      kind: "treasury.withdraw", name: "Large Withdrawal", tier: "critical", environment: "Production",
+      kind: "treasury.withdraw",
+      name: "Large Withdrawal",
+      tier: "critical",
+      environment: "Production",
       timeout_seconds: 45 * 60,
-      condition_subject: "amount", condition_op: "gt", condition_value: "100,000 USDC",
+      condition_subject: "amount",
+      condition_op: "gt",
+      condition_value: "100,000 USDC",
       paths: [
-        [{ group_id: treasury.id, n: 1 }, { group_id: security.id, n: 1 }],
+        [
+          { group_id: treasury.id, n: 1 },
+          { group_id: security.id, n: 1 },
+        ],
         [{ group_id: treasury.id, n: 2 }],
       ],
     },
     {
-      kind: "network.allowlist_disable", name: "Network Exposure", tier: "critical", environment: "Production",
+      kind: "network.allowlist_disable",
+      name: "Network Exposure",
+      tier: "critical",
+      environment: "Production",
       timeout_seconds: 30 * 60,
-      condition_subject: "exposure", condition_op: "is", condition_value: "public",
-      paths: [[{ group_id: platform.id, n: 1 }, { group_id: security.id, n: 1 }]],
+      condition_subject: "exposure",
+      condition_op: "is",
+      condition_value: "public",
+      paths: [
+        [
+          { group_id: platform.id, n: 1 },
+          { group_id: security.id, n: 1 },
+        ],
+      ],
     },
     {
-      kind: "iam.grant_temporary", name: "Customer Data Access", tier: "elevated", environment: "Production",
+      kind: "iam.grant_temporary",
+      name: "Customer Data Access",
+      tier: "elevated",
+      environment: "Production",
       timeout_seconds: 2 * 3600,
-      condition_subject: "scope", condition_op: "in", condition_value: "customers, pii",
+      condition_subject: "scope",
+      condition_op: "in",
+      condition_value: "customers, pii",
       paths: [[{ group_id: data.id, n: 1 }], [{ group_id: security.id, n: 1 }]],
     },
     {
-      kind: "keys.rotate", name: "Key Rotation", tier: "routine", environment: "Staging",
+      kind: "keys.rotate",
+      name: "Key Rotation",
+      tier: "routine",
+      environment: "Staging",
       timeout_seconds: 0,
       paths: [[{ group_id: platform.id, n: 1 }]],
     },
     {
-      kind: "comms.bulk_send", name: "Bulk Communication", tier: "elevated", environment: "",
+      kind: "comms.bulk_send",
+      name: "Bulk Communication",
+      tier: "elevated",
+      environment: "",
       timeout_seconds: 90 * 60,
       paths: [[{ group_id: treasury.id, n: 1 }]],
     },
     {
-      kind: "refund", name: "Refunds", tier: "elevated", environment: "",
+      kind: "refund",
+      name: "Refunds",
+      tier: "elevated",
+      environment: "",
       timeout_seconds: 4 * 3600,
       paths: [[{ group_id: treasury.id, n: 1 }]],
     },
   ];
   for (const policy of policies) {
-    await admin("/v1/admin/policies/kind", { org_id: org.id, requester_can_approve: false, ...policy });
+    await admin("/v1/admin/policies/kind", {
+      org_id: org.id,
+      requester_can_approve: false,
+      ...policy,
+    });
   }
   await admin("/v1/admin/allowlist", {
     org_id: org.id,
@@ -262,12 +291,24 @@ if (command === "seed") {
   // Systems: the four on the canvas (each limited to its action) plus an
   // unrestricted local SDK key that `.env` and `example:seed` use.
   const system = async (name: string, identifier: string, environment: string, kinds: string[]) =>
-    (await admin("/v1/admin/api-keys", { org_id: org.id, name, identifier, environment, kinds })) as {
+    (await admin("/v1/admin/api-keys", {
+      org_id: org.id,
+      name,
+      identifier,
+      environment,
+      kinds,
+    })) as {
       token: string;
     };
-  await system("Treasury Agent", `treasury-agent@${config.mailDomain}`, "Production", ["treasury.withdraw"]);
-  await system("Support Copilot", `support-copilot@${config.mailDomain}`, "Production", ["iam.grant_temporary"]);
-  await system("Platform Agent", `platform-agent@${config.mailDomain}`, "Production", ["network.allowlist_disable"]);
+  await system("Treasury Agent", `treasury-agent@${config.mailDomain}`, "Production", [
+    "treasury.withdraw",
+  ]);
+  await system("Support Copilot", `support-copilot@${config.mailDomain}`, "Production", [
+    "iam.grant_temporary",
+  ]);
+  await system("Platform Agent", `platform-agent@${config.mailDomain}`, "Production", [
+    "network.allowlist_disable",
+  ]);
   await system("Platform CI", `platform-ci@${config.mailDomain}`, "Staging", ["keys.rotate"]);
   const key = await system("Local SDK", `sdk@${config.mailDomain}`, "", []);
 

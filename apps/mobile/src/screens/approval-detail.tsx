@@ -1,6 +1,6 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,13 +9,8 @@ import { HoldButton } from "@/components/hold-button";
 import { BackButton, Card, SectionLabel, SolidButton, TierChip } from "@/components/ui";
 import { useNow } from "@/hooks/use-now";
 import { mono, sans, tierBg } from "@/theme";
-import { api, type Approval } from "@/utils/api";
-import {
-  humanKind,
-  initials,
-  parameterRows,
-  receiptStamp,
-} from "@/utils/approval-copy";
+import { type Approval, api } from "@/utils/api";
+import { humanKind, initials, parameterRows, receiptStamp } from "@/utils/approval-copy";
 import { authenticate, hasBiometrics } from "@/utils/biometrics";
 import { pin } from "@/utils/pin";
 import { usePrefs, useTokens } from "@/utils/prefs";
@@ -59,12 +54,9 @@ export function ApprovalDetailScreen() {
       if (process.env.EXPO_OS === "ios") {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
-      queryClient.setQueryData(
-        ["inbox"],
-        (current: { approvals?: Approval[] } | undefined) => ({
-          approvals: (current?.approvals ?? []).filter((row) => row.id !== id),
-        }),
-      );
+      queryClient.setQueryData(["inbox"], (current: { approvals?: Approval[] } | undefined) => ({
+        approvals: (current?.approvals ?? []).filter((row) => row.id !== id),
+      }));
       queryClient.setQueryData(["approval", id], updated);
       void queryClient.invalidateQueries({ queryKey: ["inbox"] });
       void queryClient.invalidateQueries({ queryKey: ["activity"] });
@@ -248,10 +240,7 @@ export function ApprovalDetailScreen() {
             </Card>
 
             {decide.error ? (
-              <Text
-                selectable
-                style={[sans(400, 13, 1.4), { color: t.bad, marginTop: 16 }]}
-              >
+              <Text selectable style={[sans(400, 13, 1.4), { color: t.bad, marginTop: 16 }]}>
                 {decide.error.message}
               </Text>
             ) : null}
@@ -263,7 +252,7 @@ export function ApprovalDetailScreen() {
           </>
         ) : (
           <Text style={[sans(400, 13.5, 1.45), { color: t.ink(0.5) }]}>
-            {query.isLoading ? s.loading : query.error?.message ?? s.notFound}
+            {query.isLoading ? s.loading : (query.error?.message ?? s.notFound)}
           </Text>
         )}
       </ScrollView>

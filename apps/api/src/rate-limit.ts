@@ -2,7 +2,7 @@
 // (one sqlite file, no worker pool), so a process-local map is sufficient —
 // no shared store needed unless we ever go multi-instance.
 
-import { error } from "./http";
+import { error } from "./http/respond";
 
 type Window = { count: number; resetAt: number };
 

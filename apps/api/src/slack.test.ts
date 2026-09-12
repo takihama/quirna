@@ -1,5 +1,5 @@
-import { createHmac } from "node:crypto";
 import { afterEach, expect, test } from "bun:test";
+import { createHmac } from "node:crypto";
 import { addMember, createGroup, createOrg, upsertKindPolicy } from "./admin";
 import { applyDecision, cancelApproval } from "./approvals";
 import { createInvite } from "./auth";
@@ -15,26 +15,13 @@ import {
   registerSlackIntegration,
   updateSlackMessage,
 } from "./slack";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
   resetRateLimits();
   delete process.env.QUIRNA_SLACK_CLIENT_ID;
   delete process.env.QUIRNA_SLACK_CLIENT_SECRET;
-  db.exec(`
-    DELETE FROM decisions;
-    DELETE FROM approval_requests;
-    DELETE FROM audit_events;
-    DELETE FROM group_memberships;
-    DELETE FROM kind_policies;
-    DELETE FROM org_default_policies;
-    DELETE FROM slack_integrations;
-    DELETE FROM slack_install_states;
-    DELETE FROM slack_messages;
-    DELETE FROM slack_drafts;
-    DELETE FROM groups;
-    DELETE FROM users;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 const SECRET = "shhh-slack-signing-secret";
@@ -53,7 +40,10 @@ function sign(body: string, timestamp: string, secret = SECRET): string {
   return `v0=${createHmac("sha256", secret).update(`v0:${timestamp}:${body}`).digest("hex")}`;
 }
 
-function slackRequest(fields: Record<string, string>, opts?: { secret?: string; timestamp?: string }) {
+function slackRequest(
+  fields: Record<string, string>,
+  opts?: { secret?: string; timestamp?: string },
+) {
   const body = new URLSearchParams(fields).toString();
   const timestamp = opts?.timestamp ?? String(Math.floor(Date.now() / 1000));
   const signature = sign(body, timestamp, opts?.secret);
@@ -86,9 +76,9 @@ test("creates an approval from a valid slash command", async () => {
   expect(res.body.text).toContain("Deploy hotfix to prod");
   expect(res.body.text).toContain("quirna://approval/");
 
-  const row = db
-    .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
-    .get(org.id) as { requester_id: string; requester_name: string; message: string } | undefined;
+  const row = db.query(`SELECT * FROM approval_requests WHERE org_id = ?`).get(org.id) as
+    | { requester_id: string; requester_name: string; message: string }
+    | undefined;
   expect(row?.requester_id).toBe("slack:T123:U1");
   expect(row?.requester_name).toBe("grace");
   expect(row?.message).toBe("Deploy hotfix to prod");
@@ -112,12 +102,16 @@ test("overrides kind, tier, and environment via leading key=value flags", async 
   const res = await handleSlackCommand(req);
 
   expect(res.status).toBe(200);
-  expect(res.body.text).toContain("*refund* request from *grace* (tier: `critical`, env: `Production`)");
+  expect(res.body.text).toContain(
+    "*refund* request from *grace* (tier: `critical`, env: `Production`)",
+  );
   expect(res.body.text).toContain("Refund $500 for order #123");
 
   const row = db
     .query(`SELECT kind, tier, environment, message FROM approval_requests WHERE org_id = ?`)
-    .get(org.id) as { kind: string; tier: string; environment: string; message: string } | undefined;
+    .get(org.id) as
+    | { kind: string; tier: string; environment: string; message: string }
+    | undefined;
   expect(row?.kind).toBe("refund");
   expect(row?.tier).toBe("critical");
   expect(row?.environment).toBe("Production");
@@ -227,11 +221,12 @@ test("OAuth install: builds an authorize URL and completes the callback", async 
   const state = new URL(installUrl).searchParams.get("state");
   expect(state).toBeTruthy();
 
-  const restore = stubSlackOAuthFetch({ ok: true, team: { id: "TOAUTH", name: "OAuth Workspace" } });
+  const restore = stubSlackOAuthFetch({
+    ok: true,
+    team: { id: "TOAUTH", name: "OAuth Workspace" },
+  });
   try {
-    const callbackReq = new Request(
-      `http://local/v1/slack/oauth/callback?code=abc&state=${state}`,
-    );
+    const callbackReq = new Request(`http://local/v1/slack/oauth/callback?code=abc&state=${state}`);
     const res = await handleSlackOAuthCallback(callbackReq);
     expect(res.status).toBe(200);
     const body = await res.text();
@@ -240,9 +235,9 @@ test("OAuth install: builds an authorize URL and completes the callback", async 
     restore();
   }
 
-  const row = db
-    .query(`SELECT * FROM slack_integrations WHERE team_id = ?`)
-    .get("TOAUTH") as { org_id: string; default_kind: string } | undefined;
+  const row = db.query(`SELECT * FROM slack_integrations WHERE team_id = ?`).get("TOAUTH") as
+    | { org_id: string; default_kind: string }
+    | undefined;
   expect(row?.org_id).toBe(org.id);
   expect(row?.default_kind).toBe("slack.request");
 
@@ -316,7 +311,15 @@ function seedWithBot() {
   const approver = createInvite(org.id, "approver@bot-test.com");
   addMember(group.id, approver.userId);
   upsertKindPolicy(org.id, "refund", group.id, 1, false, 3600, "Refund");
-  registerSlackIntegration(org.id, "TBOT", SECRET, "refund", "Bot Workspace", "xoxb-test-token", "UBOT1");
+  registerSlackIntegration(
+    org.id,
+    "TBOT",
+    SECRET,
+    "refund",
+    "Bot Workspace",
+    "xoxb-test-token",
+    "UBOT1",
+  );
   return { org, approver };
 }
 
@@ -369,12 +372,14 @@ test("notifySlack posts one card and stores it, then DMs eligible approvers", as
     expect(row?.channel_id).toBe("C1");
     expect(row?.message_ts).toBeTruthy();
 
-    expect(calls.some((c) => c.method === "users.lookupByEmail" && c.body.email === "approver@bot-test.com")).toBe(
-      true,
-    );
+    expect(
+      calls.some(
+        (c) => c.method === "users.lookupByEmail" && c.body.email === "approver@bot-test.com",
+      ),
+    ).toBe(true);
     const dm = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "DAPPROVER");
     expect(dm).toBeTruthy();
-    expect(JSON.stringify(dm?.body)).not.toContain("action_id\":\"approve");
+    expect(JSON.stringify(dm?.body)).not.toContain('action_id":"approve');
     expect(JSON.stringify(dm?.body)).toContain("Open Quirna");
   } finally {
     restore();
@@ -468,11 +473,17 @@ test("updateSlackMessage is a no-op for a request that never went through Slack"
 
 // --- Events API + interactivity: mention, modal, shortcut, cancel --------
 
-function signedRawRequest(path: string, rawBody: string, timestamp = String(Math.floor(Date.now() / 1000))) {
+function signedRawRequest(
+  path: string,
+  rawBody: string,
+  timestamp = String(Math.floor(Date.now() / 1000)),
+) {
   return new Request(`http://local${path}`, {
     method: "POST",
     headers: {
-      "content-type": path.endsWith("/events") ? "application/json" : "application/x-www-form-urlencoded",
+      "content-type": path.endsWith("/events")
+        ? "application/json"
+        : "application/x-www-form-urlencoded",
       "x-slack-request-timestamp": timestamp,
       "x-slack-signature": sign(rawBody, timestamp),
     },
@@ -488,7 +499,10 @@ function eventRequest(event: Record<string, unknown>, teamId = "TBOT") {
 }
 
 function interactiveRequest(payload: Record<string, unknown>) {
-  return signedRawRequest("/v1/slack/interactive", `payload=${encodeURIComponent(JSON.stringify(payload))}`);
+  return signedRawRequest(
+    "/v1/slack/interactive",
+    `payload=${encodeURIComponent(JSON.stringify(payload))}`,
+  );
 }
 
 test("events: answers the url_verification handshake without a signature", async () => {
@@ -524,9 +538,9 @@ test("events: app_mention for a routine kind creates the request directly, no cl
   expect(calls.some((c) => c.method === "chat.postEphemeral")).toBe(false);
   const posted = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "C1");
   expect(posted).toBeTruthy();
-  const row = db
-    .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
-    .get(org.id) as { kind: string; message: string; identifiers: string } | undefined;
+  const row = db.query(`SELECT * FROM approval_requests WHERE org_id = ?`).get(org.id) as
+    | { kind: string; message: string; identifiers: string }
+    | undefined;
   expect(row?.kind).toBe("refund");
   expect(JSON.parse(row?.identifiers ?? "{}")).toMatchObject({ amount: "500", reference: "9" });
 });
@@ -537,13 +551,27 @@ test("events: app_mention for a tier that needs a reason asks first, in a draft"
   const approver = createInvite(org.id, "approver@mention-test.com");
   addMember(group.id, approver.userId);
   upsertKindPolicy(org.id, "wire", group.id, 1, false, 3600, "Wire transfer", "elevated");
-  registerSlackIntegration(org.id, "TELEV", SECRET, "wire", "Elevated Workspace", "xoxb-elev", "UBOT2");
+  registerSlackIntegration(
+    org.id,
+    "TELEV",
+    SECRET,
+    "wire",
+    "Elevated Workspace",
+    "xoxb-elev",
+    "UBOT2",
+  );
 
   const { calls, restore } = stubSlackWebApi();
   try {
     await handleSlackEvents(
       eventRequest(
-        { type: "app_mention", text: "<@UBOT2> wire $10,000 to acme", user: "U1", channel: "C1", ts: "1700000000.000002" },
+        {
+          type: "app_mention",
+          text: "<@UBOT2> wire $10,000 to acme",
+          user: "U1",
+          channel: "C1",
+          ts: "1700000000.000002",
+        },
         "TELEV",
       ),
     );
@@ -577,7 +605,15 @@ test("interactive: finish_request opens the modal prefilled from the draft", asy
   const org = createOrg("Finish Org");
   const group = createGroup(org.id, "ops");
   upsertKindPolicy(org.id, "wire", group.id, 1, false, 3600, "Wire transfer", "elevated");
-  registerSlackIntegration(org.id, "TFIN", SECRET, "wire", "Finish Org Workspace", "xoxb-fin", "UBOTF");
+  registerSlackIntegration(
+    org.id,
+    "TFIN",
+    SECRET,
+    "wire",
+    "Finish Org Workspace",
+    "xoxb-fin",
+    "UBOTF",
+  );
   const draftId = db
     .query(
       `INSERT INTO slack_drafts (id, team_id, channel_id, user_id, user_name, kind, tier, environment, message, identifiers, source_message_ts, created_at)
@@ -662,9 +698,9 @@ test("interactive: view_submission creates the request and posts the card", asyn
   } finally {
     restore();
   }
-  const row = db
-    .query(`SELECT * FROM approval_requests WHERE org_id = ?`)
-    .get(org.id) as { kind: string; message: string } | undefined;
+  const row = db.query(`SELECT * FROM approval_requests WHERE org_id = ?`).get(org.id) as
+    | { kind: string; message: string }
+    | undefined;
   expect(row?.kind).toBe("refund");
   expect(row?.message).toBe("Refund 500 USD order #9");
   expect(calls.some((c) => c.method === "chat.postMessage")).toBe(true);
@@ -711,7 +747,7 @@ test("interactive: view_submission is rejected when the policy needs a reason an
 
 test("interactive: cancel_request cancels the approval and rewrites its message", async () => {
   const { org } = seedWithBot();
-  const { calls, restore: restoreFirst } = stubSlackWebApi();
+  const { restore: restoreFirst } = stubSlackWebApi();
   const { createApproval } = await import("./approvals");
   const created = createApproval(org.id, {
     kind: "refund",
@@ -771,9 +807,9 @@ test("interactive: message shortcut opens a modal prefilled with the source mess
   expect(opened).toBeTruthy();
   expect(JSON.stringify(opened?.body)).toContain("customer wants a $75 refund");
 
-  const draft = db.query(`SELECT * FROM slack_drafts WHERE source_message_ts = ?`).get("1700000000.000003") as
-    | { channel_id: string }
-    | undefined;
+  const draft = db
+    .query(`SELECT * FROM slack_drafts WHERE source_message_ts = ?`)
+    .get("1700000000.000003") as { channel_id: string } | undefined;
   expect(draft?.channel_id).toBe("C1");
 });
 

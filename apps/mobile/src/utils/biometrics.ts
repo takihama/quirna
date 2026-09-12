@@ -2,16 +2,13 @@ import * as LocalAuthentication from "expo-local-authentication";
 
 export async function hasBiometrics(): Promise<boolean> {
   return (
-    (await LocalAuthentication.hasHardwareAsync()) &&
-    (await LocalAuthentication.isEnrolledAsync())
+    (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync())
   );
 }
 
 export async function biometricLabel(): Promise<string> {
   const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
-  if (
-    types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)
-  ) {
+  if (types.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
     return "Face ID";
   }
   if (types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {

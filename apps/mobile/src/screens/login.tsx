@@ -1,7 +1,7 @@
+import type { Href } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import type { Href } from "expo-router";
 import { GateScreen } from "@/components/gate-screen";
 import { TextField } from "@/components/text-field";
 import { SolidButton } from "@/components/ui";
@@ -169,9 +169,7 @@ export function LoginScreen() {
           maxLength={6}
         />
       ) : null}
-      {hint ? (
-        <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{hint}</Text>
-      ) : null}
+      {hint ? <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{hint}</Text> : null}
       {error ? (
         <Text selectable style={[sans(500, 13, 1.4), { color: t.bad }]}>
           {error}
@@ -180,9 +178,7 @@ export function LoginScreen() {
       <SolidButton
         title={s.continue}
         onPress={step === "email" ? () => void sendCode() : () => void enter()}
-        disabled={
-          busy || (step === "email" ? email.trim().length === 0 : code.trim().length < 6)
-        }
+        disabled={busy || (step === "email" ? email.trim().length === 0 : code.trim().length < 6)}
         loading={busy}
       />
       {step === "code" ? (

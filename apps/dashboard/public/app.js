@@ -7,9 +7,7 @@
 // what the server injected (see apps/dashboard/src/index.ts), falling back
 // to local dev's default only if neither is set.
 const API =
-  localStorage.getItem("quirna_api_url") ??
-  window.QUIRNA_API_URL ??
-  "http://127.0.0.1:3000";
+  localStorage.getItem("quirna_api_url") ?? window.QUIRNA_API_URL ?? "http://127.0.0.1:3000";
 
 const GOOGLE_CLIENT_ID = window.QUIRNA_GOOGLE_CLIENT_ID ?? "";
 
@@ -163,7 +161,10 @@ function initials(name) {
 }
 
 function tagOf(name) {
-  return String(name ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase();
+  return String(name ?? "")
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 3)
+    .toUpperCase();
 }
 
 function slug(name) {
@@ -207,7 +208,9 @@ function when(iso) {
   const date = new Date(ms);
   const now = new Date();
   const sameDay = (a, b) =>
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
   if (sameDay(date, now)) {
     return `Today ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
   }
@@ -218,12 +221,11 @@ function when(iso) {
 }
 
 function humanKind(kind) {
-  const last = String(kind ?? "").split(".").pop() ?? "";
+  const last =
+    String(kind ?? "")
+      .split(".")
+      .pop() ?? "";
   return last.replace(/_/g, " ");
-}
-
-function envLabel(env) {
-  return env ? env : "All";
 }
 
 function envPhrase(env) {
@@ -260,7 +262,7 @@ function isPolicyAdmin() {
   return Boolean(store.overview?.permissions?.policyAdmin);
 }
 
-function canWrite(area, tab) {
+function canWrite(area, _tab) {
   if (area === "policies" || area === "groups") return isPolicyAdmin();
   if (area === "users") return isAdmin();
   return isAdmin();
@@ -340,8 +342,10 @@ function loginCopy() {
     };
   }
   const cta = l.method === "google" ? "Continue" : "Send code";
-  if (l.step === "org") return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
-  if (l.step === "signup") return { headline: "Create your organization", sub: "You will be its first admin.", cta };
+  if (l.step === "org")
+    return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
+  if (l.step === "signup")
+    return { headline: "Create your organization", sub: "You will be its first admin.", cta };
   return { headline: "Sign in to Quirna", sub: "", cta };
 }
 
@@ -354,8 +358,13 @@ function renderLogin() {
     }
     if (l.step === "org") {
       return `<div class="login-input"><select id="login-org">${l.orgs
-        .map((o) => `<option value="${esc(o.id)}" ${o.id === l.orgId ? "selected" : ""}>${esc(o.name)}</option>`)
-        .join("")}<option value="__new__" ${l.orgId === "__new__" ? "selected" : ""}>Create organization</option></select></div>`;
+        .map(
+          (o) =>
+            `<option value="${esc(o.id)}" ${o.id === l.orgId ? "selected" : ""}>${esc(o.name)}</option>`,
+        )
+        .join(
+          "",
+        )}<option value="__new__" ${l.orgId === "__new__" ? "selected" : ""}>Create organization</option></select></div>`;
     }
     if (l.step === "signup") {
       return `<div class="login-input"><input id="login-orgname" autocomplete="organization" placeholder="Northwind Labs" value="${esc(l.orgName)}" /></div>`;
@@ -419,7 +428,9 @@ async function finishLogin(session, { email, orgId } = {}) {
 /** Decodes a Google ID token's payload without verifying it — display only, purely to fill in the email shown on the org/signup steps; the server verifies the real thing. */
 function decodeGoogleEmail(credential) {
   try {
-    const payload = JSON.parse(atob(credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const payload = JSON.parse(
+      atob(credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    );
     return typeof payload.email === "string" ? payload.email : "";
   } catch {
     return "";
@@ -541,9 +552,11 @@ async function loginSubmit() {
 
   if (l.step === "email" && result.orgs?.length > 1) {
     l.orgs = result.orgs;
-    l.orgId = localStorage.getItem(KEYS.org) && result.orgs.some((o) => o.id === localStorage.getItem(KEYS.org))
-      ? localStorage.getItem(KEYS.org)
-      : result.orgs[0].id;
+    l.orgId =
+      localStorage.getItem(KEYS.org) &&
+      result.orgs.some((o) => o.id === localStorage.getItem(KEYS.org))
+        ? localStorage.getItem(KEYS.org)
+        : result.orgs[0].id;
     l.step = "org";
     return;
   }
@@ -589,7 +602,8 @@ function sidebarHtml() {
     <div class="brand"><span class="mark"></span><span class="brand-name">Quirna</span></div>
     <nav class="nav">${nav
       .map(
-        ([key, text]) => `<button type="button" class="nav-item ${store.area === key ? "is-active" : ""}" data-act="nav" data-arg="${key}"><span>${text}</span><span class="nav-count">${esc(String(counts[key]))}</span></button>`,
+        ([key, text]) =>
+          `<button type="button" class="nav-item ${store.area === key ? "is-active" : ""}" data-act="nav" data-arg="${key}"><span>${text}</span><span class="nav-count">${esc(String(counts[key]))}</span></button>`,
       )
       .join("")}</nav>
     <div class="acct">
@@ -620,13 +634,36 @@ function pageMeta() {
   const people = store.tab === "People";
   switch (store.area) {
     case "policies":
-      return { title: "Policies", sub: "Rules that decide when an action needs human approval, and who can give it.", cta: "New policy", searchHint: "Search policies", tools: true };
+      return {
+        title: "Policies",
+        sub: "Rules that decide when an action needs human approval, and who can give it.",
+        cta: "New policy",
+        searchHint: "Search policies",
+        tools: true,
+      };
     case "groups":
-      return { title: "Groups", sub: "Sets of people that policies resolve to when a request arrives.", cta: "New group", searchHint: "Search groups", tools: true };
+      return {
+        title: "Groups",
+        sub: "Sets of people that policies resolve to when a request arrives.",
+        cta: "New group",
+        searchHint: "Search groups",
+        tools: true,
+      };
     case "users":
-      return { title: "Users", sub: "People who approve, and the systems allowed to ask them.", cta: people ? "Invite person" : "Register system", searchHint: people ? "Search people" : "Search systems", tools: true };
+      return {
+        title: "Users",
+        sub: "People who approve, and the systems allowed to ask them.",
+        cta: people ? "Invite person" : "Register system",
+        searchHint: people ? "Search people" : "Search systems",
+        tools: true,
+      };
     default:
-      return { title: "Settings", sub: "Organization-wide configuration. Every change is written to the audit log.", cta: "", tools: false };
+      return {
+        title: "Settings",
+        sub: "Organization-wide configuration. Every change is written to the audit log.",
+        cta: "",
+        tools: false,
+      };
   }
 }
 
@@ -661,22 +698,54 @@ function rowsFor() {
   const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
   if (store.area === "policies") {
     const all = o.kindPolicies ?? [];
-    const list = all.filter((p) => hit(p.name, p.kind, p.environment, p.paths.flat().map((l) => l.group_name).join(" ")));
-    return { list, count: `${list.length} of ${all.length} policies`, empty: `No policies match “${store.query}”`, none: "No policies yet. Create one to decide who approves what." };
+    const list = all.filter((p) =>
+      hit(
+        p.name,
+        p.kind,
+        p.environment,
+        p.paths
+          .flat()
+          .map((l) => l.group_name)
+          .join(" "),
+      ),
+    );
+    return {
+      list,
+      count: `${list.length} of ${all.length} policies`,
+      empty: `No policies match “${store.query}”`,
+      none: "No policies yet. Create one to decide who approves what.",
+    };
   }
   if (store.area === "groups") {
     const all = o.groups ?? [];
     const list = all.filter((g) => hit(g.name, g.purpose));
-    return { list, count: `${list.length} of ${all.length} groups`, empty: `No groups match “${store.query}”`, none: "No groups yet." };
+    return {
+      list,
+      count: `${list.length} of ${all.length} groups`,
+      empty: `No groups match “${store.query}”`,
+      none: "No groups yet.",
+    };
   }
   if (store.tab === "People") {
     const all = o.users ?? [];
     const list = all.filter((u) => hit(u.name, u.email, label(ROLES, u.role)));
-    return { list, count: `${list.length} of ${all.length} people`, empty: `No people match “${store.query}”`, none: "No people yet." };
+    return {
+      list,
+      count: `${list.length} of ${all.length} people`,
+      empty: `No people match “${store.query}”`,
+      none: "No people yet.",
+    };
   }
   const all = o.systems ?? [];
   const list = all.filter((s) => hit(s.name, s.identifier, s.environment));
-  return { list, count: `${list.length} of ${all.length} systems`, empty: `No systems match “${store.query}”`, none: isAdmin() ? "No systems yet. Register one to get a signing key." : "Only org admins can see systems." };
+  return {
+    list,
+    count: `${list.length} of ${all.length} systems`,
+    empty: `No systems match “${store.query}”`,
+    none: isAdmin()
+      ? "No systems yet. Register one to get a signing key."
+      : "Only org admins can see systems.",
+  };
 }
 
 function col(label, w, extra = "") {
@@ -693,14 +762,25 @@ function tableHtml() {
   const writable = canWrite(store.area, store.tab);
 
   if (store.area === "policies") {
-    cols = [col("Policy", "196px"), col("Tier", "92px"), col("Triggers when", "auto", "190px"), col("Requires", "300px"), col("Expires", "78px"), col("", "44px")];
+    cols = [
+      col("Policy", "196px"),
+      col("Tier", "92px"),
+      col("Triggers when", "auto", "190px"),
+      col("Requires", "300px"),
+      col("Expires", "78px"),
+      col("", "44px"),
+    ];
     rows = list.map((p, i) => {
       const combos = p.paths
         .filter((path) => path.length)
         .map(
-          (path, pi) => `<div class="req-line"><div class="req-prefix">${pi === 0 ? "" : "or"}</div>${path
-            .map((l, li) => `${li ? `<span class="req-plus">+</span>` : ""}<span class="req-part"><b>${esc(String(l.n))}</b><span>${esc(l.group_name)}</span></span>`)
-            .join("")}</div>`,
+          (path, pi) =>
+            `<div class="req-line"><div class="req-prefix">${pi === 0 ? "" : "or"}</div>${path
+              .map(
+                (l, li) =>
+                  `${li ? `<span class="req-plus">+</span>` : ""}<span class="req-part"><b>${esc(String(l.n))}</b><span>${esc(l.group_name)}</span></span>`,
+              )
+              .join("")}</div>`,
         )
         .join("");
       return {
@@ -711,29 +791,62 @@ function tableHtml() {
           `<div class="text">${esc(triggerText(p))}</div>`,
           `<div class="req">${combos}</div>`,
           `<div class="text">${esc(expiryLabel(p.timeout_seconds))}</div>`,
-          actionsHtml(p.id, writable, [["Edit policy", "edit"], ["Delete policy", "delete", true]], i, list.length),
+          actionsHtml(
+            p.id,
+            writable,
+            [
+              ["Edit policy", "edit"],
+              ["Delete policy", "delete", true],
+            ],
+            i,
+            list.length,
+          ),
         ],
       };
     });
   } else if (store.area === "groups") {
-    cols = [col("Group", "270px"), col("Purpose", "auto"), col("Members", "110px"), col("", "44px")];
+    cols = [
+      col("Group", "270px"),
+      col("Purpose", "auto"),
+      col("Members", "110px"),
+      col("", "44px"),
+    ];
     rows = list.map((g, i) => ({
       id: g.id,
       cells: [
         `<div class="name-cell"><span class="tag">${esc(tagOf(g.name))}</span><div style="min-width:0"><div class="name">${esc(g.name)}</div><div class="name-sub">${esc(slug(g.name))}</div></div></div>`,
         `<div class="text">${esc(g.purpose || "—")}</div>`,
         `<div class="mono-cell right">${esc(`${g.member_count} member${g.member_count === 1 ? "" : "s"}`)}</div>`,
-        actionsHtml(g.id, writable, [["Edit group", "edit"], ["Delete group", "delete", true]], i, list.length),
+        actionsHtml(
+          g.id,
+          writable,
+          [
+            ["Edit group", "edit"],
+            ["Delete group", "delete", true],
+          ],
+          i,
+          list.length,
+        ),
       ],
     }));
     cols[2].style += ";text-align:right";
   } else if (store.tab === "People") {
-    cols = [col("Person", "230px"), col("Role", "150px"), col("Groups", "auto"), col("Approval device", "200px"), col("Last decision", "104px"), col("", "44px")];
+    cols = [
+      col("Person", "230px"),
+      col("Role", "150px"),
+      col("Groups", "auto"),
+      col("Approval device", "200px"),
+      col("Last decision", "104px"),
+      col("", "44px"),
+    ];
     cols[4].style += ";text-align:right";
     rows = list.map((u, i) => {
-      const chips = u.groups?.length ? u.groups.map((g) => `<span class="chip">${esc(g.name)}</span>`).join("") : `<span class="chip">No groups</span>`;
+      const chips = u.groups?.length
+        ? u.groups.map((g) => `<span class="chip">${esc(g.name)}</span>`).join("")
+        : `<span class="chip">No groups</span>`;
       const dev = u.device ?? { label: "—", state: "missing" };
-      const devClass = dev.state === "enrolled" ? "c-body" : dev.state === "missing" ? "c-warn" : "c-muted";
+      const devClass =
+        dev.state === "enrolled" ? "c-body" : dev.state === "missing" ? "c-warn" : "c-muted";
       const last = u.can_approve ? when(u.last_decision_at) : "—";
       return {
         id: u.id,
@@ -743,12 +856,29 @@ function tableHtml() {
           `<div class="chips">${chips}</div>`,
           `<div class="dot-cell ${devClass}"><span class="dot"></span><span>${esc(dev.label)}</span></div>`,
           `<div class="mono-cell right">${esc(last)}</div>`,
-          actionsHtml(u.id, writable, [["Edit person", "edit"], ["Re-enroll device", "reenroll"], ["Delete person", "delete", true]], i, list.length),
+          actionsHtml(
+            u.id,
+            writable,
+            [
+              ["Edit person", "edit"],
+              ["Re-enroll device", "reenroll"],
+              ["Delete person", "delete", true],
+            ],
+            i,
+            list.length,
+          ),
         ],
       };
     });
   } else {
-    cols = [col("System", "236px"), col("Environment", "130px"), col("May request", "auto"), col("Credential", "170px"), col("Requests 30d", "104px"), col("", "44px")];
+    cols = [
+      col("System", "236px"),
+      col("Environment", "130px"),
+      col("May request", "auto"),
+      col("Credential", "170px"),
+      col("Requests 30d", "104px"),
+      col("", "44px"),
+    ];
     cols[4].style += ";text-align:right";
     rows = list.map((s, i) => {
       const activeKeys = s.keys.filter((k) => k.status === "active");
@@ -764,8 +894,10 @@ function tableHtml() {
           `<div class="chips">${s.kinds.length ? s.kinds.map((k) => `<span class="chip">${esc(k)}</span>`).join("") : `<span class="chip">Any action</span>`}</div>`,
           `<div class="key-stack">${s.keys
             .map((k) => {
-              const status = k.status === "deprecated" ? "deprecated" : k.rotate_soon ? "rotate soon" : "active";
-              const tone = k.status === "deprecated" ? "c-muted" : k.rotate_soon ? "c-warn" : "c-body";
+              const status =
+                k.status === "deprecated" ? "deprecated" : k.rotate_soon ? "rotate soon" : "active";
+              const tone =
+                k.status === "deprecated" ? "c-muted" : k.rotate_soon ? "c-warn" : "c-body";
               let action = "";
               if (writable && k.status === "active" && activeKeys.length > 1) {
                 action = `<button type="button" class="key-action" data-act="key-deprecate" data-arg="${esc(s.id)}:${esc(k.id)}">Deprecate</button>`;
@@ -790,9 +922,10 @@ function tableHtml() {
     <div class="thead">${cols.map((c) => `<div class="th" style="${c.style}">${esc(c.label)}</div>`).join("")}</div>
     ${rows
       .map(
-        (r) => `<div class="tr ${store.rowMenu === r.id ? "is-open" : ""}" data-act="row" data-arg="${esc(r.id)}">${r.cells
-          .map((cell, i) => `<div class="td" style="${cols[i].style}">${cell}</div>`)
-          .join("")}</div>`,
+        (r) =>
+          `<div class="tr ${store.rowMenu === r.id ? "is-open" : ""}" data-act="row" data-arg="${esc(r.id)}">${r.cells
+            .map((cell, i) => `<div class="td" style="${cols[i].style}">${cell}</div>`)
+            .join("")}</div>`,
       )
       .join("")}
   </div>`;
@@ -808,7 +941,10 @@ function actionsHtml(id, writable, items, idx, total) {
       open
         ? `<div class="scrim" data-act="menu-close"></div>
            <div class="row-menu ${up ? "up" : ""}">${items
-             .map(([text, act, danger]) => `<button type="button" class="menu-item ${danger ? "danger" : ""}" data-act="row-${act}" data-arg="${esc(id)}">${esc(text)}</button>`)
+             .map(
+               ([text, act, danger]) =>
+                 `<button type="button" class="menu-item ${danger ? "danger" : ""}" data-act="row-${act}" data-arg="${esc(id)}">${esc(text)}</button>`,
+             )
              .join("")}</div>`
         : ""
     }
@@ -826,37 +962,92 @@ function settingsHtml() {
   const choice = (key, list, current, act = "setting-choice") =>
     `<div class="choices">${list
       .map(
-        ([v, l]) => `<button type="button" class="choice ${String(current) === String(v) ? "is-active" : ""}" data-act="${act}" data-arg="${attr({ key, value: v })}" ${admin || act === "theme" ? "" : "disabled"}>${esc(l)}</button>`,
+        ([v, l]) =>
+          `<button type="button" class="choice ${String(current) === String(v) ? "is-active" : ""}" data-act="${act}" data-arg="${attr({ key, value: v })}" ${admin || act === "theme" ? "" : "disabled"}>${esc(l)}</button>`,
       )
       .join("")}</div>`;
   const value = (text, copy) =>
     `<div class="svalue">${esc(text)}${copy ? `<button type="button" class="copy" data-act="copy" data-arg="${esc(copy)}">Copy</button>` : ""}</div>`;
-  const row = (l, n, control) => `<div class="srow"><div class="srow-text"><div class="l">${esc(l)}</div><div class="n">${esc(n)}</div></div>${control}</div>`;
-  const group = (l, d, rows) => `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
+  const row = (l, n, control) =>
+    `<div class="srow"><div class="srow-text"><div class="l">${esc(l)}</div><div class="n">${esc(n)}</div></div>${control}</div>`;
+  const group = (l, d, rows) =>
+    `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
 
   return `<div class="settings">
     ${group("Organization", "How your org identifies itself to approvers.", [
-      row("Name", "Shown on approval requests and on approvers’ devices.", value(o.org?.name ?? "")),
-      row("Organization ID", "Systems pass this as QUIRNA_ORG_ID next to their signing key.", value(o.org?.id ?? "", o.org?.id ?? "")),
-      row("Environments", "Requests are tagged with the environment they affect.", value((s.environments ?? []).map((e) => e.toLowerCase()).join(" · "))),
-      row("Single sign-on only", "People can only reach Quirna through your identity provider.", toggle("sso_only")),
+      row(
+        "Name",
+        "Shown on approval requests and on approvers’ devices.",
+        value(o.org?.name ?? ""),
+      ),
+      row(
+        "Organization ID",
+        "Systems pass this as QUIRNA_ORG_ID next to their signing key.",
+        value(o.org?.id ?? "", o.org?.id ?? ""),
+      ),
+      row(
+        "Environments",
+        "Requests are tagged with the environment they affect.",
+        value((s.environments ?? []).map((e) => e.toLowerCase()).join(" · ")),
+      ),
+      row(
+        "Single sign-on only",
+        "People can only reach Quirna through your identity provider.",
+        toggle("sso_only"),
+      ),
     ])}
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
-      row("Default expiry", "Applied to new policies that don’t set their own window.", choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds)),
-      row("When nobody responds", "What happens once a request passes half of its window.", choice("escalation", ESCALATIONS, s.escalation)),
-      row("Remind outstanding approvers", "One reminder at half of the expiry window.", toggle("remind_half")),
+      row(
+        "Default expiry",
+        "Applied to new policies that don’t set their own window.",
+        choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds),
+      ),
+      row(
+        "When nobody responds",
+        "What happens once a request passes half of its window.",
+        choice("escalation", ESCALATIONS, s.escalation),
+      ),
+      row(
+        "Remind outstanding approvers",
+        "One reminder at half of the expiry window.",
+        toggle("remind_half"),
+      ),
     ])}
     ${group("Devices and notifications", "What a device must prove, and when people get reached.", [
-      row("Require attested devices", "Only hardware-backed, biometric-enrolled devices may sign approvals.", toggle("require_attested")),
-      row("Critical requests ignore quiet hours", "Critical-tier requests always notify, even at night.", toggle("critical_ignore_quiet")),
-      row("Audit export", "Streams a signed record of every decision to your security team.", toggle("audit_export")),
+      row(
+        "Require attested devices",
+        "Only hardware-backed, biometric-enrolled devices may sign approvals.",
+        toggle("require_attested"),
+      ),
+      row(
+        "Critical requests ignore quiet hours",
+        "Critical-tier requests always notify, even at night.",
+        toggle("critical_ignore_quiet"),
+      ),
+      row(
+        "Audit export",
+        "Streams a signed record of every decision to your security team.",
+        toggle("audit_export"),
+      ),
     ])}
     ${group("Appearance", "Your account on this console.", [
-      row("Theme", "Applies to your account on this console only.", choice("theme", THEMES, store.theme, "theme")),
+      row(
+        "Theme",
+        "Applies to your account on this console only.",
+        choice("theme", THEMES, store.theme, "theme"),
+      ),
     ])}
     ${group("Audit", "Where the record lives and how long it stays.", [
-      row("Retention", "How long signed decisions and their evidence are kept.", choice("retention_months", RETENTIONS, s.retention_months)),
-      row("Export destination", "Where signed audit records are streamed.", value(s.export_destination || "Not configured")),
+      row(
+        "Retention",
+        "How long signed decisions and their evidence are kept.",
+        choice("retention_months", RETENTIONS, s.retention_months),
+      ),
+      row(
+        "Export destination",
+        "Where signed audit records are streamed.",
+        value(s.export_destination || "Not configured"),
+      ),
     ])}
   </div>`;
 }
@@ -871,10 +1062,20 @@ function openModal(kind, editId = null) {
   store.modal = { kind, editId };
   if (kind === "invite") {
     const u = editId ? (o.users ?? []).find((x) => x.id === editId) : null;
-    store.form = { name: u?.name ?? "", email: u?.email ?? "", role: u?.role ?? "approver", groups: u?.group_ids?.slice() ?? [] };
+    store.form = {
+      name: u?.name ?? "",
+      email: u?.email ?? "",
+      role: u?.role ?? "approver",
+      groups: u?.group_ids?.slice() ?? [],
+    };
   } else if (kind === "system") {
     const s = editId ? (o.systems ?? []).find((x) => x.id === editId) : null;
-    store.form = { name: s?.name ?? "", identifier: s?.identifier ?? "", environment: s?.environment ?? environments()[0] ?? "", kinds: s?.kinds?.slice() ?? [] };
+    store.form = {
+      name: s?.name ?? "",
+      identifier: s?.identifier ?? "",
+      environment: s?.environment ?? environments()[0] ?? "",
+      kinds: s?.kinds?.slice() ?? [],
+    };
   } else if (kind === "group") {
     const g = editId ? (o.groups ?? []).find((x) => x.id === editId) : null;
     store.form = { name: g?.name ?? "", purpose: g?.purpose ?? "" };
@@ -885,12 +1086,16 @@ function openModal(kind, editId = null) {
       name: p?.name ?? "",
       kind: p?.kind ?? "",
       tier: p?.tier ?? "elevated",
-      environment: p ? p.environment : environments()[0] ?? "",
+      environment: p ? p.environment : (environments()[0] ?? ""),
       subject: p?.condition?.subject ?? "",
       op: p?.condition?.op ?? "always",
       value: p?.condition?.value ?? "",
       timeout: p ? p.timeout_seconds : (o.settings?.default_expiry_seconds ?? 2700),
-      paths: p ? p.paths.map((path) => path.map((l) => ({ group_id: l.group_id, n: l.n }))) : firstGroup ? [[{ group_id: firstGroup, n: 1 }]] : [[]],
+      paths: p
+        ? p.paths.map((path) => path.map((l) => ({ group_id: l.group_id, n: l.n })))
+        : firstGroup
+          ? [[{ group_id: firstGroup, n: 1 }]]
+          : [[]],
     };
   }
   renderModal();
@@ -916,7 +1121,9 @@ function selectField(key, l, options, opts = {}) {
   const f = store.form;
   const open = store.openField === key;
   const current = options.find(([v]) => String(v) === String(f[key]));
-  const dot = opts.tinted ? `<span class="dot ${tierClass(f[key])}" style="background:currentColor"></span>` : "";
+  const dot = opts.tinted
+    ? `<span class="dot ${tierClass(f[key])}" style="background:currentColor"></span>`
+    : "";
   return `<div>${fieldLabel(l, opts.hint)}
     <div class="select">
       <button type="button" class="select-btn ${open ? "is-open" : ""}" data-act="field-open" data-arg="${esc(key)}">${dot}<span class="v">${esc(current?.[1] ?? String(f[key] ?? ""))}</span><span class="c">▾</span></button>
@@ -924,7 +1131,8 @@ function selectField(key, l, options, opts = {}) {
         open
           ? `<div class="dropdown">${options
               .map(
-                ([v, text, meta]) => `<button type="button" class="option ${String(v) === String(f[key]) ? "is-active" : ""}" data-act="field-pick" data-arg="${attr({ key, value: v })}">${opts.tinted ? `<span class="dot ${tierClass(v)}" style="background:currentColor"></span>` : ""}<span class="v">${esc(text)}</span>${meta ? `<span class="m">${esc(meta)}</span>` : ""}</button>`,
+                ([v, text, meta]) =>
+                  `<button type="button" class="option ${String(v) === String(f[key]) ? "is-active" : ""}" data-act="field-pick" data-arg="${attr({ key, value: v })}">${opts.tinted ? `<span class="dot ${tierClass(v)}" style="background:currentColor"></span>` : ""}<span class="v">${esc(text)}</span>${meta ? `<span class="m">${esc(meta)}</span>` : ""}</button>`,
               )
               .join("")}</div>`
           : ""
@@ -966,12 +1174,20 @@ function pickerListHtml(key, results, chosen) {
 }
 
 function groupOptions() {
-  return (store.overview?.groups ?? []).map((g) => ({ value: g.id, label: g.name, meta: `${g.member_count} member${g.member_count === 1 ? "" : "s"}` }));
+  return (store.overview?.groups ?? []).map((g) => ({
+    value: g.id,
+    label: g.name,
+    meta: `${g.member_count} member${g.member_count === 1 ? "" : "s"}`,
+  }));
 }
 
 function kindOptions() {
   const kinds = [...new Set((store.overview?.kindPolicies ?? []).map((p) => p.kind))];
-  return kinds.map((k) => ({ value: k, label: k, meta: (store.overview?.kindPolicies ?? []).find((p) => p.kind === k)?.name ?? "" }));
+  return kinds.map((k) => ({
+    value: k,
+    label: k,
+    meta: (store.overview?.kindPolicies ?? []).find((p) => p.kind === k)?.name ?? "",
+  }));
 }
 
 function ruleField() {
@@ -993,7 +1209,9 @@ function quorumField() {
       ${f.paths
         .map((path, pi) => {
           const open = store.openField === `path.${pi}`;
-          const available = opts.filter((o) => !path.some((l) => l.group_id === o.value)).filter((o) => !q || o.label.toLowerCase().includes(q));
+          const available = opts
+            .filter((o) => !path.some((l) => l.group_id === o.value))
+            .filter((o) => !q || o.label.toLowerCase().includes(q));
           return `<div class="path">
             <div class="path-head"><div class="path-label">${pi === 0 ? "If" : "Or if"}</div>${f.paths.length > 1 ? `<button type="button" class="path-remove" data-act="path-remove" data-arg="${pi}">Remove</button>` : ""}</div>
             <div class="path-lines">
@@ -1016,7 +1234,12 @@ function quorumField() {
                         <label class="picker-search"><input data-picker-search placeholder="Search groups" value="${esc(store.pickerQuery)}" /></label>
                         <div class="picker-list">${
                           available.length
-                            ? available.map((o) => `<button type="button" class="option" data-act="line-add" data-arg="${attr({ pi, group_id: o.value })}"><span class="v">${esc(o.label)}</span><span class="m">${esc(o.meta)}</span></button>`).join("")
+                            ? available
+                                .map(
+                                  (o) =>
+                                    `<button type="button" class="option" data-act="line-add" data-arg="${attr({ pi, group_id: o.value })}"><span class="v">${esc(o.label)}</span><span class="m">${esc(o.meta)}</span></button>`,
+                                )
+                                .join("")
                             : `<div class="no-match">No matches</div>`
                         }</div>
                       </div>`
@@ -1074,7 +1297,10 @@ function modalSpec() {
     return {
       width: "w520",
       title: editing ? "Edit group" : "New group",
-      fields: [inputField("name", "Group name", "Treasury Admins"), inputField("purpose", "Purpose", "Signs treasury movements")],
+      fields: [
+        inputField("name", "Group name", "Treasury Admins"),
+        inputField("purpose", "Purpose", "Signs treasury movements"),
+      ],
       note: "",
       submit: editing ? "Save group" : "Create group",
     };
@@ -1085,8 +1311,14 @@ function modalSpec() {
     title: editing ? "Edit policy" : "New policy",
     fields: [
       inputField("name", "Policy name", "Large Withdrawal"),
-      inputField("kind", "Action", "treasury.withdraw", { mono: true, hint: "the exact operation this governs" }),
-      selectField("tier", "Risk tier", TIERS, { tinted: true, hint: "how the request is presented on device" }),
+      inputField("kind", "Action", "treasury.withdraw", {
+        mono: true,
+        hint: "the exact operation this governs",
+      }),
+      selectField("tier", "Risk tier", TIERS, {
+        tinted: true,
+        hint: "how the request is presented on device",
+      }),
       selectField("environment", "Environment", envs),
       ruleField(),
       selectField("timeout", "Expires after", expiryOptions(store.form.timeout)),
@@ -1137,30 +1369,62 @@ async function submitModal() {
     if (!f.name.trim()) throw new Error("Enter a name");
     if (!editing && !f.email.trim()) throw new Error("Enter an email");
     if (editing) {
-      await api(`/v1/dashboard/users/${m.editId}`, { method: "PATCH", body: JSON.stringify({ name: f.name.trim(), role: f.role, group_ids: f.groups }) });
+      await api(`/v1/dashboard/users/${m.editId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: f.name.trim(), role: f.role, group_ids: f.groups }),
+      });
     } else {
-      await api("/v1/dashboard/invites", { method: "POST", body: JSON.stringify({ name: f.name.trim(), email: f.email.trim().toLowerCase(), role: f.role, group_ids: f.groups }) });
+      await api("/v1/dashboard/invites", {
+        method: "POST",
+        body: JSON.stringify({
+          name: f.name.trim(),
+          email: f.email.trim().toLowerCase(),
+          role: f.role,
+          group_ids: f.groups,
+        }),
+      });
     }
     return editing ? `Saved ${f.name.trim()}` : "Invitation sent";
   }
   if (m.kind === "system") {
     if (!f.name.trim()) throw new Error("Enter a system name");
-    const body = { name: f.name.trim(), identifier: f.identifier.trim(), environment: f.environment, kinds: f.kinds };
+    const body = {
+      name: f.name.trim(),
+      identifier: f.identifier.trim(),
+      environment: f.environment,
+      kinds: f.kinds,
+    };
     if (editing) {
-      await api(`/v1/dashboard/systems/${m.editId}`, { method: "PATCH", body: JSON.stringify(body) });
+      await api(`/v1/dashboard/systems/${m.editId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
       return `Saved ${body.name}`;
     }
-    const created = await api("/v1/dashboard/systems", { method: "POST", body: JSON.stringify(body) });
-    store.secret = { title: `Signing key for ${body.name}`, body: "Shown once. Put it in the system's QUIRNA_API_KEY; rotate it from the row menu if it leaks.", token: created.token };
+    const created = await api("/v1/dashboard/systems", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    store.secret = {
+      title: `Signing key for ${body.name}`,
+      body: "Shown once. Put it in the system's QUIRNA_API_KEY; rotate it from the row menu if it leaks.",
+      token: created.token,
+    };
     return "System registered";
   }
   if (m.kind === "group") {
     if (!f.name.trim()) throw new Error("Enter a group name");
     if (editing) {
-      await api(`/v1/dashboard/groups/${m.editId}`, { method: "PATCH", body: JSON.stringify({ name: f.name.trim(), purpose: f.purpose.trim() }) });
+      await api(`/v1/dashboard/groups/${m.editId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: f.name.trim(), purpose: f.purpose.trim() }),
+      });
       return `Saved ${f.name.trim()}`;
     }
-    await api("/v1/dashboard/groups", { method: "POST", body: JSON.stringify({ name: f.name.trim(), purpose: f.purpose.trim() }) });
+    await api("/v1/dashboard/groups", {
+      method: "POST",
+      body: JSON.stringify({ name: f.name.trim(), purpose: f.purpose.trim() }),
+    });
     return "Group created";
   }
   // policy
@@ -1178,7 +1442,10 @@ async function submitModal() {
     paths,
   };
   if (editing) {
-    await api(`/v1/dashboard/policies/${m.editId}`, { method: "PATCH", body: JSON.stringify(body) });
+    await api(`/v1/dashboard/policies/${m.editId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
     return `Saved ${body.name}`;
   }
   await api("/v1/dashboard/policies/kind", { method: "POST", body: JSON.stringify(body) });
@@ -1304,9 +1571,12 @@ async function withBusy(fn) {
 
 function currentRow(id) {
   const o = store.overview ?? {};
-  if (store.area === "policies") return { kind: "policy", item: (o.kindPolicies ?? []).find((x) => x.id === id) };
-  if (store.area === "groups") return { kind: "group", item: (o.groups ?? []).find((x) => x.id === id) };
-  if (store.tab === "People") return { kind: "invite", item: (o.users ?? []).find((x) => x.id === id) };
+  if (store.area === "policies")
+    return { kind: "policy", item: (o.kindPolicies ?? []).find((x) => x.id === id) };
+  if (store.area === "groups")
+    return { kind: "group", item: (o.groups ?? []).find((x) => x.id === id) };
+  if (store.tab === "People")
+    return { kind: "invite", item: (o.users ?? []).find((x) => x.id === id) };
   return { kind: "system", item: (o.systems ?? []).find((x) => x.id === id) };
 }
 
@@ -1314,7 +1584,12 @@ async function deleteRow(id) {
   const { kind, item } = currentRow(id);
   if (!item) return;
   const paths = { policy: "policies", group: "groups", invite: "users", system: "systems" };
-  const names = { policy: "Delete policy", group: "Delete group", invite: "Delete person", system: "Delete system" };
+  const names = {
+    policy: "Delete policy",
+    group: "Delete group",
+    invite: "Delete person",
+    system: "Delete system",
+  };
   confirmDelete(names[kind], item.name || item.email, async () => {
     await api(`/v1/dashboard/${paths[kind]}/${id}`, { method: "DELETE" });
     await reload();
@@ -1337,7 +1612,14 @@ const actions = {
     renderMain();
   },
   cta() {
-    const kind = store.area === "policies" ? "policy" : store.area === "groups" ? "group" : store.tab === "People" ? "invite" : "system";
+    const kind =
+      store.area === "policies"
+        ? "policy"
+        : store.area === "groups"
+          ? "group"
+          : store.tab === "People"
+            ? "invite"
+            : "system";
     openModal(kind);
   },
   row(arg) {
@@ -1379,7 +1661,11 @@ const actions = {
       go: async () => {
         const rotated = await api(`/v1/dashboard/systems/${arg}/rotate`, { method: "POST" });
         store.confirm = null;
-        store.secret = { title: `New signing key for ${item?.name ?? "system"}`, body: "Shown once. Both keys work until you deprecate the old one.", token: rotated.token };
+        store.secret = {
+          title: `New signing key for ${item?.name ?? "system"}`,
+          body: "Shown once. Both keys work until you deprecate the old one.",
+          token: rotated.token,
+        };
         await reload();
         renderConfirm();
       },
@@ -1569,7 +1855,10 @@ const actions = {
   async "setting-toggle"(arg) {
     const s = store.overview.settings;
     await withBusy(async () => {
-      const { settings } = await api("/v1/dashboard/settings", { method: "PATCH", body: JSON.stringify({ [arg]: !s[arg] }) });
+      const { settings } = await api("/v1/dashboard/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ [arg]: !s[arg] }),
+      });
       store.overview.settings = settings;
       renderContent();
       flash("Saved");
@@ -1578,7 +1867,10 @@ const actions = {
   async "setting-choice"(arg) {
     const { key, value } = JSON.parse(arg);
     await withBusy(async () => {
-      const { settings } = await api("/v1/dashboard/settings", { method: "PATCH", body: JSON.stringify({ [key]: value }) });
+      const { settings } = await api("/v1/dashboard/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ [key]: value }),
+      });
       store.overview.settings = settings;
       renderContent();
       flash("Saved");
@@ -1640,15 +1932,26 @@ root.addEventListener("input", (event) => {
       const pi = Number(key.slice(5));
       const path = store.form.paths[pi] ?? [];
       const q = store.pickerQuery.trim().toLowerCase();
-      const available = groupOptions().filter((o) => !path.some((l) => l.group_id === o.value)).filter((o) => !q || o.label.toLowerCase().includes(q));
+      const available = groupOptions()
+        .filter((o) => !path.some((l) => l.group_id === o.value))
+        .filter((o) => !q || o.label.toLowerCase().includes(q));
       list.innerHTML = available.length
-        ? available.map((o) => `<button type="button" class="option" data-act="line-add" data-arg="${attr({ pi, group_id: o.value })}"><span class="v">${esc(o.label)}</span><span class="m">${esc(o.meta)}</span></button>`).join("")
+        ? available
+            .map(
+              (o) =>
+                `<button type="button" class="option" data-act="line-add" data-arg="${attr({ pi, group_id: o.value })}"><span class="v">${esc(o.label)}</span><span class="m">${esc(o.meta)}</span></button>`,
+            )
+            .join("")
         : `<div class="no-match">No matches</div>`;
       return;
     }
     const options = key === "kinds" ? kindOptions() : groupOptions();
     const q = store.pickerQuery.trim().toLowerCase();
-    list.innerHTML = pickerListHtml(key, options.filter((o) => !q || o.label.toLowerCase().includes(q)), store.form[key] ?? []);
+    list.innerHTML = pickerListHtml(
+      key,
+      options.filter((o) => !q || o.label.toLowerCase().includes(q)),
+      store.form[key] ?? [],
+    );
   }
 });
 

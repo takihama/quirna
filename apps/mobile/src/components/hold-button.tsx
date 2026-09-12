@@ -76,8 +76,7 @@ export function HoldButton({
     onHoldCancel();
   }
 
-  const text =
-    phase === "verifying" ? verifyingLabel : phase === "holding" ? holdingLabel : label;
+  const text = phase === "verifying" ? verifyingLabel : phase === "holding" ? holdingLabel : label;
 
   return (
     <Pressable

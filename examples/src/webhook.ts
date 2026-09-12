@@ -1,5 +1,5 @@
 import { verifyCallback } from "@quirna/sdk";
-import type { WebhookBody } from "@quirna/shared";
+import type { Approval, WebhookBody } from "@quirna/shared";
 import { API, quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
@@ -51,7 +51,7 @@ Bun.serve({
       };
       const refundId = input.refund_id ?? `re_${crypto.randomUUID().slice(0, 8)}`;
       pending.set(refundId, { status: "pending_approval" });
-      let approval;
+      let approval: Approval;
       try {
         approval = await quirna.approvals.create({
           kind: "refund",

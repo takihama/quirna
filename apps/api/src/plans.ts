@@ -113,9 +113,9 @@ const PLAN_COLUMNS =
   "plan, plan_status, plan_ends_at, trial_ends_at, polar_customer_id, polar_subscription_id";
 
 export function getPlan(orgId: string, now: Date = new Date()): OrgPlan {
-  const row = db
-    .query(`SELECT ${PLAN_COLUMNS} FROM orgs WHERE id = ?`)
-    .get(orgId) as OrgPlanRow | undefined;
+  const row = db.query(`SELECT ${PLAN_COLUMNS} FROM orgs WHERE id = ?`).get(orgId) as
+    | OrgPlanRow
+    | undefined;
   // An unknown org (or a value the ladder no longer knows) gets the free
   // tier rather than an exception: entitlements fail closed.
   const id = isPlanId(row?.plan) ? row.plan : "free";
@@ -228,9 +228,9 @@ export function usage(orgId: string, meter: Meter): Usage {
   switch (meter) {
     case "approvers": {
       // Seats are people who may decide: the same rule the phone applies.
-      const roles = db
-        .query(`SELECT role FROM users WHERE org_id = ?`)
-        .all(orgId) as { role: string | null }[];
+      const roles = db.query(`SELECT role FROM users WHERE org_id = ?`).all(orgId) as {
+        role: string | null;
+      }[];
       return { used: roles.filter((r) => canApprove(r.role)).length, limit: limits.approvers };
     }
     case "policies": {
@@ -244,9 +244,7 @@ export function usage(orgId: string, meter: Meter): Usage {
     case "requests": {
       const since = new Date(Date.now() - REQUEST_WINDOW_MS).toISOString();
       const row = db
-        .query(
-          `SELECT COUNT(*) AS n FROM approval_requests WHERE org_id = ? AND created_at >= ?`,
-        )
+        .query(`SELECT COUNT(*) AS n FROM approval_requests WHERE org_id = ? AND created_at >= ?`)
         .get(orgId, since) as { n: number };
       return { used: row.n, limit: limits.requests_per_month };
     }
@@ -390,9 +388,9 @@ async function emailRequestLimit(
   planName: string,
 ): Promise<void> {
   const admins = (
-    db
-      .query(`SELECT email FROM users WHERE org_id = ? AND role = 'admin'`)
-      .all(orgId) as { email: string }[]
+    db.query(`SELECT email FROM users WHERE org_id = ? AND role = 'admin'`).all(orgId) as {
+      email: string;
+    }[]
   ).map((u) => u.email);
   const consoleUrl = config.dashboardOrigins[0] ?? "";
   const text = [
@@ -406,13 +404,19 @@ async function emailRequestLimit(
     .filter((line, i, all) => line !== "" || i !== all.length - 1)
     .join("\n");
   if (config.isDev) {
-    console.log(`[quirna] Plan limit reached for ${orgId} (${used}/${limit}); would email ${admins.join(", ") || "nobody"}`);
+    console.log(
+      `[quirna] Plan limit reached for ${orgId} (${used}/${limit}); would email ${admins.join(", ") || "nobody"}`,
+    );
     return;
   }
   const { sendMail } = await import("./mail");
   for (const to of admins) {
     try {
-      await sendMail({ to, subject: `Quirna: your ${planName} plan's request limit is reached`, text });
+      await sendMail({
+        to,
+        subject: `Quirna: your ${planName} plan's request limit is reached`,
+        text,
+      });
     } catch (err) {
       // Best effort: the request is already created; a mail failure is ours to
       // log, never the caller's to see.

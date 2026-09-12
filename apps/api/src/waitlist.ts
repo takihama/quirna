@@ -46,9 +46,9 @@ export function joinWaitlist(
   const source = text(input.source, 60);
   const now = nowIso();
 
-  const existing = db
-    .query(`SELECT * FROM waitlist WHERE email = ?`)
-    .get(email) as WaitlistRow | undefined;
+  const existing = db.query(`SELECT * FROM waitlist WHERE email = ?`).get(email) as
+    | WaitlistRow
+    | undefined;
 
   if (existing) {
     db.query(
@@ -75,7 +75,15 @@ export function joinWaitlist(
   db.query(
     `INSERT INTO waitlist (id, email, name, company, source, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(entry.id, entry.email, entry.name, entry.company, entry.source, entry.created_at, entry.updated_at);
+  ).run(
+    entry.id,
+    entry.email,
+    entry.name,
+    entry.company,
+    entry.source,
+    entry.created_at,
+    entry.updated_at,
+  );
   return { ok: true, entry, created: true };
 }
 
@@ -88,7 +96,9 @@ export function listWaitlist(): WaitlistRow[] {
  * is logged, never surfaced to the prospect — the row is already stored.
  */
 export async function notifyWaitlist(entry: WaitlistRow): Promise<void> {
-  const line = [entry.name || "(no name)", entry.email, entry.company || "(no company)"].join(" · ");
+  const line = [entry.name || "(no name)", entry.email, entry.company || "(no company)"].join(
+    " · ",
+  );
   if (config.isDev || !config.waitlistNotifyTo) {
     console.log(`[quirna] Waitlist signup: ${line}`);
     return;

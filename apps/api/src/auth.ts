@@ -1,7 +1,8 @@
 import { isUserRole, type UserRole } from "@quirna/shared";
 import { config } from "./config";
-import { db, type ApiKeyRow, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
+import { type ApiKeyRow, db, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
+import { orgsForEmail } from "./orgs";
 
 /** A system may hold this many active keys at once, so a rotate can overlap
  * with the key it replaces instead of cutting over instantly. */
@@ -73,11 +74,7 @@ function newToken(): string {
  * A System is an API key with a face: name, identifier, environment and the
  * kinds it may request. The secret is returned once and stored hashed.
  */
-export function mintApiKey(
-  orgId: string,
-  name: string,
-  system: SystemInput = {},
-): string {
+export function mintApiKey(orgId: string, name: string, system: SystemInput = {}): string {
   return mintSystem(orgId, name, system).token;
 }
 
@@ -129,7 +126,9 @@ export function rotateSystem(
   orgId: string,
   systemId: string,
 ): { token: string } | { error: string; status: number } | null {
-  const exists = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
+  const exists = db
+    .query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`)
+    .get(systemId, orgId);
   if (!exists) return null;
   const active = db
     .query(`SELECT COUNT(*) AS n FROM system_keys WHERE system_id = ? AND status = 'active'`)
@@ -151,7 +150,9 @@ export function deprecateSystemKey(
   systemId: string,
   keyId: string,
 ): { ok: true } | { error: string; status: number } {
-  const system = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
+  const system = db
+    .query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`)
+    .get(systemId, orgId);
   if (!system) return { error: "not found", status: 404 };
   const key = db
     .query(`SELECT id, status FROM system_keys WHERE id = ? AND system_id = ?`)
@@ -173,7 +174,9 @@ export function deleteSystemKey(
   systemId: string,
   keyId: string,
 ): { ok: true } | { error: string; status: number } {
-  const system = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(systemId, orgId);
+  const system = db
+    .query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`)
+    .get(systemId, orgId);
   if (!system) return { error: "not found", status: 404 };
   const key = db
     .query(`SELECT id, status FROM system_keys WHERE id = ? AND system_id = ?`)
@@ -192,8 +195,12 @@ export function updateSystem(
   patch: { name?: string } & SystemInput,
 ): { ok: true } | { error: string; status: number } {
   const row = db
-    .query(`SELECT id, name, identifier, environment, kinds FROM api_keys WHERE id = ? AND org_id = ?`)
-    .get(keyId, orgId) as Pick<ApiKeyRow, "id" | "name" | "identifier" | "environment" | "kinds"> | undefined;
+    .query(
+      `SELECT id, name, identifier, environment, kinds FROM api_keys WHERE id = ? AND org_id = ?`,
+    )
+    .get(keyId, orgId) as
+    | Pick<ApiKeyRow, "id" | "name" | "identifier" | "environment" | "kinds">
+    | undefined;
   if (!row) return { error: "not found", status: 404 };
   const name = patch.name !== undefined ? patch.name.trim() : row.name;
   if (!name) return { error: "name is required", status: 400 };
@@ -209,7 +216,10 @@ export function updateSystem(
   return { ok: true };
 }
 
-export function deleteSystem(orgId: string, keyId: string): { ok: true } | { error: string; status: number } {
+export function deleteSystem(
+  orgId: string,
+  keyId: string,
+): { ok: true } | { error: string; status: number } {
   const row = db.query(`SELECT id FROM api_keys WHERE id = ? AND org_id = ?`).get(keyId, orgId);
   if (!row) return { error: "not found", status: 404 };
   db.query(`DELETE FROM system_keys WHERE system_id = ?`).run(keyId);
@@ -326,9 +336,12 @@ export function issueSession(
   pushToken?: string | null,
 ): { token: string; user: UserRow; device_id: string } {
   const deviceId = id("dev");
-  db.query(
-    `INSERT INTO devices (id, user_id, push_token, created_at) VALUES (?, ?, ?, ?)`,
-  ).run(deviceId, user.id, pushToken ?? null, nowIso());
+  db.query(`INSERT INTO devices (id, user_id, push_token, created_at) VALUES (?, ?, ?, ?)`).run(
+    deviceId,
+    user.id,
+    pushToken ?? null,
+    nowIso(),
+  );
   db.query(
     `UPDATE invites SET claimed_at = ? WHERE org_id = ? AND email = ? AND claimed_at IS NULL`,
   ).run(nowIso(), user.org_id, user.email);
@@ -398,19 +411,13 @@ export function claimMagicLink(token: string): UserRow | null {
   const normalized = token.trim();
   if (!normalized) return null;
   const row = db
-    .query(
-      `SELECT user_id, expires_at FROM magic_links WHERE token_hash = ?`,
-    )
-    .get(sha256Hex(normalized)) as
-    | { user_id: string; expires_at: string }
-    | undefined;
+    .query(`SELECT user_id, expires_at FROM magic_links WHERE token_hash = ?`)
+    .get(sha256Hex(normalized)) as { user_id: string; expires_at: string } | undefined;
   if (!row || row.expires_at < nowIso()) return null;
   db.query(`DELETE FROM magic_links WHERE token_hash = ?`).run(sha256Hex(normalized));
   return (
     (db
-      .query(
-        `SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`,
-      )
+      .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
       .get(row.user_id) as UserRow | undefined) ?? null
   );
 }
@@ -442,28 +449,12 @@ export async function requestOtpLogin(
   }
 
   if (users.length > 1 && !orgId) {
-    const orgs = users.map((user) => {
-      const org = db
-        .query(`SELECT id, name FROM orgs WHERE id = ?`)
-        .get(user.org_id) as { id: string; name: string };
-      return { id: org.id, name: org.name };
-    });
-    return { ok: true, orgs };
+    return { ok: true, orgs: orgsForEmail(normalized) };
   }
 
-  const user = orgId
-    ? users.find((row) => row.org_id === orgId)
-    : users[0];
+  const user = orgId ? users.find((row) => row.org_id === orgId) : users[0];
   if (!user) {
-    if (users.length > 1) {
-      const orgs = users.map((u) => {
-        const org = db
-          .query(`SELECT id, name FROM orgs WHERE id = ?`)
-          .get(u.org_id) as { id: string; name: string };
-        return { id: org.id, name: org.name };
-      });
-      return { ok: true, orgs };
-    }
+    if (users.length > 1) return { ok: true, orgs: orgsForEmail(normalized) };
     return { ok: true };
   }
 
@@ -477,10 +468,7 @@ export async function requestOtpLogin(
   }
 }
 
-export function createSession(
-  userId: string,
-  deviceId: string,
-): string {
+export function createSession(userId: string, deviceId: string): string {
   const token = randomToken(32);
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   db.query(
@@ -488,4 +476,58 @@ export function createSession(
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id("ses"), userId, deviceId, sha256Hex(token), nowIso(), expires);
   return token;
+}
+
+/** The User with this email in one Organization, if any. */
+export function findUser(orgId: string, email: string): UserRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+    )
+    .get(orgId, email) as UserRow | undefined;
+}
+
+export type InviteRow = {
+  id: string;
+  org_id: string;
+  email: string;
+  expires_at: string;
+  claimed_at: string | null;
+};
+
+/** Most recent invite matching this email + raw token (legacy CLI/mobile claim path). */
+export function findInvite(email: string, inviteToken: string): InviteRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, email, expires_at, claimed_at FROM invites
+       WHERE email = ? AND token_hash = ?
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(email, sha256Hex(inviteToken)) as InviteRow | undefined;
+}
+
+/**
+ * Find the newest OTP for this email/code (optionally pinned to an org) and
+ * burn it. Returns the org the code was issued for — `SIGNUP_OTP_ORG` for a
+ * pending organization signup — or null when there is no live match.
+ */
+export function consumeOtp(email: string, code: string, orgId?: string): { org_id: string } | null {
+  const otp = db
+    .query(
+      `SELECT id, org_id, expires_at FROM otps
+       WHERE email = ? AND code_hash = ? AND (? IS NULL OR org_id = ?)
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(email, sha256Hex(code), orgId ?? null, orgId ?? null) as
+    | { id: string; org_id: string; expires_at: string }
+    | undefined;
+  if (!otp || otp.expires_at < nowIso()) return null;
+  db.query(`DELETE FROM otps WHERE id = ?`).run(otp.id);
+  return { org_id: otp.org_id };
+}
+
+/** Revoke a session and stop pushing to its device. Idempotent. */
+export function revokeSession(sessionId: string, deviceId: string): void {
+  db.query(`DELETE FROM sessions WHERE id = ?`).run(sessionId);
+  db.query(`UPDATE devices SET push_token = NULL WHERE id = ?`).run(deviceId);
 }

@@ -23,9 +23,7 @@ export function PendingScreen() {
     refetchInterval: 4000,
   });
 
-  const items = [...(query.data?.approvals ?? [])].sort(
-    (a, b) => msLeft(a, now) - msLeft(b, now),
-  );
+  const items = [...(query.data?.approvals ?? [])].sort((a, b) => msLeft(a, now) - msLeft(b, now));
 
   return (
     <View style={{ flex: 1, backgroundColor: t.paper }}>
@@ -99,9 +97,7 @@ export function PendingScreen() {
                 >
                   <Text style={[sans(400, 22, 1), { color: t.ink(0.3) }]}>✓</Text>
                 </View>
-                <Text style={[sans(600, 17, 1.3), { color: t.inkHex }]}>
-                  {s.nothingAwaiting}
-                </Text>
+                <Text style={[sans(600, 17, 1.3), { color: t.inkHex }]}>{s.nothingAwaiting}</Text>
               </>
             )}
           </View>
