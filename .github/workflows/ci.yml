@@ -58,3 +58,60 @@ jobs:
       # no external services.
       - name: Run tests
         run: bun test
+
+  build:
+    name: Build images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # Typecheck/test run against source directly and never exercise the
+      # Dockerfiles — a broken COPY path or bun install inside the image
+      # would still pass both and only surface once Coolify tries to build
+      # it for real. Build all three here (no push, no registry needed) so
+      # that failure blocks deploy instead.
+      - name: Build api image
+        run: docker build -f apps/api/Dockerfile -t quirna-api .
+
+      - name: Build dashboard image
+        run: docker build -f apps/dashboard/Dockerfile -t quirna-dashboard .
+
+      - name: Build site image
+        run: docker build -f apps/site/Dockerfile -t quirna-site .
+
+  promote:
+    # Deploy is "move the production branch", nothing else. CI never talks
+    # to the VPS or to Coolify: once typecheck/test/build are green on main,
+    # this job fast-forwards `production` to the same commit, and Coolify's
+    # own "Deploy on push" (GitHub App webhook, HMAC-signed, already
+    # allowed through Cloudflare Access) redeploys the three apps that track
+    # `production`. No Coolify token, no Cloudflare bypass header, no
+    # self-hosted runner in GitHub — see docs/adr/0011-promotion-branch-deploy.md.
+    #
+    # The push is a plain (non-force) push, so it only ever fast-forwards.
+    # If `production` was moved to a commit that isn't an ancestor of the
+    # new main (a manual rollback to something off-branch), this fails
+    # loudly instead of overwriting it. Two main runs finishing out of
+    # order behave the same way: the older one fails as non-fast-forward,
+    # the newer one has already promoted — nothing to fix.
+    #
+    # Pushes made with GITHUB_TOKEN never trigger other workflows, so the
+    # `production` push can't re-enter this workflow; it does still fire
+    # GitHub App webhooks, which is exactly what Coolify listens to.
+    name: Promote to production
+    needs: [typecheck, test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history so the push is a normal fast-forward from a
+          # complete clone, not a shallow-update edge case.
+          fetch-depth: 0
+
+      - name: Fast-forward production to main
+        run: git push origin HEAD:refs/heads/production
