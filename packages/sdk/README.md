@@ -176,10 +176,6 @@ That is the whole configuration. `apiKey` is always passed in — the SDK never
 reads it from the environment on your behalf — and an empty string throws right
 away rather than turning into a confusing 401 on your first request.
 
-<sub>There is also a `baseUrl` option, defaulting to `https://api.quirna.com`
-and falling back to `QUIRNA_BASE_URL`. It exists to point a test suite at a
-local server; you should not need it in production.</sub>
-
 ## API
 
 | | |
