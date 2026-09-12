@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Approval } from "@quirna/shared";
-import { Quirna, QuirnaError, verifyCallback } from "./index";
+import { type Approval, Quirna, QuirnaError, verifyCallback } from "./index";
 
 function approval(status: Approval["status"]): Approval {
   return {
@@ -28,6 +27,21 @@ function approval(status: Approval["status"]): Approval {
       requester_can_approve: false,
       timeout_seconds: 60,
     },
+  };
+}
+
+/** Set env vars for one test, returning a function that puts them back. */
+function withEnv(vars: Record<string, string | undefined>): () => void {
+  const previous = new Map(Object.keys(vars).map((k) => [k, process.env[k]]));
+  for (const [key, value] of Object.entries(vars)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   };
 }
 
@@ -100,4 +114,79 @@ test("verifyCallback is fail-closed without signed headers", async () => {
   await expect(verifyCallback("{}", new Headers(), { keys: [] })).rejects.toBeInstanceOf(
     QuirnaError,
   );
+});
+
+test("the client reads its key and base URL from the environment", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      return Response.json({ ...approval("approved"), id: new URL(req.url).pathname });
+    },
+  });
+  const restore = withEnv({
+    QUIRNA_API_KEY: "ck_from_env",
+    QUIRNA_BASE_URL: `http://127.0.0.1:${server.port}`,
+  });
+  try {
+    const decided = await new Quirna().approvals.get("apr_env");
+    expect(decided.id).toBe("/v1/approvals/apr_env");
+  } finally {
+    restore();
+    server.stop();
+  }
+});
+
+test("constructing without any key fails instead of calling out unauthenticated", () => {
+  // The repo's own .env sets QUIRNA_API_KEY, so clear it to see what a
+  // consumer with nothing configured would actually hit.
+  const restore = withEnv({ QUIRNA_API_KEY: undefined });
+  try {
+    expect(() => new Quirna()).toThrow(QuirnaError);
+  } finally {
+    restore();
+  }
+});
+
+test("require creates then waits for a human decision", async () => {
+  let created = false;
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      if (req.method === "POST") {
+        created = true;
+        return Response.json(approval("pending"));
+      }
+      return Response.json(approval("rejected"));
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  const decided = await client.approvals.require(
+    { kind: "refund", identifiers: {}, message: "Refund", requester_id: "svc" },
+    { intervalMs: 5, timeoutMs: 500 },
+  );
+  expect(created).toBe(true);
+  expect(decided.status).toBe("rejected");
+  server.stop();
+});
+
+test("require skips the wait when a policy auto-approved the request", async () => {
+  let polls = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      if (req.method === "POST") return Response.json(approval("approved"));
+      polls += 1;
+      return Response.json(approval("approved"));
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  const decided = await client.approvals.require({
+    kind: "refund",
+    identifiers: {},
+    message: "Refund",
+    requester_id: "svc",
+  });
+  expect(decided.status).toBe("approved");
+  expect(polls).toBe(0);
+  server.stop();
 });

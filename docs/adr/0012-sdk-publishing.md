@@ -1,0 +1,100 @@
+# ADR-0012: Publishing @quirna/sdk, and who owns the wire contract
+
+## Status
+
+accepted
+
+## Context
+
+`packages/sdk` has existed since the first webhook example, but it was
+`"private": true` with `exports` pointing straight at `./src/index.ts`. That is
+fine for a Bun monorepo and useless to anyone outside it: a customer could not
+install it, and `bun add @quirna/sdk` would have failed even if they tried,
+because the package depended on `@quirna/shared` via `workspace:*` — a package
+that does not exist on any registry.
+
+So the only integration path we could actually hand someone was "write your own
+`fetch` calls", including hand-rolling Ed25519 signature verification for
+callbacks. That is the part nobody should be writing themselves, and the part
+where a subtle mistake means accepting forged decisions.
+
+Separately: the client asked for `baseUrl` as a required option, and
+`verifyCallback` took the API URL as a required third argument. Both forced a
+caller to know and repeat our hostname before writing a single useful line.
+
+## Decision
+
+### The SDK owns the wire contract; shared re-exports it
+
+`packages/sdk/src/types.ts` is now the single definition of every shape that
+crosses the boundary between a caller's process and our API — `Approval`,
+`CreateApprovalInput`, `WebhookBody`, `PolicySnapshot`, the tier/status
+vocabularies, the webhook headers, `Jwk`. `@quirna/shared` re-exports all of it
+and keeps defining only what never leaves our own systems: `OrgSettings`,
+`UserRole`, `ApprovalSummary`, `ActivityItem`, `PolicyCondition`, the console's
+policy-authoring helpers.
+
+The alternative was to copy the types into the SDK at publish time and let the
+two drift. They would have: the whole failure mode is a wire shape changing on
+one side only, which no typechecker would catch because the two definitions
+would live in different packages. Inverting the dependency (`shared` → `sdk`,
+rather than `sdk` → `shared`) costs one line in a manifest and makes the drift
+impossible instead of merely discouraged.
+
+`Jwk` is spelled out field by field here rather than derived from
+`webcrypto.JsonWebKey`, because a published package cannot assume its consumer
+installed `@types/node`.
+
+### Resolution: source in the repo, `dist/` for consumers
+
+The published `exports` map points `types`/`default` at `dist/`, which only
+exists after a build. Nothing inside this repo may depend on that build having
+run, so:
+
+- `bun` and `react-native` export conditions point at `./src/index.ts`, which
+  is what the API, the examples, the tests and Metro resolve.
+- Both tsconfigs (root and `apps/mobile`) map `@quirna/sdk` to the source via
+  `paths`, because tsc follows the `types` condition and would otherwise demand
+  a build before `bun run typecheck`.
+- The tarball ships `src/` alongside `dist/`, so a published Bun or React
+  Native consumer resolving the source condition actually finds the source.
+
+`apps/mobile` needs the mapping because it imports `@quirna/shared`, which now
+re-exports SDK values at runtime.
+
+### Ergonomics
+
+`new Quirna()` with no arguments reads `QUIRNA_API_KEY`, and the base URL
+defaults to `https://api.quirna.com` (override: `QUIRNA_BASE_URL`). Missing key
+throws rather than calling out unauthenticated. `verifyCallback`'s `jwksOrUrl`
+is now optional and caches the key set per base URL, refetching only on an
+unrecognized `kid` — so key rotation (ADR-0004) needs nothing from the caller.
+
+`approvals.require(input, options?)` is `create` + `wait` in one call, returning
+early when a Policy auto-approved. It is the README's headline example because
+it reads well, with a note that an HTTP handler with a user waiting should use
+`create` + `callback_url` instead — `require` holds the caller for as long as a
+human takes to answer.
+
+### Portability
+
+`Buffer.from(sig, "base64url")` was the only Node-only call left in the
+verification path; it is now a small `atob`-based decoder. The SDK is `fetch` +
+WebCrypto with no dependencies, so it runs on Node 20+, Bun, Deno, workers and
+browsers. `verifyCallback` additionally needs Ed25519 in WebCrypto, which Node
+18 does not have — stated in the README rather than worked around.
+
+## Consequences
+
+- `@quirna/sdk` is `0.1.0`, MIT, `publishConfig.access: public`. It has not
+  been published yet; that needs an npm account with the `quirna` org (ZUR-34).
+- `bun run build` in `packages/sdk` emits `dist/` (bundled ESM + `.d.ts` from
+  `tsconfig.build.json`); `prepublishOnly` runs it. `dist/` is gitignored.
+- Verified as a consumer would see it, not just in-repo: packed with `npm pack`,
+  installed into a bare Node 24 project, imported, and typechecked against
+  TypeScript 5.6 with `moduleResolution: nodenext`. That pass is what caught
+  `export * from "./types"` silently dropping every name the module also
+  imported locally — `Approval` was unimportable for consumers while the
+  monorepo typechecked clean. Re-exports are now explicit and by name.
+- Anything added to `packages/sdk/src/types.ts` is public API from that moment.
+  Internal shapes belong in `@quirna/shared`.
