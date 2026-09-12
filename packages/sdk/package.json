@@ -6,8 +6,7 @@
   "homepage": "https://quirna.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/takihama/quirna.git",
-    "directory": "packages/sdk"
+    "url": "git+https://github.com/quirna/quirna-js.git"
   },
   "keywords": [
     "approval",
@@ -48,6 +47,6 @@
     "node": ">=20"
   },
   "bugs": {
-    "url": "https://github.com/takihama/quirna/issues"
+    "url": "https://github.com/quirna/quirna-js/issues"
   }
 }
