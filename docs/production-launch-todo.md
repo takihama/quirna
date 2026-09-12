@@ -306,16 +306,34 @@ Agreement is ever signed.
       minimum into "testing" with prospects added as test users) before
       inviting anyone outside your own org
 - [x] Slack app: production app created 2026-09-10 via manifest
-      (`docs/slack-app-manifest.json`), separate from the dev app. Still
-      **not distributed** beyond the one workspace it was installed to —
-      decide before onboarding other workspaces whether that's fine
-      (customers install it themselves via the same OAuth flow the dev app
-      used) or whether it needs Slack's App Directory / public
-      distribution review
-- [ ] Slack app's Event Subscriptions + Interactivity request URLs need to
-      be (re)confirmed once `api.quirna.com` has a real TLS cert — Slack's
-      URL-verification handshake fails against a self-signed one, and this
-      was still pending when the cert itself got stuck (see §1)
+      (`docs/slack-app-manifest.json`), separate from the dev app
+- [x] **Distribution decided 2026-09-12**: each customer installs via the
+      same OAuth flow (`POST /v1/admin/slack-install-link` issues a link
+      whose `state` carries the `org_id`). No App Directory submission —
+      see [`docs/adr/0015-slack-app-distribution.md`](./adr/0015-slack-app-distribution.md)
+      for what going public would require first
+- [x] The TLS blocker on (re)confirming the request URLs is **gone**.
+      Probed 2026-09-12 against `api.quirna.com` with a valid chain (no
+      `-k`): `/v1/slack/events` echoes a `url_verification` challenge (so
+      Slack's handshake will pass), `/v1/slack/interactive` 400s an
+      unsigned payload, `/v1/slack/command` 404s an unknown workspace,
+      `/v1/slack/oauth/callback` 400s without a `code`. All four match the
+      manifest
+- [x] **Manifest bug found and fixed 2026-09-12**: the `request_approval`
+      message shortcut is handled in `handleSlackInteractive` but was never
+      declared in `docs/slack-app-manifest.json`, so ADR-0006's third entry
+      point could not fire. The manifest now carries it — **the live app
+      still needs the shortcut added by hand** (Interactivity & Shortcuts),
+      since editing the file here changes nothing on Slack's side
+- [ ] Run `scripts/slack-prod-verify.sh` — confirms the four request URLs
+      in the Slack UI, adds the missing shortcut, and walks the whole smoke
+      test (three entry points, kind inference vs. `default_kind`, one
+      message rewritten per transition, approver DMs, and zero
+      approve/reject buttons anywhere). Linear ZUR-35
+- [ ] Reinstall the test workspace via OAuth before smoke-testing if it was
+      connected before ADR-0006 or registered by hand through
+      `POST /v1/admin/slack-integrations` — those rows have an empty
+      `bot_token` and fall back to the old static text
 
 ## 6. Reliability gaps found in the code
 
@@ -378,5 +396,6 @@ Agreement is ever signed.
 - [ ] Create an approval via the SDK/CLI against the deployed API
 - [ ] Receive the push on a real device (not Expo Go / simulator)
 - [ ] Approve with biometrics, confirm the webhook actually lands
-- [ ] Confirm Slack flow end-to-end against the prod Slack app
+- [ ] Confirm Slack flow end-to-end against the prod Slack app —
+      `scripts/slack-prod-verify.sh` walks it (ZUR-35)
 - [ ] Confirm Google sign-in works for an external (non-test) Google account
