@@ -47,10 +47,22 @@ building before the first external workspace exists.
 
 ## Consequences
 
-- **Onboarding has a manual step, on purpose.** Someone with the admin token
-  calls `POST /v1/admin/slack-install-link` for the org and sends the URL. For
-  a handful of design-partner customers this is a two-minute task; it becomes a
-  bottleneck somewhere in the tens, and that is the signal to revisit.
+- **Today, connecting Slack is not self-serve at all — and that is a gap to
+  close, not a steady state.** The only way in is
+  `POST /v1/admin/slack-install-link`, behind the *operator* admin token;
+  `apps/api/src/routes/dashboard.ts` has no Slack route and the Console has no
+  Slack UI. So one of us must issue a link per customer and send it.
+
+  That contradicts [ADR-0013](./0013-gtm-self-serve-sin-icp.md). Slack is the
+  product's main way in, and gating it behind an email request suppresses most
+  of the signal the Free tier is supposed to produce.
+
+  The fix is small and does **not** involve the App Directory: expose the same
+  `buildSlackInstallUrl` under `/v1/dashboard/`, authenticated as an org Admin,
+  taking `org_id` from the session instead of the body. The Console then gets a
+  "Connect Slack" button and the OAuth `state` carries the right org on its own.
+  Tracked as ZUR-38. Until it lands, the operator link is the only path, and
+  ZUR-35 is where that first bit.
 - **The app stays unlisted, which is not the same as private.** Anyone holding
   an install URL can install it. The URL carries a signed `state` tied to one
   org, so a leaked link is an unwanted workspace attached to *that* org, not a
@@ -62,6 +74,20 @@ building before the first external workspace exists.
   handler and never declared in the manifest, so the third entry point from
   [ADR-0006](./0006-slack-full-flow.md) silently could not fire in production.
   Adding a Slack-side capability means editing both.
+- **Slack's own "Reinstall to Workspace" button does not work for this app**,
+  and the failure is confusing enough to write down. `handleSlackOAuthCallback`
+  requires a `state` *we* issued (`consumeInstallState`), because that is what
+  carries the `org_id`. Slack's button builds its own authorize URL with no
+  state of ours, so the callback stops at "Missing code or state" and no
+  integration row is written — after which `/quirna` fails with Slack's generic
+  "the app did not respond", which looks nothing like the actual cause. Always
+  install through a Quirna-issued link. Confirmed the hard way on 2026-09-12.
+- **Installing through the link is also the repair** for a workspace registered
+  by hand through `POST /v1/admin/slack-integrations`. Those rows carry their
+  own `signing_secret` — the old dev app's — and every signature check fails
+  with a 401 that Slack again reports as "did not respond". The OAuth path
+  rewrites `signing_secret` to `""`, so it falls back to the app's global
+  secret, and writes a real `bot_token` at the same time.
 - **Revisit when:** a prospect asks for the directory listing by name, issuing
   links by hand becomes the reason onboarding is slow, or we decide to court
   inbound from inside Slack. The prerequisite is the install→org association

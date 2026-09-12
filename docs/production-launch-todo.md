@@ -330,10 +330,21 @@ Agreement is ever signed.
       test (three entry points, kind inference vs. `default_kind`, one
       message rewritten per transition, approver DMs, and zero
       approve/reject buttons anywhere). Linear ZUR-35
-- [ ] Reinstall the test workspace via OAuth before smoke-testing if it was
-      connected before ADR-0006 or registered by hand through
-      `POST /v1/admin/slack-integrations` — those rows have an empty
-      `bot_token` and fall back to the old static text
+- [ ] Install the test workspace through a **Quirna-issued link**
+      (`POST /v1/admin/slack-install-link`) before smoke-testing. Slack's own
+      "Reinstall to Workspace" button does **not** work: the callback requires
+      a `state` we issued (it carries the `org_id`), so Slack's button dead-ends
+      at "Missing code or state" and writes no integration row — after which
+      `/quirna` fails with Slack's generic "the app did not respond".
+      Confirmed 2026-09-12. The same link repairs a workspace registered by
+      hand through `POST /v1/admin/slack-integrations`, whose stale
+      `signing_secret` makes every signature check 401
+- [ ] **Connecting Slack is operator-only, so it is not self-serve** — ZUR-38.
+      The install link can only be issued with the operator admin token; there
+      is no dashboard route and no Console UI. Contradicts ADR-0013; the fix is
+      the same builder exposed under `/v1/dashboard/` for an org Admin
+- [ ] **No app icon** — @Quirna shows Slack's grey placeholder in every channel
+      card and approver DM. ZUR-39 (also covers site, Console and mobile)
 
 ## 6. Reliability gaps found in the code
 
