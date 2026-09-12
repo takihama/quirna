@@ -58,3 +58,49 @@ jobs:
       # no external services.
       - name: Run tests
         run: bun test
+
+  build:
+    name: Build images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # Typecheck/test run against source directly and never exercise the
+      # Dockerfiles — a broken COPY path or bun install inside the image
+      # would still pass both and only surface once Coolify tries to build
+      # it for real. Build all three here (no push, no registry needed) so
+      # that failure blocks deploy instead.
+      - name: Build api image
+        run: docker build -f apps/api/Dockerfile -t quirna-api .
+
+      - name: Build dashboard image
+        run: docker build -f apps/dashboard/Dockerfile -t quirna-dashboard .
+
+      - name: Build site image
+        run: docker build -f apps/site/Dockerfile -t quirna-site .
+
+  deploy:
+    name: Deploy
+    needs: [typecheck, test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Coolify's per-app "Deploy Webhook" URL already carries its own auth
+      # (uuid + token in the query string) — a bare POST triggers a deploy of
+      # that app's current default branch. Only runs once typecheck+test
+      # pass, so main never deploys broken code. Secrets are per-app so one
+      # app can be added/removed without touching the others; a secret left
+      # unset just skips that app's deploy.
+      - name: Deploy API
+        if: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_API != '' }}
+        run: curl -fsS -X POST "${{ secrets.COOLIFY_DEPLOY_WEBHOOK_API }}"
+
+      - name: Deploy dashboard
+        if: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_DASHBOARD != '' }}
+        run: curl -fsS -X POST "${{ secrets.COOLIFY_DEPLOY_WEBHOOK_DASHBOARD }}"
+
+      - name: Deploy site
+        if: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_SITE != '' }}
+        run: curl -fsS -X POST "${{ secrets.COOLIFY_DEPLOY_WEBHOOK_SITE }}"
