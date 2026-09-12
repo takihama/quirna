@@ -24,7 +24,8 @@
   "files": [
     "dist",
     "src/index.ts",
-    "src/types.ts"
+    "src/types.ts",
+    "LICENSE"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -42,5 +43,11 @@
   },
   "devDependencies": {
     "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bugs": {
+    "url": "https://github.com/takihama/quirna/issues"
   }
 }

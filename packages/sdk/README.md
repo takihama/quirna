@@ -202,8 +202,32 @@ try {
 }
 ```
 
-Codes include `wait_timeout`, `missing_api_key`, `bad_signature`,
-`timestamp_skew`, `unknown_key`, `missing_signature`.
+Codes include `wait_timeout`, `request_timeout`, `missing_api_key`,
+`bad_signature`, `timestamp_skew`, `unknown_key`, `missing_signature`. On a
+429, `err.retryAfterSeconds` carries what the server asked for.
+
+## Reliability
+
+Sensible defaults, no configuration:
+
+- **Requests time out** after 30 seconds, so a dropped connection cannot hang
+  your process. This is unrelated to how long a human has to decide, which is
+  the Policy's business and `wait`'s `timeoutMs`.
+- **Transient failures are retried** — a 429, a 5xx, a reset socket — with
+  exponential backoff that never fires sooner than a `retry-after` header asks.
+- **Only GETs are retried.** A `create` that fails may already have reached the
+  server, and there is no idempotency key to make a second one safe, so it is
+  never repeated: asking a human to approve the same thing twice is worse than
+  an error you can see.
+- **Waits are abortable.** Pass an `AbortSignal` to stop polling when the
+  caller disconnects or the worker is shutting down.
+
+```ts
+const controller = new AbortController();
+req.on("close", () => controller.abort());
+
+await quirna.approvals.require(input, { signal: controller.signal });
+```
 
 ## Runtimes
 

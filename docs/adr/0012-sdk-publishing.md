@@ -94,6 +94,38 @@ WebCrypto with no dependencies, so it runs on Node 20+, Bun, Deno, workers and
 browsers. `verifyCallback` additionally needs Ed25519 in WebCrypto, which Node
 18 does not have — stated in the README rather than worked around.
 
+### Reliability, with no knobs to turn
+
+The first version of the client was a bare `fetch`: no timeout, no retry, and
+`await res.json()` on every response. Three things follow from shipping that to
+someone else's production:
+
+- A gateway in front of the API answers a 502 with an HTML page, and
+  `res.json()` throws a `SyntaxError` naming a character position — an error
+  about our parsing, not about their outage. Bodies are now read as text and
+  parsed defensively; the status is always what surfaces.
+- `fetch` has no default timeout, so a dropped socket hangs the caller
+  forever. Requests now time out at 30s, distinct from `wait`'s `timeoutMs`,
+  which is how long a *human* has.
+- `wait` polls for up to fifteen minutes. One blip killed the whole wait, and
+  with it the decision the caller was there for. Transient failures (429, 5xx,
+  a reset connection) are now retried with jittered exponential backoff that
+  never fires sooner than a `retry-after` header asks.
+
+**Only GETs are retried.** A `create` that fails may already have reached the
+server, and `POST /v1/approvals` has no idempotency key, so a retry could ask a
+human to approve the same thing twice. An error the caller can see is the
+better failure. Polling — where a blip actually costs something — is all GETs.
+
+`AbortSignal` runs through `get`, `create`, `wait` and `require`, so a server
+can stop polling when its caller disconnects. The signal is combined with the
+request timeout by hand rather than with `AbortSignal.any`, which is newer than
+the runtimes this package claims to support.
+
+`cancel` is deliberately absent: `POST /v1/approvals/:id/cancel` requires a
+user session, not an API key. A System creates and reads; a person on a phone
+lists, decides and cancels. The client's surface is exactly what a key can do.
+
 ## Consequences
 
 - `@quirna/sdk` is `0.1.0`, MIT, `publishConfig.access: public`. It has not

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Approval, Quirna, QuirnaError, verifyCallback } from "./index";
+import { type Approval, Quirna, QuirnaError, VERSION, verifyCallback } from "./index";
 
 function approval(status: Approval["status"]): Approval {
   return {
@@ -186,4 +186,177 @@ test("require skips the wait when a policy auto-approved the request", async () 
   expect(decided.status).toBe("approved");
   expect(polls).toBe(0);
   server.stop();
+});
+
+test("VERSION matches package.json, since it is sent as the User-Agent", async () => {
+  const pkg = (await Bun.file(`${import.meta.dir}/../package.json`).json()) as { version: string };
+  expect(VERSION).toBe(pkg.version);
+});
+
+test("requests identify themselves with a versioned User-Agent", async () => {
+  const seen: (string | null)[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      seen.push(req.headers.get("user-agent"));
+      return Response.json(approval("approved"));
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  await client.approvals.get("apr_1");
+  expect(seen).toEqual([`quirna-sdk/${VERSION}`]);
+  server.stop();
+});
+
+test("an HTML error page becomes a QuirnaError, not a JSON parse error", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      return new Response("<html><body>502 Bad Gateway</body></html>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      });
+    },
+  });
+  const client = new Quirna({
+    apiKey: "ck_test",
+    baseUrl: `http://127.0.0.1:${server.port}`,
+    maxRetries: 0,
+  });
+  try {
+    await client.approvals.get("apr_1");
+    throw new Error("expected QuirnaError");
+  } catch (err) {
+    expect(err).toBeInstanceOf(QuirnaError);
+    expect((err as QuirnaError).status).toBe(502);
+    expect((err as QuirnaError).message).toContain("502");
+  } finally {
+    server.stop();
+  }
+});
+
+test("a transient 503 on a GET is retried", async () => {
+  let hits = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      hits += 1;
+      if (hits < 3) return Response.json({ error: "unavailable" }, { status: 503 });
+      return Response.json(approval("approved"));
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  const decided = await client.approvals.get("apr_1");
+  expect(decided.status).toBe("approved");
+  expect(hits).toBe(3);
+  server.stop();
+});
+
+test("a failed create is never retried, so nobody is asked to approve twice", async () => {
+  let posts = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      posts += 1;
+      return Response.json({ error: "unavailable" }, { status: 503 });
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  await expect(
+    client.approvals.create({ kind: "k", identifiers: {}, message: "m", requester_id: "r" }),
+  ).rejects.toBeInstanceOf(QuirnaError);
+  expect(posts).toBe(1);
+  server.stop();
+});
+
+test("a 401 is not retried — repeating a bad key changes nothing", async () => {
+  let hits = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      hits += 1;
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_bad", baseUrl: `http://127.0.0.1:${server.port}` });
+  await expect(client.approvals.get("apr_1")).rejects.toBeInstanceOf(QuirnaError);
+  expect(hits).toBe(1);
+  server.stop();
+});
+
+test("a 429 surfaces the server's retry-after", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      return new Response(JSON.stringify({ error: "rate limit exceeded" }), {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "7" },
+      });
+    },
+  });
+  const client = new Quirna({
+    apiKey: "ck_test",
+    baseUrl: `http://127.0.0.1:${server.port}`,
+    maxRetries: 0,
+  });
+  try {
+    await client.approvals.get("apr_1");
+    throw new Error("expected QuirnaError");
+  } catch (err) {
+    expect((err as QuirnaError).status).toBe(429);
+    expect((err as QuirnaError).retryAfterSeconds).toBe(7);
+  } finally {
+    server.stop();
+  }
+});
+
+test("a hung server trips the request timeout instead of blocking forever", async () => {
+  const server = Bun.serve({
+    port: 0,
+    async fetch() {
+      await new Promise((r) => setTimeout(r, 5000));
+      return Response.json(approval("approved"));
+    },
+  });
+  const client = new Quirna({
+    apiKey: "ck_test",
+    baseUrl: `http://127.0.0.1:${server.port}`,
+    timeoutMs: 50,
+    maxRetries: 0,
+  });
+  try {
+    await client.approvals.get("apr_1");
+    throw new Error("expected a timeout");
+  } catch (err) {
+    expect(err).toBeInstanceOf(QuirnaError);
+    expect((err as QuirnaError).code).toBe("request_timeout");
+  } finally {
+    server.stop();
+  }
+});
+
+test("an abort signal ends a wait early", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      return Response.json(approval("pending"));
+    },
+  });
+  const client = new Quirna({ apiKey: "ck_test", baseUrl: `http://127.0.0.1:${server.port}` });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 30);
+  await expect(
+    client.approvals.wait("apr_1", {
+      intervalMs: 10,
+      timeoutMs: 60_000,
+      signal: controller.signal,
+    }),
+  ).rejects.toBeDefined();
+  server.stop();
+});
+
+test("a JavaScript caller with no options gets the real reason, not a TypeError", () => {
+  // `new Quirna()` cannot compile in TypeScript, but nothing stops plain JS.
+  const construct = Quirna as unknown as new () => Quirna;
+  expect(() => new construct()).toThrow(QuirnaError);
 });

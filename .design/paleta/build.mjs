@@ -40,7 +40,7 @@ const DIRS = [
     heroScheme: "d",
   },
   {
-    file: "Main.dc.html",
+    file: "Ledger.dc.html",
     tag: "B",
     name: "Ledger",
     axis: "claro frío · sin degradado",
