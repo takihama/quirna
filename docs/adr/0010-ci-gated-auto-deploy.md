@@ -41,14 +41,24 @@ for each app, authenticated with `Authorization: Bearer <token>`.
 - `COOLIFY_URL` and the three app UUIDs aren't secret (bare identifiers, not
   credentials), so they're GitHub Actions repo **Variables**
   (`COOLIFY_URL`, `COOLIFY_UUID_API`, `COOLIFY_UUID_DASHBOARD`,
-  `COOLIFY_UUID_SITE`), not Secrets — `vars`, like `env`, is allowed inside
-  `if:` conditions; `secrets` is not (GitHub Actions rejects
+  `COOLIFY_UUID_SITE`), not Secrets — `vars` is allowed inside `if:`
+  conditions; `secrets` is not (GitHub Actions rejects
   `if: secrets.X != ''` at parse time with `Unrecognized named-value:
-  'secrets'`, hit and fixed post-merge — the token itself is only ever read
-  via `env:`, never referenced directly in an `if:`). One `curl` step per
-  app, skipped (not failed) if its uuid variable is unset — adding or
-  removing an app from auto-deploy is a variables change, not a workflow
-  edit.
+  'secrets'`, hit and fixed post-merge — the token is only ever read via
+  `env:`, never referenced directly in an `if:`).
+- `deploy` is a **matrix job** (`strategy.matrix.app: [API, DASHBOARD,
+  SITE]`, `fail-fast: false`) rather than three steps in one job — GitHub
+  renders each matrix entry as its own row in the Actions UI ("Deploy
+  (API)", "Deploy (DASHBOARD)", "Deploy (SITE)") with its own log and its
+  own pass/fail, and one app's failed deploy no longer hides or cancels the
+  other two. `vars[format('COOLIFY_UUID_{0}', matrix.app)]` looks up the
+  right variable per matrix row by name; that step no-ops (not fails) if
+  the corresponding uuid variable is unset — adding or removing an app from
+  auto-deploy is a variables change, not a workflow edit.
+- `curl` uses `--fail-with-body` (not just `-f`): on a non-2xx response the
+  body — Coolify's actual error message — still prints to the job's log
+  instead of being swallowed, which is what hid the real cause of the first
+  403 (only the bare status code showed up).
 - Coolify's own "Automatic Deployment" toggle (its native push-triggered
   webhook) should stay **off** for these three apps now that CI triggers the
   same deploy webhook — leaving both on would double-deploy on every push
@@ -87,6 +97,9 @@ for each app, authenticated with `Authorization: Bearer <token>`.
   deploy API needs a bearer token regardless of uuid) — replaced with the
   `COOLIFY_API_TOKEN` secret + `COOLIFY_URL`/`COOLIFY_UUID_*` variables
   design described above.
+- 2026-09-12 (PR #33): split the single `deploy` job's three steps into a
+  matrix job (one row per app, `--fail-with-body` on the curl) for
+  per-app logs and independent pass/fail in the Actions UI.
 - Still pending: flip the "Manual deployments only" toggle on `api` and
   `site` (already done for `dashboard`), and set `COOLIFY_API_TOKEN`
   (secret) plus `COOLIFY_URL`/`COOLIFY_UUID_API`/`COOLIFY_UUID_DASHBOARD`/
