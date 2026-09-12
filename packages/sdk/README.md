@@ -169,19 +169,16 @@ no human was asked — the request was below the threshold that needs one.
 ## Configuration
 
 ```ts
-const quirna = new Quirna({
-  apiKey: "ck_…", // required
-  baseUrl: "https://…", // optional
-});
+const quirna = new Quirna({ apiKey: "ck_…" });
 ```
 
-`apiKey` is always passed in. An empty string throws right away, rather than
-turning into a confusing 401 on your first request.
+That is the whole configuration. `apiKey` is always passed in — the SDK never
+reads it from the environment on your behalf — and an empty string throws right
+away rather than turning into a confusing 401 on your first request.
 
-`baseUrl` defaults to `https://api.quirna.com`, and falls back to a
-`QUIRNA_BASE_URL` environment variable when set — useful for pointing a test
-suite at a local server without changing code. It is not a credential; the key
-never works this way.
+<sub>There is also a `baseUrl` option, defaulting to `https://api.quirna.com`
+and falling back to `QUIRNA_BASE_URL`. It exists to point a test suite at a
+local server; you should not need it in production.</sub>
 
 ## API
 
