@@ -43,3 +43,8 @@ expo-env.d.ts
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# design canvas working files (artboards, build scripts, canvas.json)
+# Generated output, not source: Biome formats what is committed, and these
+# are not written to its rules. Commit them deliberately if they become source.
+.design/
