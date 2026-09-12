@@ -41,7 +41,22 @@ it in the environment on its own.
 You will also want at least one **Policy**, which decides who approves a given
 kind of request and how many of them are needed.
 
-## Ask, and wait for an answer
+## Usage
+
+Every integration takes one of two shapes. Which one you want depends on a
+single question: can the code that is asking afford to sit and wait?
+
+**1. Wait for the decision.** Your code stops until a human answers, then
+carries on. One call, no endpoint to host. Use it in a script, a queue worker,
+a cron job, or an agent acting on someone's behalf.
+
+**2. Get a webhook callback.** Your code creates the request and returns right
+away; Quirna POSTs the decision to a URL you host. Use it when something is
+waiting on the other end — an HTTP request, a user staring at a spinner.
+
+Both examples below are complete: copy one and fill in your own values.
+
+### 1. Wait for the decision
 
 ```ts
 import { Quirna } from "@quirna/sdk";
@@ -73,13 +88,13 @@ so a refund over $500 can need two approvers while smaller ones need one.
 await quirna.approvals.require(input, { timeoutMs: 60_000 });
 ```
 
-That suits a script, a queue worker, a cron job, or an agent taking an action
-on someone's behalf. It does not suit an HTTP handler with a user waiting on
-the other end — for that, use a callback.
-
-## Ask, and get called back
+### 2. Get a webhook callback
 
 ```ts
+import { Quirna } from "@quirna/sdk";
+
+const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });
+
 await quirna.approvals.create({
   kind: "deploy",
   identifiers: { service: "payments-api", sha: "a1b2c3d" },
@@ -90,8 +105,10 @@ await quirna.approvals.create({
 });
 ```
 
-Quirna POSTs to `callback_url` once the request is decided. Verify it before
-acting on it — the signature is what makes the decision trustworthy:
+That returns immediately — nothing is decided yet. Quirna POSTs to
+`callback_url` once someone answers, which may be seconds or minutes later.
+
+So you also host the other half. Verify the callback before acting on it — the signature is what makes the decision trustworthy:
 
 ```ts
 import { verifyCallback } from "@quirna/sdk";
