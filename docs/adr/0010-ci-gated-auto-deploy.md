@@ -64,3 +64,16 @@ needed).
 - No new infra: reuses the exact Coolify webhooks feature ADR-0007 already
   named ("deploy por git push"), just fired from CI instead of from GitHub's
   raw push event.
+
+## Rollout
+
+- 2026-09-12: PR #31 merged — the `build`/`deploy` jobs are live on `main`.
+- 2026-09-12: Coolify's "Auto deploy" switched from "Deploy on push
+  (webhooks)" to **"Manual deployments only"** on the dashboard app, so CI's
+  `deploy` job is its only trigger going forward.
+- Still pending: flip the same toggle on `api` and `site`, and set the three
+  `COOLIFY_DEPLOY_WEBHOOK_*` secrets in GitHub (Settings → Secrets and
+  variables → Actions) — until those secrets exist, `deploy`'s per-app steps
+  no-op (skipped, not failed). Verify end-to-end with one real push to
+  `main` once set, checking Coolify's own deployment log rather than just
+  the green GitHub Actions check (see Consequences above).
