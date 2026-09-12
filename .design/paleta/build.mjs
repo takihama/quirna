@@ -219,7 +219,7 @@ const page = (d) => {
       --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    body { margin: 0; font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    body { margin: 0; background: ${t.paper}; font-family: var(--sans); -webkit-font-smoothing: antialiased; }
     a { color: ${t.ok}; text-decoration: none; }
     a:hover { color: rgb(${t.ink}); }
   </style>

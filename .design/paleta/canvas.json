@@ -1,0 +1,32 @@
+{
+  "artboards": [
+    { "file": "Baseline.dc.html", "x": 0,    "y": 0, "w": 880, "h": 1840, "title": "Hoy · lo que hay" },
+    { "file": "Vault.dc.html",    "x": 980,  "y": 0, "w": 880, "h": 1840, "title": "A · Vault" },
+    { "file": "Main.dc.html",     "x": 1960, "y": 0, "w": 880, "h": 1840, "title": "B · Ledger" },
+    { "file": "Aurora.dc.html",   "x": 2940, "y": 0, "w": 880, "h": 1840, "title": "C · Aurora" }
+  ],
+  "annotations": [
+    {
+      "id": "brief",
+      "x": 0,
+      "y": -250,
+      "w": 620,
+      "text": "Cuatro direcciones de paleta sobre las MISMAS tres superficies de Quirna: hero del site, tabla de políticas de la consola, y la tarjeta de aprobación del teléfono en claro y oscuro.\n\nLa estructura es idéntica en las cuatro a propósito — lo único que cambia son los tokens. Tipografía, radios y espaciado salen tal cual de apps/site/public/styles.css y apps/dashboard/public/styles.css."
+    },
+    {
+      "id": "como-decidir",
+      "x": 700,
+      "y": -250,
+      "w": 620,
+      "text": "Cómo decidir: mirá las cuatro al 25% de zoom, de lejos, como las vería alguien que entra por primera vez. La pregunta no es cuál te gusta más — es cuál hace que alguien que no entiende el producto piense «esto se ve seguro».\n\nDespués miralas de cerca en la tabla de la consola: ahí se ve si la dirección aguanta densidad de datos o si sólo funciona en un hero."
+    },
+    {
+      "id": "hipotesis",
+      "x": 2940,
+      "y": -250,
+      "w": 620,
+      "text": "Aurora es la hipótesis de tu amigo tomada en serio y ejecutada bien, no un hombre de paja: degradado como identidad, en el hero y en la acción principal.\n\nVault es la lectura intermedia — oscuro y con degradado, pero el degradado sólo vive en el fondo del hero. Ledger es el control: la misma estructura, sólo cambiando la temperatura."
+    }
+  ],
+  "launch": { "view": "canvas" }
+}

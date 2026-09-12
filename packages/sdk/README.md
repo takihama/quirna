@@ -3,13 +3,41 @@
 Human approval for anything your code is about to do. Official client for the
 [Quirna](https://quirna.com) API.
 
-Your code asks for permission; a named human approves it on a device Quirna can
-attest; the decision comes back signed and keeps an audit trail. No approve
-button ever lives in email, chat, or a dashboard.
+Your code asks for permission before it does something consequential — a
+refund, a withdrawal, a production deploy, a destructive migration. A named
+human approves it on a device Quirna can attest. The decision comes back
+signed, and every request keeps an audit trail.
+
+There is no approve button in email, in chat, or on a dashboard. A decision has
+to be signed by a device, which is what makes it evidence rather than a log
+line.
+
+- **Site** — [quirna.com](https://quirna.com)
+- **Console** — [console.quirna.com](https://console.quirna.com) (policies,
+  approver groups, activity, API keys)
+- **API** — `https://api.quirna.com`
+
+## Install
 
 ```sh
 npm install @quirna/sdk
 ```
+
+```sh
+bun add @quirna/sdk   # or: pnpm add / yarn add
+```
+
+## Get an API key
+
+In the [Console](https://console.quirna.com), open **Systems** and create one
+for the service that will be asking. A System is an API key with a face — a
+name, an environment, and the kinds of request it is allowed to make, so an
+approver sees *who* asked, not just *what*.
+
+The key (`ck_…`) is shown once. Put it in `QUIRNA_API_KEY`.
+
+You will also want at least one **Policy**, which decides who approves a given
+kind of request and how many of them are needed.
 
 ## Ask, and wait for an answer
 
@@ -21,45 +49,103 @@ const quirna = new Quirna(); // reads QUIRNA_API_KEY
 const decision = await quirna.approvals.require({
   kind: "refund",
   identifiers: { refund_id: "re_123", amount: "250.00", currency: "USD" },
-  message: "Refund 250.00 USD",
+  message: "Refund 250.00 USD to Acme Corp",
   requester_id: "billing-agent",
 });
 
-if (decision.status !== "approved") throw new Error("not approved");
+if (decision.status !== "approved") {
+  throw new Error(`refund not approved: ${decision.status}`);
+}
+
+await stripe.refunds.create({ charge: "ch_123" });
 ```
 
-`require` blocks until a human answers — up to 15 minutes by default, tunable
-with `{ timeoutMs }`. That suits a script, a job, or an agent. It does not suit
-an HTTP handler with a user waiting on the other end: for that, use a webhook.
+`message` is the headline a human reads on their phone, so write it as the
+sentence you would want someone to approve at 2am. `identifiers` is the
+structured detail shown underneath — and what your Policy conditions match on,
+so a refund over $500 can need two approvers while smaller ones need one.
+
+`require` blocks until someone answers, up to 15 minutes by default:
+
+```ts
+await quirna.approvals.require(input, { timeoutMs: 60_000 });
+```
+
+That suits a script, a queue worker, a cron job, or an agent taking an action
+on someone's behalf. It does not suit an HTTP handler with a user waiting on
+the other end — for that, use a callback.
 
 ## Ask, and get called back
 
 ```ts
 await quirna.approvals.create({
-  kind: "refund",
-  identifiers: { refund_id: "re_123" },
-  message: "Refund 250.00 USD",
-  requester_id: "billing-agent",
+  kind: "deploy",
+  identifiers: { service: "payments-api", sha: "a1b2c3d" },
+  message: "Deploy payments-api to production",
+  requester_id: "ci",
+  environment: "Production",
   callback_url: "https://api.example.com/hooks/quirna",
 });
 ```
 
 Quirna POSTs to `callback_url` once the request is decided. Verify it before
-acting on it — the signature is what makes the decision evidence:
+acting on it — the signature is what makes the decision trustworthy:
 
 ```ts
 import { verifyCallback } from "@quirna/sdk";
 
-const raw = await req.text(); // the raw body, before any JSON parsing
-const body = await verifyCallback(raw, req.headers);
+export const POST = async (req: Request) => {
+  const raw = await req.text(); // the raw body, before any JSON parsing
 
-if (body.decision === "approved") execute(body.identifiers.refund_id);
+  let body;
+  try {
+    body = await verifyCallback(raw, req.headers);
+  } catch {
+    return new Response("invalid signature", { status: 401 });
+  }
+
+  if (body.decision === "approved") {
+    await deploy(body.identifiers.sha);
+  }
+
+  return Response.json({ ok: true });
+};
 ```
 
-`verifyCallback` checks the Ed25519 signature against Quirna's published JWKS,
-rejects a timestamp more than five minutes from your clock, and fails closed on
-anything it cannot verify. It caches the key set and refetches only when it
-sees a key id it doesn't recognize, so rotation needs nothing from you.
+Three things matter here. Pass the **raw** body — parsing and re-serializing
+JSON changes the bytes and the signature will not match. Treat a thrown error
+as a rejection: `verifyCallback` fails closed on anything it cannot verify. And
+note it wants a `Headers` object, so on a framework that hands you a plain
+object of headers (Express, Fastify), wrap it: `new Headers(req.headers)`.
+
+It checks the Ed25519 signature against Quirna's published JWKS, rejects a
+timestamp more than five minutes from your clock, and confirms the body's own
+`event_id` matches the signed header. The key set is cached and refetched only
+when a key id turns up that it has not seen, so key rotation needs nothing from
+you.
+
+Callbacks can be delivered more than once. `event_id` is stable per decision —
+use it to make your handler idempotent.
+
+## Handling the other outcomes
+
+`status` is not a boolean. A request can come back `rejected` (someone said
+no), `timed_out` (nobody answered before the Policy's deadline), or `cancelled`
+(the requester withdrew it). Only `approved` means go.
+
+```ts
+if (decision.status === "approved") {
+  await execute();
+} else if (decision.status === "rejected") {
+  await notifyRequester(`declined by ${decision.decided_by}`);
+} else {
+  // timed_out or cancelled — nobody decided, so nothing happens
+  await notifyRequester(`no decision: ${decision.status}`);
+}
+```
+
+`decision.auto_approved` is `true` when a Policy's condition did not match and
+no human was asked — the request was below the threshold that needs one.
 
 ## Configuration
 
@@ -68,21 +154,47 @@ sees a key id it doesn't recognize, so rotation needs nothing from you.
 | `QUIRNA_API_KEY` | — required, or pass `{ apiKey }` |
 | `QUIRNA_BASE_URL` | `https://api.quirna.com` |
 
+```ts
+const quirna = new Quirna({ apiKey: "ck_…", baseUrl: "https://…" });
+```
+
 ## API
 
-- `approvals.create(input)` — create a request, return immediately
-- `approvals.get(id)` — fetch its current state
-- `approvals.wait(id, options?)` — poll until it leaves `pending`
-- `approvals.require(input, options?)` — `create` + `wait`
-- `verifyCallback(rawBody, headers, jwksOrUrl?)` — verify a signed callback
-- `fetchJwks(baseUrl?)` — fetch the signing key set
+| | |
+| --- | --- |
+| `approvals.create(input)` | Create a request, return immediately |
+| `approvals.get(id)` | Fetch its current state |
+| `approvals.wait(id, options?)` | Poll until it leaves `pending` |
+| `approvals.require(input, options?)` | `create` + `wait` |
+| `verifyCallback(rawBody, headers, jwksOrUrl?)` | Verify a signed callback |
+| `fetchJwks(baseUrl?)` | Fetch the signing key set |
 
-Every failure throws a `QuirnaError` carrying `status` and a stable `code`
-(`wait_timeout`, `bad_signature`, `timestamp_skew`, `unknown_key`, …).
+Every failure throws a `QuirnaError` with an HTTP `status` and a stable `code`:
 
-Runs on Node 20+, Bun, Deno, workers and browsers: `fetch` and WebCrypto only,
-no dependencies. (`verifyCallback` needs Ed25519 in WebCrypto — Node 18 lacks
-it.)
+```ts
+import { QuirnaError } from "@quirna/sdk";
+
+try {
+  await quirna.approvals.require(input);
+} catch (err) {
+  if (err instanceof QuirnaError && err.code === "wait_timeout") {
+    // still pending — the request outlived our patience, not the Policy's
+  }
+  throw err;
+}
+```
+
+Codes include `wait_timeout`, `missing_api_key`, `bad_signature`,
+`timestamp_skew`, `unknown_key`, `missing_signature`.
+
+## Runtimes
+
+`fetch` and WebCrypto only, no dependencies: Node 20+, Bun, Deno, edge workers
+and browsers. `verifyCallback` additionally needs Ed25519 in WebCrypto, which
+Node 18 does not have — and callbacks should be verified on a server anyway,
+since doing it in a browser would mean shipping your API key there.
+
+Written in TypeScript; types ship with the package.
 
 ## License
 
