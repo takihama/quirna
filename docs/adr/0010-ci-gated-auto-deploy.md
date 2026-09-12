@@ -2,7 +2,10 @@
 
 ## Status
 
-accepted
+accepted for the CI gate (`typecheck` + `test` + `build` before deploy);
+**the deploy trigger described here is superseded by ADR-0011** — CI no
+longer calls Coolify's API at all, it fast-forwards a `production` branch
+that Coolify tracks with its native "Deploy on push".
 
 ## Context
 
@@ -118,3 +121,10 @@ for each app, authenticated with `Authorization: Bearer <token>`.
   just no-ops that app's deploy step. Verify end-to-end with one real push
   to `main` once set, checking Coolify's own deployment log rather than
   just the green GitHub Actions check (see Consequences above).
+- 2026-09-12, later: the WAF rule above did **not** fix it either. Security
+  Level was never the blocker — Bot Fight Mode was, and on the Free plan it
+  can't be skipped by custom rules at all (ZUR-33). Rather than keep
+  poking holes in the panel's protection, the trigger was redesigned:
+  see ADR-0011. The `COOLIFY_API_TOKEN`/`CLOUDFLARE_DEPLOY_BYPASS`
+  secrets, the `COOLIFY_URL`/`COOLIFY_UUID_*` variables, and the WAF rule
+  are all removed under that ADR.
