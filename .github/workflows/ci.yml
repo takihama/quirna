@@ -115,10 +115,20 @@ jobs:
         env:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
           COOLIFY_UUID: ${{ vars[format('COOLIFY_UUID_{0}', matrix.app)] }}
+          # coolify.quirna.com sits behind Cloudflare, which challenges any
+          # non-browser client (curl included) with a JS "Just a moment…"
+          # interstitial — that's what the earlier 403 actually was, not
+          # Coolify rejecting the request. A Cloudflare WAF custom rule
+          # skips that challenge ONLY for POST /api/v1/deploy requests that
+          # carry this exact header value, so the hole is narrow (one
+          # non-sensitive endpoint) and still gated by a secret Cloudflare
+          # checks before Coolify's own Bearer-token check ever runs.
+          CLOUDFLARE_DEPLOY_BYPASS: ${{ secrets.CLOUDFLARE_DEPLOY_BYPASS }}
         run: |
           # --fail-with-body (not just -f) so Coolify's actual response body
           # — success or error — always lands in this job's log instead of
           # being swallowed on a non-2xx status.
           curl -sS --fail-with-body -X POST \
             "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=$COOLIFY_UUID&force=false" \
-            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            -H "X-Deploy-Bypass: $CLOUDFLARE_DEPLOY_BYPASS"

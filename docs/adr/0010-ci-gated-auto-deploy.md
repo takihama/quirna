@@ -100,6 +100,17 @@ for each app, authenticated with `Authorization: Bearer <token>`.
 - 2026-09-12 (PR #33): split the single `deploy` job's three steps into a
   matrix job (one row per app, `--fail-with-body` on the curl) for
   per-app logs and independent pass/fail in the Actions UI.
+- 2026-09-12: with per-app logs actually visible, the *real* cause of the
+  403 turned out to be different from what the previous entry assumed —
+  `coolify.quirna.com` sits behind Cloudflare, and Cloudflare's own
+  Security Level was challenging the request with a JS "Just a moment…"
+  interstitial before it ever reached Coolify (curl can't solve a JS
+  challenge, so it always 403s). Fixed with a Cloudflare WAF custom rule
+  that skips Security Level only for `POST /api/v1/deploy` requests
+  carrying a secret `X-Deploy-Bypass` header — narrower than disabling
+  Cloudflare protection for the whole panel or the whole path, and still
+  gated by a secret Cloudflare itself checks before Coolify's Bearer token
+  is ever evaluated. New GitHub secret: `CLOUDFLARE_DEPLOY_BYPASS`.
 - Still pending: flip the "Manual deployments only" toggle on `api` and
   `site` (already done for `dashboard`), and set `COOLIFY_API_TOKEN`
   (secret) plus `COOLIFY_URL`/`COOLIFY_UUID_API`/`COOLIFY_UUID_DASHBOARD`/
