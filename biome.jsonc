@@ -3,7 +3,7 @@
   // `bun run format` rewrites. The repo was already close to these defaults,
   // so the rules below are mostly the recommended set with a few deliberate
   // exceptions, each explained. See docs/architecture.md "Tooling".
-  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.5.13/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "includes": [

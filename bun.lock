@@ -28,6 +28,9 @@
     "apps/dashboard": {
       "name": "@quirna/dashboard",
       "version": "0.0.1",
+      "dependencies": {
+        "@quirna/static-server": "workspace:*",
+      },
     },
     "apps/mobile": {
       "name": "@quirna/mobile",
@@ -69,6 +72,9 @@
     "apps/site": {
       "name": "@quirna/site",
       "version": "0.0.1",
+      "dependencies": {
+        "@quirna/static-server": "workspace:*",
+      },
     },
     "examples": {
       "name": "@quirna/examples",
@@ -87,6 +93,10 @@
     },
     "packages/shared": {
       "name": "@quirna/shared",
+      "version": "0.0.1",
+    },
+    "packages/static-server": {
+      "name": "@quirna/static-server",
       "version": "0.0.1",
     },
   },
@@ -364,6 +374,8 @@
     "@quirna/shared": ["@quirna/shared@workspace:packages/shared"],
 
     "@quirna/site": ["@quirna/site@workspace:apps/site"],
+
+    "@quirna/static-server": ["@quirna/static-server@workspace:packages/static-server"],
 
     "@radix-ui/primitive": ["@radix-ui/primitive@1.1.7", "", {}, "sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q=="],
 
