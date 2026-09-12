@@ -8,10 +8,6 @@ refund, a withdrawal, a production deploy, a destructive migration. A named
 human approves it on a device Quirna can attest. The decision comes back
 signed, and every request keeps an audit trail.
 
-There is no approve button in email, in chat, or on a dashboard. A decision has
-to be signed by a device, which is what makes it evidence rather than a log
-line.
-
 - **Site** — [quirna.com](https://quirna.com)
 - **Console** — [console.quirna.com](https://console.quirna.com) (policies,
   approver groups, activity, API keys)
@@ -172,9 +168,7 @@ no human was asked — the request was below the threshold that needs one.
 const quirna = new Quirna({ apiKey: "ck_…" });
 ```
 
-That is the whole configuration. `apiKey` is always passed in — the SDK never
-reads it from the environment on your behalf — and an empty string throws right
-away rather than turning into a confusing 401 on your first request.
+An empty `apiKey` throws at construction.
 
 ## API
 
@@ -215,10 +209,8 @@ Sensible defaults, no configuration:
   the Policy's business and `wait`'s `timeoutMs`.
 - **Transient failures are retried** — a 429, a 5xx, a reset socket — with
   exponential backoff that never fires sooner than a `retry-after` header asks.
-- **Only GETs are retried.** A `create` that fails may already have reached the
-  server, and there is no idempotency key to make a second one safe, so it is
-  never repeated: asking a human to approve the same thing twice is worse than
-  an error you can see.
+- **`create` is never retried**, so a human is never asked twice for the same
+  thing. Only reads are.
 - **Waits are abortable.** Pass an `AbortSignal` to stop polling when the
   caller disconnects or the worker is shutting down.
 
@@ -231,20 +223,9 @@ await quirna.approvals.require(input, { signal: controller.signal });
 
 ## Runtimes
 
-`fetch` and WebCrypto only, no dependencies: **Node 20+**, Bun, Deno, edge
-workers and browsers.
+**Node 20+**, Bun, Deno and edge workers. No dependencies; types included.
 
-Node 20 is the floor because of `verifyCallback`. Loaded as an ES module — which
-is how this package ships — Node 18 has no `globalThis.crypto` at all, so
-WebCrypto is simply not there. From Node 20 on it is a global and Ed25519 works
-natively. Verified by running this package on 18, 20, 22 and 24: everything
-except `verifyCallback` works on 18 too, but the floor stays at 20 rather than
-shipping a client whose signature verification silently is not available.
-
-Verify callbacks on a server regardless — doing it in a browser would mean
-shipping your API key there.
-
-Written in TypeScript; types ship with the package.
+Run it on a server: the client holds your API key.
 
 ## License
 
