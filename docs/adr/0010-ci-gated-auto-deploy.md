@@ -28,15 +28,27 @@ build`s one of the three Dockerfiles, no push/registry needed) — with a
 `deploy` job gated on all three via `needs: [typecheck, test, build]`,
 running only on `push` to `main`.** They run in parallel; `needs` only
 requires all three to succeed, not any particular order among them. `deploy`
-POSTs to each app's Coolify **Deploy Webhook** (Application → Webhooks in
-the Coolify UI — the URL already embeds its own auth, no separate token
-needed).
+POSTs to Coolify's **deploy-by-uuid API** (`POST {COOLIFY_URL}/api/v1/deploy?uuid=…`)
+for each app, authenticated with `Authorization: Bearer <token>`.
 
-- One `curl` step per app (`api`, `dashboard`, `site`), each reading its own
-  GitHub Actions secret (`COOLIFY_DEPLOY_WEBHOOK_API`,
-  `COOLIFY_DEPLOY_WEBHOOK_DASHBOARD`, `COOLIFY_DEPLOY_WEBHOOK_SITE`) and
-  skipped (not failed) if that secret is unset — adding or removing an app
-  from auto-deploy is a secrets change, not a workflow edit.
+- The token comes from Coolify's own `Keys & Tokens` → `API tokens`, stored
+  as the single GitHub Actions secret `COOLIFY_API_TOKEN` (shared across all
+  three apps — the uuid in the query string picks which one deploys). An
+  earlier version of this job assumed the per-app "Webhooks" tab URL was
+  self-contained (uuid = auth) and called it with no `Authorization` header
+  at all — that gets a 403, since Coolify's deploy API requires the bearer
+  token regardless of the uuid.
+- `COOLIFY_URL` and the three app UUIDs aren't secret (bare identifiers, not
+  credentials), so they're GitHub Actions repo **Variables**
+  (`COOLIFY_URL`, `COOLIFY_UUID_API`, `COOLIFY_UUID_DASHBOARD`,
+  `COOLIFY_UUID_SITE`), not Secrets — `vars`, like `env`, is allowed inside
+  `if:` conditions; `secrets` is not (GitHub Actions rejects
+  `if: secrets.X != ''` at parse time with `Unrecognized named-value:
+  'secrets'`, hit and fixed post-merge — the token itself is only ever read
+  via `env:`, never referenced directly in an `if:`). One `curl` step per
+  app, skipped (not failed) if its uuid variable is unset — adding or
+  removing an app from auto-deploy is a variables change, not a workflow
+  edit.
 - Coolify's own "Automatic Deployment" toggle (its native push-triggered
   webhook) should stay **off** for these three apps now that CI triggers the
   same deploy webhook — leaving both on would double-deploy on every push
@@ -71,9 +83,14 @@ needed).
 - 2026-09-12: Coolify's "Auto deploy" switched from "Deploy on push
   (webhooks)" to **"Manual deployments only"** on the dashboard app, so CI's
   `deploy` job is its only trigger going forward.
-- Still pending: flip the same toggle on `api` and `site`, and set the three
-  `COOLIFY_DEPLOY_WEBHOOK_*` secrets in GitHub (Settings → Secrets and
-  variables → Actions) — until those secrets exist, `deploy`'s per-app steps
-  no-op (skipped, not failed). Verify end-to-end with one real push to
-  `main` once set, checking Coolify's own deployment log rather than just
-  the green GitHub Actions check (see Consequences above).
+- 2026-09-12: the original webhook-URL design 403'd in practice (Coolify's
+  deploy API needs a bearer token regardless of uuid) — replaced with the
+  `COOLIFY_API_TOKEN` secret + `COOLIFY_URL`/`COOLIFY_UUID_*` variables
+  design described above.
+- Still pending: flip the "Manual deployments only" toggle on `api` and
+  `site` (already done for `dashboard`), and set `COOLIFY_API_TOKEN`
+  (secret) plus `COOLIFY_URL`/`COOLIFY_UUID_API`/`COOLIFY_UUID_DASHBOARD`/
+  `COOLIFY_UUID_SITE` (repo variables) in GitHub. A missing uuid variable
+  just no-ops that app's deploy step. Verify end-to-end with one real push
+  to `main` once set, checking Coolify's own deployment log rather than
+  just the green GitHub Actions check (see Consequences above).

@@ -86,29 +86,36 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # The `secrets` context is not allowed inside `if:` conditions (GitHub
-    # Actions rejects the workflow at parse time with "Unrecognized
-    # named-value: 'secrets'") — only `env` is. So each webhook is copied
-    # into a job-level env var first; steps below gate on that instead.
+    # Coolify's deploy-by-uuid API (POST {COOLIFY_URL}/api/v1/deploy?uuid=…)
+    # requires "Authorization: Bearer <token>" — it does NOT accept a
+    # self-contained webhook URL with no auth (an earlier version of this
+    # job assumed that and got 403s). The token comes from Coolify's own
+    # Keys & Tokens → API tokens; COOLIFY_URL and the three app UUIDs aren't
+    # secret (just identifiers) so they're repo Variables, not Secrets —
+    # `vars`, like `env`, is allowed in `if:` conditions; `secrets` is not.
     env:
-      COOLIFY_DEPLOY_WEBHOOK_API: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_API }}
-      COOLIFY_DEPLOY_WEBHOOK_DASHBOARD: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_DASHBOARD }}
-      COOLIFY_DEPLOY_WEBHOOK_SITE: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_SITE }}
+      COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
     steps:
-      # Coolify's per-app "Deploy Webhook" URL already carries its own auth
-      # (uuid + token in the query string) — a bare POST triggers a deploy of
-      # that app's current default branch. Only runs once typecheck+test+build
-      # pass, so main never deploys broken code. One env var per app so one
-      # can be added/removed without touching the others; a secret left
-      # unset just skips that app's deploy.
+      # One step per app so one missing UUID variable only skips that app's
+      # deploy instead of failing the whole job; runs only once
+      # typecheck+test+build all pass, so main never deploys broken code.
       - name: Deploy API
-        if: ${{ env.COOLIFY_DEPLOY_WEBHOOK_API != '' }}
-        run: curl -fsS -X POST "$COOLIFY_DEPLOY_WEBHOOK_API"
+        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_API != '' }}
+        run: |
+          curl -fsS -X POST \
+            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_API }}&force=false" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
 
       - name: Deploy dashboard
-        if: ${{ env.COOLIFY_DEPLOY_WEBHOOK_DASHBOARD != '' }}
-        run: curl -fsS -X POST "$COOLIFY_DEPLOY_WEBHOOK_DASHBOARD"
+        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_DASHBOARD != '' }}
+        run: |
+          curl -fsS -X POST \
+            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_DASHBOARD }}&force=false" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
 
       - name: Deploy site
-        if: ${{ env.COOLIFY_DEPLOY_WEBHOOK_SITE != '' }}
-        run: curl -fsS -X POST "$COOLIFY_DEPLOY_WEBHOOK_SITE"
+        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_SITE != '' }}
+        run: |
+          curl -fsS -X POST \
+            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_SITE }}&force=false" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
