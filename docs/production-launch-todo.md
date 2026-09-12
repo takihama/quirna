@@ -237,8 +237,18 @@ trial mode (see above).
       compute — decide: (a) persistent volume + periodic backup/litestream,
       or (b) migrate to Postgres/Turso before real customer data lands
 - [ ] Set up automated backups regardless of choice
-- [ ] Confirm `data/` survives redeploys on the chosen platform (many PaaS
-      wipe the filesystem on every deploy — this will silently eat the DB)
+- [x] **`data/` does survive redeploys on Coolify.** Confirmed 2026-09-12
+      without shell access, from public evidence: `/v1/.well-known/jwks.json`
+      serves `kid: k_2026-09-10`, and that `k_<date>` format is only produced
+      by the branch of `getPlatformKey` that *writes* the row (an env-supplied
+      key would report `QUIRNA_SIGNING_KID`, default `"env"` —
+      `apps/api/src/config.ts`). Meanwhile `origin/production` is a merge from
+      2026-09-12 and the 2026-09-11 routes refactor is live, so at least one
+      redeploy happened after the key was written and the row survived it.
+      Worth re-checking if the service is ever recreated rather than
+      redeployed — note that `docker-compose.yml`'s `quirna-data` volume is
+      *not* what provides this, since Coolify builds from the Dockerfile
+      directly; the persistence comes from Coolify's own storage config
 - [ ] Load-test/verify SQLite write concurrency is fine at expected volume
       (single-writer; fine for early customers, revisit if concurrent
       writes from many orgs become a bottleneck)
@@ -266,10 +276,25 @@ Coolify API token can't read them back):
 - [x] `QUIRNA_GOOGLE_CLIENT_ID` — prod OAuth Client ID from a new Google
       Cloud project (`quirna`, project number `940250473275`); no client
       secret needed (see §5)
-- [x] `QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — new production Slack
-      app created via manifest (`docs/slack-app-manifest.json`), not the
-      old dev app (which was deleted in the process — recreating it for
-      local dev is Linear ZUR-16, low priority)
+- [ ] **`QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` are NOT set on the
+      running API** — this item was ticked on 2026-09-10 and that was wrong.
+      Proven 2026-09-12: `POST /v1/admin/slack-install-link` returns
+      `{"error":"QUIRNA_SLACK_CLIENT_ID is not configured"}`, which
+      `buildSlackInstallUrl` only throws when `config.slackClientId` is
+      empty. The production Slack app itself does exist (created via
+      `docs/slack-app-manifest.json`, app `A0C0W9UHUBD`) — it is the
+      deployed process that cannot see the credentials.
+
+      This is the real reason `/quirna` fails, ahead of any integration-row
+      problem: without the signing secret no signature can be verified, so
+      no Slack request can ever be accepted. Set all three in Coolify on
+      `quirna-api` and redeploy (Coolify does not reload env vars in place).
+- [ ] **Boot guard should refuse to start, or at least warn, when Slack is
+      half-configured.** `apps/api/src/boot-guard.ts` only checks the dev
+      flags, so the API boots happily with no Slack credentials and each
+      entry point then fails differently — a 404 that reads like "workspace
+      not connected", a 500, or an install link that errors. Any of those
+      sends you debugging the wrong layer, as it did here
 - [x] `QUIRNA_PUBLIC_URL` — `https://api.quirna.com`
 - [x] `QUIRNA_DASHBOARD_ORIGINS` — `https://console.quirna.com`
 - [x] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — set to `0`
