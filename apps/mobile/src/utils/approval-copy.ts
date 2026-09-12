@@ -64,11 +64,7 @@ export function looksMono(key: string, value: string): boolean {
 export type ParamRow = { label: string; value: string; mono: boolean };
 
 /** Identifiers plus the policy/environment/expiry rows the design appends. */
-export function parameterRows(
-  approval: Approval,
-  t: Strings,
-  now = Date.now(),
-): ParamRow[] {
+export function parameterRows(approval: Approval, t: Strings, now = Date.now()): ParamRow[] {
   const rows: ParamRow[] = Object.entries(approval.identifiers)
     .filter(([, value]) => value.trim().length > 0)
     .map(([key, value]) => ({

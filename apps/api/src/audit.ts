@@ -10,12 +10,5 @@ export function audit(
   db.query(
     `INSERT INTO audit_events (id, org_id, approval_id, type, payload, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id("aud"),
-    orgId,
-    approvalId ?? null,
-    type,
-    JSON.stringify(payload),
-    nowIso(),
-  );
+  ).run(id("aud"), orgId, approvalId ?? null, type, JSON.stringify(payload), nowIso());
 }

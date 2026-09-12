@@ -1,3 +1,4 @@
+import type { Approval } from "@quirna/shared";
 import { quirnaClient, staleKeyHint } from "./client";
 import { config } from "./config";
 
@@ -66,9 +67,9 @@ async function approve(token: string, approvalId: string): Promise<void> {
 }
 
 const alice = await sessionFor(config.aliceEmail);
-  const bob = await sessionFor(config.bobEmail);
+const bob = await sessionFor(config.bobEmail);
 
-let approval;
+let approval: Approval;
 try {
   approval = await quirna.approvals.create({
     kind: "refund",

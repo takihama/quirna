@@ -1,14 +1,14 @@
 import {
+  type ConditionOp,
   canApprove,
   isUserRole,
-  type ConditionOp,
   type PolicyCondition,
   type PolicyPath,
   type Tier,
   type UserRole,
 } from "@quirna/shared";
-import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { createInvite, deliverOtp, mintSystem, normalizeKinds, requireAdmin } from "./auth";
+import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { id, nowIso } from "./ids";
 import { checkLimit, setOrgPlan } from "./plans";
 import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
@@ -23,9 +23,7 @@ export function findOrgByName(name: string): OrgRow | undefined {
 
 export function findGroupByName(orgId: string, name: string): GroupRow | undefined {
   return db
-    .query(
-      `SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`,
-    )
+    .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`)
     .get(orgId, name) as GroupRow | undefined;
 }
 
@@ -44,10 +42,20 @@ export function createOrg(name: string): OrgRow {
 }
 
 export function createGroup(orgId: string, name: string, purpose = ""): GroupRow {
-  const group = { id: id("grp"), org_id: orgId, name, purpose: purpose.trim(), created_at: nowIso() };
-  db.query(
-    `INSERT INTO groups (id, org_id, name, purpose, created_at) VALUES (?, ?, ?, ?, ?)`,
-  ).run(group.id, group.org_id, group.name, group.purpose, group.created_at);
+  const group = {
+    id: id("grp"),
+    org_id: orgId,
+    name,
+    purpose: purpose.trim(),
+    created_at: nowIso(),
+  };
+  db.query(`INSERT INTO groups (id, org_id, name, purpose, created_at) VALUES (?, ?, ?, ?, ?)`).run(
+    group.id,
+    group.org_id,
+    group.name,
+    group.purpose,
+    group.created_at,
+  );
   return group;
 }
 
@@ -91,9 +99,10 @@ export function updateUserRole(
 }
 
 export function addMember(groupId: string, userId: string): void {
-  db.query(
-    `INSERT OR IGNORE INTO group_memberships (group_id, user_id) VALUES (?, ?)`,
-  ).run(groupId, userId);
+  db.query(`INSERT OR IGNORE INTO group_memberships (group_id, user_id) VALUES (?, ?)`).run(
+    groupId,
+    userId,
+  );
 }
 
 export function setUserGroup(orgId: string, userId: string, groupId: string | null): void {
@@ -143,15 +152,9 @@ export function updateUserName(
 ): { ok: true } | { error: string; status: number } {
   const trimmed = name.trim();
   if (!trimmed) return { error: "name is required", status: 400 };
-  const user = db
-    .query(`SELECT id FROM users WHERE id = ? AND org_id = ?`)
-    .get(userId, orgId);
+  const user = db.query(`SELECT id FROM users WHERE id = ? AND org_id = ?`).get(userId, orgId);
   if (!user) return { error: "not found", status: 404 };
-  db.query(`UPDATE users SET name = ? WHERE id = ? AND org_id = ?`).run(
-    trimmed,
-    userId,
-    orgId,
-  );
+  db.query(`UPDATE users SET name = ? WHERE id = ? AND org_id = ?`).run(trimmed, userId, orgId);
   return { ok: true };
 }
 
@@ -184,9 +187,7 @@ export function deleteGroup(
   orgId: string,
   groupId: string,
 ): { ok: true } | { error: string; status: number } {
-  const group = db
-    .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-    .get(groupId, orgId);
+  const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(groupId, orgId);
   if (!group) return { error: "not found", status: 404 };
   const usedByPolicy = listKindPolicies(orgId).some((policy) =>
     policy.paths.some((path) => path.some((line) => line.group_id === groupId)),
@@ -304,9 +305,19 @@ export function upsertKindPolicy(
 export function normalizeCondition(value: Partial<PolicyCondition> | undefined): PolicyCondition {
   const op: ConditionOp = conditionOpOf(value?.op);
   return {
-    subject: op === "always" ? "" : String(value?.subject ?? "").trim().slice(0, 80),
+    subject:
+      op === "always"
+        ? ""
+        : String(value?.subject ?? "")
+            .trim()
+            .slice(0, 80),
     op,
-    value: op === "always" ? "" : String(value?.value ?? "").trim().slice(0, 200),
+    value:
+      op === "always"
+        ? ""
+        : String(value?.value ?? "")
+            .trim()
+            .slice(0, 200),
   };
 }
 
@@ -392,13 +403,18 @@ export function updateKindPolicy(
   const paths = patch.paths !== undefined ? normalizePaths(patch.paths) : current.paths;
   if (!paths.length) return { error: "at least one approver group is required", status: 400 };
   for (const line of paths.flat()) {
-    const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(line.group_id, orgId);
+    const group = db
+      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
+      .get(line.group_id, orgId);
     if (!group) return { error: "group not found", status: 404 };
   }
   const clash = db
-    .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ? AND id != ?`)
+    .query(
+      `SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ? AND id != ?`,
+    )
     .get(orgId, kind, environment, policyId);
-  if (clash) return { error: "a policy for that action and environment already exists", status: 409 };
+  if (clash)
+    return { error: "a policy for that action and environment already exists", status: 409 };
   const condition = normalizeCondition(patch.condition ?? current.condition);
   const primary = paths[0]![0]!;
   db.query(
@@ -444,7 +460,8 @@ export function handleAdmin(req: Request, url: URL): Response | Promise<Response
 }
 
 async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
-  const body = req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
+  const body =
+    req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
   const str = (key: string) => String(body[key] ?? "");
   const requesterCanApprove =
     body.requester_can_approve === true || body.requester_can_approve === "true";
@@ -470,14 +487,12 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
     const result = setOrgPlan(str("org_id"), {
       plan: body.plan !== undefined ? (body.plan as never) : undefined,
       plan_status: body.plan_status !== undefined ? (body.plan_status as never) : undefined,
-      plan_ends_at: body.plan_ends_at !== undefined ? (str("plan_ends_at") || null) : undefined,
-      trial_ends_at: body.trial_ends_at !== undefined ? (str("trial_ends_at") || null) : undefined,
+      plan_ends_at: body.plan_ends_at !== undefined ? str("plan_ends_at") || null : undefined,
+      trial_ends_at: body.trial_ends_at !== undefined ? str("trial_ends_at") || null : undefined,
       polar_customer_id:
-        body.polar_customer_id !== undefined ? (str("polar_customer_id") || null) : undefined,
+        body.polar_customer_id !== undefined ? str("polar_customer_id") || null : undefined,
       polar_subscription_id:
-        body.polar_subscription_id !== undefined
-          ? (str("polar_subscription_id") || null)
-          : undefined,
+        body.polar_subscription_id !== undefined ? str("polar_subscription_id") || null : undefined,
     });
     if ("error" in result) return Response.json({ error: result.error }, { status: result.status });
     return Response.json({ plan: result });
@@ -494,20 +509,19 @@ async function dispatchAdmin(req: Request, url: URL): Promise<Response> {
     const name = url.searchParams.get("name");
     const groups = name
       ? db
-          .query(
-            `SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`,
-          )
+          .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`)
           .all(orgId, name)
-      : db
-          .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ?`)
-          .all(orgId);
+      : db.query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ?`).all(orgId);
     return Response.json({ groups });
   }
 
   if (req.method === "POST" && url.pathname === "/v1/admin/groups") {
     const existing = findGroupByName(str("org_id"), str("name"));
     if (existing && str("purpose")) {
-      db.query(`UPDATE groups SET purpose = ? WHERE id = ?`).run(str("purpose").trim(), existing.id);
+      db.query(`UPDATE groups SET purpose = ? WHERE id = ?`).run(
+        str("purpose").trim(),
+        existing.id,
+      );
       existing.purpose = str("purpose").trim();
     }
     return Response.json(existing ?? createGroup(str("org_id"), str("name"), str("purpose")));

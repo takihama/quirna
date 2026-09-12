@@ -1,12 +1,12 @@
 import {
-  WEBHOOK_HEADERS,
-  androidChannelForTier,
   type Approval,
+  androidChannelForTier,
+  WEBHOOK_HEADERS,
   type WebhookBody,
 } from "@quirna/shared";
 import { rowToApproval } from "./approvals";
 import { audit } from "./audit";
-import { db, type ApprovalRow } from "./db";
+import { type ApprovalRow, db } from "./db";
 import { nowIso } from "./ids";
 import { signWebhook } from "./keys";
 import { pathGroupIds } from "./policy";
@@ -71,9 +71,10 @@ function scheduleRetry(
     return;
   }
   const nextAttemptAt = new Date(Date.now() + delay).toISOString();
-  db.query(
-    `UPDATE approval_requests SET callback_next_attempt_at = ? WHERE id = ?`,
-  ).run(nextAttemptAt, approval.id);
+  db.query(`UPDATE approval_requests SET callback_next_attempt_at = ? WHERE id = ?`).run(
+    nextAttemptAt,
+    approval.id,
+  );
   audit(
     approval.org_id,
     "callback_failed",
@@ -123,7 +124,7 @@ export async function deliverCallback(approval: Approval): Promise<void> {
   const state = callbackState(approval.id);
   if (!state || state.callback_delivered_at || state.callback_exhausted) return;
 
-  const eventId = approval.id + ":" + (approval.decided_at ?? nowIso());
+  const eventId = `${approval.id}:${approval.decided_at ?? nowIso()}`;
   const timestamp = nowIso();
   const body: WebhookBody = {
     approval_id: approval.id,
@@ -143,9 +144,10 @@ export async function deliverCallback(approval: Approval): Promise<void> {
   const { kid, signature } = await signWebhook(timestamp, eventId, raw);
 
   const attempts = state.callback_attempts + 1;
-  db.query(
-    `UPDATE approval_requests SET callback_attempts = ? WHERE id = ?`,
-  ).run(attempts, approval.id);
+  db.query(`UPDATE approval_requests SET callback_attempts = ? WHERE id = ?`).run(
+    attempts,
+    approval.id,
+  );
   audit(
     approval.org_id,
     "callback_attempted",

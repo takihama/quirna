@@ -1,9 +1,9 @@
 import {
-  TIMESTAMP_SKEW_MS,
-  WEBHOOK_HEADERS,
   type Approval,
   type CreateApprovalInput,
   type Jwk,
+  TIMESTAMP_SKEW_MS,
+  WEBHOOK_HEADERS,
   type WebhookBody,
 } from "@quirna/shared";
 
@@ -112,32 +112,21 @@ export async function verifyCallback(
   const kid = header(headers, WEBHOOK_HEADERS.keyId);
   const signature = header(headers, WEBHOOK_HEADERS.signature);
   if (!timestamp || !eventId || !kid || !signature) {
-    throw new QuirnaError(
-      "missing quirna signature headers",
-      401,
-      "missing_signature",
-    );
+    throw new QuirnaError("missing quirna signature headers", 401, "missing_signature");
   }
 
   const ts = Date.parse(timestamp);
   if (Number.isNaN(ts) || Math.abs(Date.now() - ts) > TIMESTAMP_SKEW_MS) {
-    throw new QuirnaError(
-      "callback timestamp outside allowed window",
-      401,
-      "timestamp_skew",
-    );
+    throw new QuirnaError("callback timestamp outside allowed window", 401, "timestamp_skew");
   }
 
-  const jwks =
-    typeof jwksOrUrl === "string" ? await fetchJwks(jwksOrUrl) : jwksOrUrl;
+  const jwks = typeof jwksOrUrl === "string" ? await fetchJwks(jwksOrUrl) : jwksOrUrl;
   const jwk = jwks.keys.find((k) => k.kid === kid);
   if (!jwk) {
     throw new QuirnaError("unknown signing key", 401, "unknown_key");
   }
 
-  const key = await crypto.subtle.importKey("jwk", jwk, "Ed25519", true, [
-    "verify",
-  ]);
+  const key = await crypto.subtle.importKey("jwk", jwk, "Ed25519", true, ["verify"]);
   const ok = await crypto.subtle.verify(
     "Ed25519",
     key,

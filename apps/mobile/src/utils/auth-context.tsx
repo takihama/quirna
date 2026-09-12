@@ -1,11 +1,4 @@
-import {
-  createContext,
-  use,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { api } from "./api";
 import { auth } from "./auth";

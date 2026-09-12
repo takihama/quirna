@@ -10,13 +10,7 @@ test("round-trip webhook signature", async () => {
 
   const { getPlatformKey } = await import("./keys");
   const key = await getPlatformKey();
-  const ok = await verifyWebhookSignature(
-    key.publicJwk,
-    timestamp,
-    eventId,
-    body,
-    signature,
-  );
+  const ok = await verifyWebhookSignature(key.publicJwk, timestamp, eventId, body, signature);
   expect(ok).toBe(true);
 
   const bad = await verifyWebhookSignature(

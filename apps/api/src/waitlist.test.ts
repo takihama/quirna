@@ -5,7 +5,8 @@ import { handle } from "./routes";
 import { joinWaitlist, listWaitlist } from "./waitlist";
 
 // config.adminToken reads Bun.env lazily, so this works without a .env file.
-const ADMIN_TOKEN = (Bun.env.QUIRNA_ADMIN_TOKEN ??= "test-admin");
+Bun.env.QUIRNA_ADMIN_TOKEN ??= "test-admin";
+const ADMIN_TOKEN = Bun.env.QUIRNA_ADMIN_TOKEN;
 
 beforeEach(() => {
   db.exec(`DELETE FROM waitlist`);
@@ -23,7 +24,11 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 }
 
 test("stores a signup and returns 201", async () => {
-  const res = await post({ name: "Dana Kessler", email: "Dana@Acme.com", company: "Acme Payments" });
+  const res = await post({
+    name: "Dana Kessler",
+    email: "Dana@Acme.com",
+    company: "Acme Payments",
+  });
   expect(res.status).toBe(201);
   const rows = listWaitlist();
   expect(rows).toHaveLength(1);

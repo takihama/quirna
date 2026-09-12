@@ -3,13 +3,7 @@
  * the API: quorum paths, conditions, environments, roles, systems, settings.
  */
 import { afterEach, expect, test } from "bun:test";
-import {
-  addMember,
-  createGroup,
-  createOrg,
-  setDefaultPolicy,
-  upsertKindPolicy,
-} from "./admin";
+import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
 import { activityFor, applyDecision, createApproval, inboxFor } from "./approvals";
 import { createInvite } from "./auth";
 import { pushTargets } from "./callbacks";
@@ -40,7 +34,12 @@ afterEach(() => {
   `);
 });
 
-function user(id: string, orgId: string, email: string, role: UserRow["role"] = "approver"): UserRow {
+function user(
+  id: string,
+  orgId: string,
+  email: string,
+  role: UserRow["role"] = "approver",
+): UserRow {
   return { id, org_id: orgId, email, role, created_at: "" };
 }
 
@@ -76,15 +75,25 @@ test("quorum: 1 of Treasury and 1 of Security, or 2 of Treasury", () => {
   addMember(treasury.id, carol.userId);
   addMember(security.id, bob.userId);
   setDefaultPolicy(org.id, treasury.id, 1, false, 600);
-  upsertKindPolicy(org.id, "treasury.withdraw", treasury.id, 1, false, 2700, "Large Withdrawal", "critical", {
-    paths: [
-      [
-        { group_id: treasury.id, n: 1 },
-        { group_id: security.id, n: 1 },
+  upsertKindPolicy(
+    org.id,
+    "treasury.withdraw",
+    treasury.id,
+    1,
+    false,
+    2700,
+    "Large Withdrawal",
+    "critical",
+    {
+      paths: [
+        [
+          { group_id: treasury.id, n: 1 },
+          { group_id: security.id, n: 1 },
+        ],
+        [{ group_id: treasury.id, n: 2 }],
       ],
-      [{ group_id: treasury.id, n: 2 }],
-    ],
-  });
+    },
+  );
 
   const resolved = resolvePolicy(org.id, "treasury.withdraw");
   if ("error" in resolved) throw new Error(resolved.error);
@@ -103,8 +112,14 @@ test("quorum: 1 of Treasury and 1 of Security, or 2 of Treasury", () => {
   if ("error" in first) throw new Error(first.error);
   expect(first.approval.policy.paths).toHaveLength(2);
   // Everyone in either group is nominated.
-  expect(inboxFor(user(bob.userId, org.id, "bob@q.test")).map((a) => a.id)).toEqual([first.approval.id]);
-  const a1 = applyDecision(user(alice.userId, org.id, "alice@q.test"), first.approval.id, "approved");
+  expect(inboxFor(user(bob.userId, org.id, "bob@q.test")).map((a) => a.id)).toEqual([
+    first.approval.id,
+  ]);
+  const a1 = applyDecision(
+    user(alice.userId, org.id, "alice@q.test"),
+    first.approval.id,
+    "approved",
+  );
   if ("error" in a1) throw new Error(a1.error);
   expect(a1.becameTerminal).toBe(false);
   expect(a1.approval.status).toBe("pending");
@@ -117,7 +132,11 @@ test("quorum: 1 of Treasury and 1 of Security, or 2 of Treasury", () => {
   const second = createApproval(org.id, input);
   if ("error" in second) throw new Error(second.error);
   applyDecision(user(alice.userId, org.id, "alice@q.test"), second.approval.id, "approved");
-  const c2 = applyDecision(user(carol.userId, org.id, "carol@q.test"), second.approval.id, "approved");
+  const c2 = applyDecision(
+    user(carol.userId, org.id, "carol@q.test"),
+    second.approval.id,
+    "approved",
+  );
   if ("error" in c2) throw new Error(c2.error);
   expect(c2.approval.status).toBe("approved");
 });
@@ -128,9 +147,19 @@ test("condition: requests below the threshold are approved without paging anyone
   const alice = createInvite(org.id, "alice@c.test");
   addMember(group.id, alice.userId);
   setDefaultPolicy(org.id, group.id, 1, false, 600);
-  upsertKindPolicy(org.id, "treasury.withdraw", group.id, 1, false, 2700, "Large Withdrawal", "critical", {
-    condition: { subject: "amount", op: "gt", value: "100,000 USDC" },
-  });
+  upsertKindPolicy(
+    org.id,
+    "treasury.withdraw",
+    group.id,
+    1,
+    false,
+    2700,
+    "Large Withdrawal",
+    "critical",
+    {
+      condition: { subject: "amount", op: "gt", value: "100,000 USDC" },
+    },
+  );
 
   const small = createApproval(org.id, {
     kind: "treasury.withdraw",
@@ -171,12 +200,24 @@ test("condition: requests below the threshold are approved without paging anyone
 test("condition operators", () => {
   const ids = { amount: "1,500", scope: "customers.profile · pii", env: "Production" };
   expect(conditionRequiresApproval({ subject: "", op: "always", value: "" }, ids)).toBe(true);
-  expect(conditionRequiresApproval({ subject: "amount", op: "gte", value: "1500" }, ids)).toBe(true);
-  expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "1500" }, ids)).toBe(false);
-  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "production" }, ids)).toBe(true);
-  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "staging" }, ids)).toBe(false);
-  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "pii, secrets" }, ids)).toBe(true);
-  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "billing" }, ids)).toBe(false);
+  expect(conditionRequiresApproval({ subject: "amount", op: "gte", value: "1500" }, ids)).toBe(
+    true,
+  );
+  expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "1500" }, ids)).toBe(
+    false,
+  );
+  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "production" }, ids)).toBe(
+    true,
+  );
+  expect(conditionRequiresApproval({ subject: "env", op: "is", value: "staging" }, ids)).toBe(
+    false,
+  );
+  expect(
+    conditionRequiresApproval({ subject: "scope", op: "in", value: "pii, secrets" }, ids),
+  ).toBe(true);
+  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "billing" }, ids)).toBe(
+    false,
+  );
   expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "abc" }, ids)).toBe(true);
 });
 
@@ -187,9 +228,19 @@ test("environment picks the matching policy, then the catch-all, then the defaul
   addMember(group.id, alice.userId);
   setDefaultPolicy(org.id, group.id, 1, false, 600);
   upsertKindPolicy(org.id, "keys.rotate", group.id, 1, false, 3600, "Rotation anywhere", "routine");
-  upsertKindPolicy(org.id, "keys.rotate", group.id, 2, false, 1800, "Rotation in prod", "critical", {
-    environment: "Production",
-  });
+  upsertKindPolicy(
+    org.id,
+    "keys.rotate",
+    group.id,
+    2,
+    false,
+    1800,
+    "Rotation in prod",
+    "critical",
+    {
+      environment: "Production",
+    },
+  );
 
   const prod = resolvePolicy(org.id, "keys.rotate", "production");
   if ("error" in prod) throw new Error(prod.error);
@@ -218,7 +269,11 @@ test("viewers and auditors are never nominated", () => {
   });
   if ("error" in created) throw new Error(created.error);
   expect(inboxFor(user(leo.userId, org.id, "leo@r.test", "viewer"))).toEqual([]);
-  const denied = applyDecision(user(leo.userId, org.id, "leo@r.test", "viewer"), created.approval.id, "approved");
+  const denied = applyDecision(
+    user(leo.userId, org.id, "leo@r.test", "viewer"),
+    created.approval.id,
+    "approved",
+  );
   expect("error" in denied && denied.status).toBe(403);
   expect(inboxFor(user(alice.userId, org.id, "alice@r.test"))).toHaveLength(1);
 });
@@ -247,12 +302,20 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   const system = (await created.json()) as { id: string; token: string };
   expect(system.token.startsWith("ck_")).toBe(true);
 
-  const keyHeaders = { authorization: `Bearer ${system.token}`, "content-type": "application/json" };
+  const keyHeaders = {
+    authorization: `Bearer ${system.token}`,
+    "content-type": "application/json",
+  };
   const denied = await handle(
     new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
-      body: JSON.stringify({ kind: "refund", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+      body: JSON.stringify({
+        kind: "refund",
+        identifiers: {},
+        message: "x",
+        requester_id: "a@s.test",
+      }),
     }),
   );
   expect(denied.status).toBe(403);
@@ -303,7 +366,12 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
     new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
-      body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+      body: JSON.stringify({
+        kind: "treasury.withdraw",
+        identifiers: {},
+        message: "x",
+        requester_id: "a@s.test",
+      }),
     }),
   );
   expect(stillLive.status).toBe(201);
@@ -318,7 +386,9 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
   );
   expect(overRotate.status).toBe(409);
 
-  const afterRotate = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
+  const afterRotate = await handle(
+    new Request("http://quirna.test/v1/dashboard/systems", { headers }),
+  );
   const { systems: afterSystems } = (await afterRotate.json()) as SystemsListing;
   expect(afterSystems[0]?.keys).toHaveLength(2);
   expect(afterSystems[0]?.can_rotate).toBe(false);
@@ -335,13 +405,20 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
     new Request("http://quirna.test/v1/approvals", {
       method: "POST",
       headers: keyHeaders,
-      body: JSON.stringify({ kind: "treasury.withdraw", identifiers: {}, message: "x", requester_id: "a@s.test" }),
+      body: JSON.stringify({
+        kind: "treasury.withdraw",
+        identifiers: {},
+        message: "x",
+        requester_id: "a@s.test",
+      }),
     }),
   );
   expect(stale.status).toBe(401);
 
   // The remaining key is still active — deleting it outright is refused.
-  const midSystems = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
+  const midSystems = await handle(
+    new Request("http://quirna.test/v1/dashboard/systems", { headers }),
+  );
   const { systems: midList } = (await midSystems.json()) as SystemsListing;
   const activeKeyId = midList[0]?.keys.find((k) => k.status === "active")?.id;
   const deprecatedKeyId = midList[0]?.keys.find((k) => k.status === "deprecated")?.id;
@@ -361,12 +438,19 @@ test("systems: allowed kinds are enforced, requests are counted, rotation overla
     }),
   );
   expect(keyDeleted.status).toBe(200);
-  const finalSystems = await handle(new Request("http://quirna.test/v1/dashboard/systems", { headers }));
+  const finalSystems = await handle(
+    new Request("http://quirna.test/v1/dashboard/systems", { headers }),
+  );
   const { systems: finalList } = (await finalSystems.json()) as SystemsListing;
   expect(finalList[0]?.keys).toHaveLength(1);
 
-  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
-  const data = (await overview.json()) as { systems: unknown[]; settings: { environments: string[] } };
+  const overview = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers }),
+  );
+  const data = (await overview.json()) as {
+    systems: unknown[];
+    settings: { environments: string[] };
+  };
   expect(data.systems).toHaveLength(1);
   expect(data.settings.environments).toEqual(["Production", "Staging", "Sandbox"]);
 });
@@ -404,7 +488,9 @@ test("dashboard: policies with paths and conditions can be created, edited and d
   expect(created.status).toBe(200);
   const { id } = (await created.json()) as { id: string };
 
-  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
+  const overview = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers }),
+  );
   const data = (await overview.json()) as {
     permissions: { admin: boolean; policyAdmin: boolean };
     kindPolicies: {
@@ -436,7 +522,10 @@ test("dashboard: policies with paths and conditions can be created, edited and d
 
   // A group that a policy references cannot be deleted.
   const blocked = await handle(
-    new Request(`http://quirna.test/v1/dashboard/groups/${security.id}`, { method: "DELETE", headers }),
+    new Request(`http://quirna.test/v1/dashboard/groups/${security.id}`, {
+      method: "DELETE",
+      headers,
+    }),
   );
   expect(blocked.status).toBe(409);
 
@@ -487,9 +576,17 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   );
   expect(demoted.status).toBe(200);
 
-  const overview = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
+  const overview = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers }),
+  );
   const data = (await overview.json()) as {
-    users: { id: string; name: string; role: string; groups: { name: string }[]; device: { state: string } }[];
+    users: {
+      id: string;
+      name: string;
+      role: string;
+      groups: { name: string }[];
+      device: { state: string };
+    }[];
     groups: { id: string; purpose: string; member_count: number }[];
   };
   const marcus = data.users.find((u) => u.id === userId)!;
@@ -504,7 +601,12 @@ test("dashboard: invites carry a name, role and several groups; settings persist
     new Request("http://quirna.test/v1/dashboard/settings", {
       method: "PATCH",
       headers,
-      body: JSON.stringify({ remind_half: false, retention_months: 84, escalation: "bogus", nope: 1 }),
+      body: JSON.stringify({
+        remind_half: false,
+        retention_months: 84,
+        escalation: "bogus",
+        nope: 1,
+      }),
     }),
   );
   const { settings } = (await saved.json()) as {

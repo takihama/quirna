@@ -1,7 +1,7 @@
+import type { Href } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { Text } from "react-native";
-import { router } from "expo-router";
-import type { Href } from "expo-router";
 import { GateScreen } from "@/components/gate-screen";
 import { PinPad } from "@/components/pin-pad";
 import { SolidButton } from "@/components/ui";

@@ -1,9 +1,6 @@
 import { config } from "./config";
 
-export async function sendInviteEmail(input: {
-  to: string;
-  token: string;
-}): Promise<void> {
+export async function sendInviteEmail(input: { to: string; token: string }): Promise<void> {
   const apiKey = config.resendApiKey;
   const from = config.inviteFrom;
   if (!apiKey) {

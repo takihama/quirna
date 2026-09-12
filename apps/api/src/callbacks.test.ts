@@ -1,19 +1,13 @@
 import { expect, test } from "bun:test";
 import type { Approval } from "@quirna/shared";
-import {
-  addAllowlist,
-  addMember,
-  createGroup,
-  createOrg,
-  setDefaultPolicy,
-} from "./admin";
+import { addAllowlist, addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
 import { applyDecision, createApproval } from "./approvals";
 import { createInvite } from "./auth";
 import {
-  MAX_CALLBACK_ATTEMPTS,
-  RETRY_DELAYS_MS,
   deliverCallback,
   dueCallbackRetries,
+  MAX_CALLBACK_ATTEMPTS,
+  RETRY_DELAYS_MS,
 } from "./callbacks";
 import { db } from "./db";
 
@@ -91,9 +85,7 @@ function state(approvalId: string) {
 function auditTypes(approvalId: string): string[] {
   return (
     db
-      .query(
-        `SELECT type FROM audit_events WHERE approval_id = ? ORDER BY created_at, rowid`,
-      )
+      .query(`SELECT type FROM audit_events WHERE approval_id = ? ORDER BY created_at, rowid`)
       .all(approvalId) as { type: string }[]
   ).map((row) => row.type);
 }
@@ -173,9 +165,9 @@ test("gives up after MAX_CALLBACK_ATTEMPTS and stops scheduling", async () => {
   expect(s.callback_next_attempt_at).toBeNull();
   expect(s.callback_delivered_at).toBeNull();
   expect(auditTypes(approval.id)).toContain("callback_exhausted");
-  expect(
-    dueCallbackRetries(isoAfter(365 * 24 * 60 * 60_000)).map((a) => a.id),
-  ).not.toContain(approval.id);
+  expect(dueCallbackRetries(isoAfter(365 * 24 * 60 * 60_000)).map((a) => a.id)).not.toContain(
+    approval.id,
+  );
 
   // Exhausted: further calls are a no-op, no extra POST.
   const before = hook.received.length;

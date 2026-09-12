@@ -17,7 +17,9 @@ import {
   updateUserRole,
   upsertKindPolicy,
 } from "./admin";
+import { listForOrg } from "./approvals";
 import {
+  type AuthedUser,
   createInvite,
   deleteSystem,
   deleteSystemKey,
@@ -31,10 +33,8 @@ import {
   requireSession,
   rotateSystem,
   updateSystem,
-  type AuthedUser,
 } from "./auth";
-import { listForOrg } from "./approvals";
-import { db, type ApiKeyRow } from "./db";
+import { type ApiKeyRow, db } from "./db";
 import { error, json } from "./http";
 import { nowIso } from "./ids";
 import { checkLimit, getPlan, planNotice, requireFeature, usageSummary } from "./plans";
@@ -62,16 +62,10 @@ function permissions(role: string | undefined) {
   return { admin, policyAdmin };
 }
 
-async function dispatchDashboard(
-  req: Request,
-  url: URL,
-  session: AuthedUser,
-): Promise<Response> {
+async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): Promise<Response> {
   const orgId = session.user.org_id;
   const body =
-    req.method === "GET"
-      ? {}
-      : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
+    req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
   const str = (key: string) => String(body[key] ?? "");
   const perms = permissions(session.user.role);
   const forbidden = () => error("only admins can do that", 403);
@@ -189,7 +183,10 @@ async function dispatchDashboard(
       timeout_seconds:
         body.timeout_seconds !== undefined ? Number(body.timeout_seconds) : undefined,
       paths: body.paths,
-      condition: body.condition !== undefined || body.condition_op !== undefined ? conditionFrom(body) : undefined,
+      condition:
+        body.condition !== undefined || body.condition_op !== undefined
+          ? conditionFrom(body)
+          : undefined,
     });
     if ("error" in result) return error(result.error, result.status);
     return json({ ok: true, policy: findKindPolicy(orgId, policyPath[1]!) });
@@ -205,7 +202,9 @@ async function dispatchDashboard(
     const name = str("name").trim();
     if (!name) return error("name is required", 400);
     const existing = db
-      .query(`SELECT id, org_id, name, purpose, created_at FROM groups WHERE org_id = ? AND name = ?`)
+      .query(
+        `SELECT id, org_id, name, purpose, created_at FROM groups WHERE org_id = ? AND name = ?`,
+      )
       .get(orgId, name);
     if (existing) return json(existing);
     const group = createGroup(orgId, name, str("purpose"));
@@ -243,12 +242,8 @@ async function dispatchDashboard(
     const groupId = str("group_id");
     const userId = str("user_id");
     if (!groupId || !userId) return error("group_id and user_id are required", 400);
-    const group = db
-      .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-      .get(groupId, orgId);
-    const user = db
-      .query(`SELECT id FROM users WHERE id = ? AND org_id = ?`)
-      .get(userId, orgId);
+    const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(groupId, orgId);
+    const user = db.query(`SELECT id FROM users WHERE id = ? AND org_id = ?`).get(userId, orgId);
     if (!group || !user) return error("not found", 404);
     addMember(groupId, userId);
     return json({ ok: true });
@@ -425,11 +420,7 @@ function groupIdsFrom(
   orgId: string,
   body: Record<string, unknown>,
 ): { ids: string[] } | { error: string } {
-  const raw = Array.isArray(body.group_ids)
-    ? body.group_ids
-    : body.group_id
-      ? [body.group_id]
-      : [];
+  const raw = Array.isArray(body.group_ids) ? body.group_ids : body.group_id ? [body.group_id] : [];
   const ids: string[] = [];
   for (const value of raw) {
     const requested = String(value ?? "").trim();
@@ -526,7 +517,10 @@ function listSystems(orgId: string): SystemView[] {
 
 type DeviceState = "enrolled" | "missing" | "cannot_approve";
 
-function deviceFor(userId: string, role: string | undefined): { label: string; state: DeviceState } {
+function deviceFor(
+  userId: string,
+  role: string | undefined,
+): { label: string; state: DeviceState } {
   if (!canApprove(role)) return { label: "Cannot approve", state: "cannot_approve" };
   const device = db
     .query(
@@ -537,7 +531,8 @@ function deviceFor(userId: string, role: string | undefined): { label: string; s
     )
     .get(userId, nowIso()) as { name: string; push_token: string | null } | undefined;
   if (!device) return { label: "No device enrolled", state: "missing" };
-  const label = device.name?.trim() || (device.push_token ? "Enrolled · push on" : "Enrolled · push off");
+  const label =
+    device.name?.trim() || (device.push_token ? "Enrolled · push on" : "Enrolled · push off");
   return { label, state: "enrolled" };
 }
 
@@ -546,9 +541,9 @@ function overview(
   session: AuthedUser,
   perms: { admin: boolean; policyAdmin: boolean },
 ) {
-  const org = db
-    .query(`SELECT id, name, created_at FROM orgs WHERE id = ?`)
-    .get(orgId) as { id: string; name: string; created_at: string } | undefined;
+  const org = db.query(`SELECT id, name, created_at FROM orgs WHERE id = ?`).get(orgId) as
+    | { id: string; name: string; created_at: string }
+    | undefined;
   const users = db
     .query(
       `SELECT u.id, u.email, u.name, u.role, u.created_at,

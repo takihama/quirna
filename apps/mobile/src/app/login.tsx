@@ -1,5 +1,5 @@
-import { Redirect } from "expo-router";
 import type { Href } from "expo-router";
+import { Redirect } from "expo-router";
 import { LoginScreen } from "@/screens/login";
 import { useAuth } from "@/utils/auth-context";
 

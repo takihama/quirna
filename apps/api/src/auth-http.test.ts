@@ -15,15 +15,26 @@ function b64url(value: object): string {
 
 async function makeGoogleKeyPair() {
   const keyPair = (await crypto.subtle.generateKey(
-    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
     true,
     ["sign", "verify"],
   )) as CryptoKeyPair;
   const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
-  return { privateKey: keyPair.privateKey, jwk: { ...publicJwk, kid: GOOGLE_KID, alg: "RS256", use: "sig" } };
+  return {
+    privateKey: keyPair.privateKey,
+    jwk: { ...publicJwk, kid: GOOGLE_KID, alg: "RS256", use: "sig" },
+  };
 }
 
-async function makeGoogleToken(privateKey: CryptoKey, overrides: Record<string, unknown> = {}): Promise<string> {
+async function makeGoogleToken(
+  privateKey: CryptoKey,
+  overrides: Record<string, unknown> = {},
+): Promise<string> {
   const header = { alg: "RS256", kid: GOOGLE_KID, typ: "JWT" };
   const payload = {
     iss: "https://accounts.google.com",
@@ -151,7 +162,9 @@ afterEach(() => {
 });
 
 test("google sign-in: unknown email offers signup", async () => {
-  const credential = await makeGoogleToken(googleKeyPair.privateKey, { email: "new-google-user@example.com" });
+  const credential = await makeGoogleToken(googleKeyPair.privateKey, {
+    email: "new-google-user@example.com",
+  });
   const res = await postGoogle({ credential });
   expect(res.status).toBe(200);
   const data = (await res.json()) as { can_signup?: boolean };
@@ -179,7 +192,9 @@ test("google sign-in: org_name completes signup and issues a session + api key",
 test("google sign-in: existing single-org user is signed in directly", async () => {
   const org = createOrg("Google Existing");
   createInvite(org.id, "member@example.com");
-  const credential = await makeGoogleToken(googleKeyPair.privateKey, { email: "member@example.com" });
+  const credential = await makeGoogleToken(googleKeyPair.privateKey, {
+    email: "member@example.com",
+  });
   const res = await postGoogle({ credential });
   expect(res.status).toBe(200);
   const data = (await res.json()) as { token?: string; user?: { email: string } };
@@ -192,7 +207,9 @@ test("google sign-in: email spanning multiple orgs asks to disambiguate", async 
   const orgB = createOrg("Google Org B");
   createInvite(orgA.id, "shared@example.com");
   createInvite(orgB.id, "shared@example.com");
-  const credential = await makeGoogleToken(googleKeyPair.privateKey, { email: "shared@example.com" });
+  const credential = await makeGoogleToken(googleKeyPair.privateKey, {
+    email: "shared@example.com",
+  });
   const first = await postGoogle({ credential });
   expect(first.status).toBe(200);
   const firstData = (await first.json()) as { orgs?: { id: string; name: string }[] };
@@ -211,7 +228,11 @@ test("google sign-in: rejects an invalid credential", async () => {
   expect(res.status).toBe(401);
 });
 
-function postJson(path: string, body: Record<string, unknown>, headers: Record<string, string> = {}) {
+function postJson(
+  path: string,
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) {
   return handle(
     new Request(`http://quirna.test${path}`, {
       method: "POST",
@@ -237,9 +258,15 @@ test("rate limits otp/request per client address", async () => {
 test("otp/request and otp verify are rate limited independently, per bucket", async () => {
   process.env.QUIRNA_AUTH_RATE_LIMIT = "1";
   const from = { "x-forwarded-for": "10.1.0.2" };
-  expect((await postJson("/v1/auth/otp/request", { email: "a@example.com" }, from)).status).toBe(200);
-  expect((await postJson("/v1/auth/otp/request", { email: "b@example.com" }, from)).status).toBe(429);
+  expect((await postJson("/v1/auth/otp/request", { email: "a@example.com" }, from)).status).toBe(
+    200,
+  );
+  expect((await postJson("/v1/auth/otp/request", { email: "b@example.com" }, from)).status).toBe(
+    429,
+  );
   // Same IP, different bucket (verify vs request) — its own counter, not shared.
-  expect((await postJson("/v1/auth/otp", { email: "a@example.com", code: "000000" }, from)).status).not.toBe(429);
+  expect(
+    (await postJson("/v1/auth/otp", { email: "a@example.com", code: "000000" }, from)).status,
+  ).not.toBe(429);
   delete process.env.QUIRNA_AUTH_RATE_LIMIT;
 });

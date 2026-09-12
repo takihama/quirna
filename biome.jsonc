@@ -1,0 +1,75 @@
+{
+  // Formatter + linter for the whole workspace. `bun run check` runs both;
+  // `bun run format` rewrites. The repo was already close to these defaults,
+  // so the rules below are mostly the recommended set with a few deliberate
+  // exceptions, each explained. See docs/architecture.md "Tooling".
+  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/.expo",
+      "!**/ios",
+      "!**/android",
+      // Vendored: third-party Expo skills and the Expo template's reset script.
+      "!.agents",
+      "!apps/mobile/scripts/reset-project.js",
+      // Biome's HTML support is still experimental; the two static pages are tiny.
+      "!**/*.html",
+      "!bun.lock",
+      "!skills-lock.json",
+      "!data"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "style": {
+        // SQLite rows and regex groups are narrowed by hand throughout apps/api;
+        // `row!.x` after a query we know returned is idiomatic here.
+        "noNonNullAssertion": "off",
+        // Existing stylesheets use a couple of !important overrides and ordered
+        // selectors on purpose (theme tokens); not worth a rewrite.
+        "noDescendingSpecificity": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off"
+      },
+      "suspicious": {
+        "noExplicitAny": "warn",
+        // PIN-pad dots and identifier rows are positional lists with no id.
+        "noArrayIndexKey": "off"
+      },
+      "correctness": {
+        // Changing effect dependencies changes runtime behaviour; flag, never auto-fix.
+        "useExhaustiveDependencies": "warn"
+      },
+      "a11y": {
+        // favicon.svg is decorative.
+        "noSvgWithoutTitle": "off"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}

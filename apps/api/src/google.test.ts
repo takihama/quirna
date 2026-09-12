@@ -10,12 +10,20 @@ function b64url(value: object): string {
 
 async function makeKeyPair() {
   const keyPair = (await crypto.subtle.generateKey(
-    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
     true,
     ["sign", "verify"],
   )) as CryptoKeyPair;
   const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
-  return { privateKey: keyPair.privateKey, jwk: { ...publicJwk, kid: KID, alg: "RS256", use: "sig" } };
+  return {
+    privateKey: keyPair.privateKey,
+    jwk: { ...publicJwk, kid: KID, alg: "RS256", use: "sig" },
+  };
 }
 
 async function signToken(
@@ -72,7 +80,11 @@ test("accepts a validly signed token and normalizes the email", async () => {
   try {
     const token = await signToken(privateKey, validPayload());
     const identity = await verifyGoogleIdToken(token);
-    expect(identity).toEqual({ email: "person@example.com", sub: "1234567890", name: "Person Example" });
+    expect(identity).toEqual({
+      email: "person@example.com",
+      sub: "1234567890",
+      name: "Person Example",
+    });
   } finally {
     restore();
   }
@@ -94,7 +106,10 @@ test("rejects an expired token", async () => {
   const { privateKey, jwk } = await makeKeyPair();
   const restore = stubGoogleJwks(jwk);
   try {
-    const token = await signToken(privateKey, validPayload({ exp: Math.floor(Date.now() / 1000) - 10 }));
+    const token = await signToken(
+      privateKey,
+      validPayload({ exp: Math.floor(Date.now() / 1000) - 10 }),
+    );
     expect(await verifyGoogleIdToken(token)).toBeNull();
   } finally {
     restore();

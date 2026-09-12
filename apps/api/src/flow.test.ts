@@ -1,13 +1,7 @@
 import { expect, test } from "bun:test";
-import type { WebhookBody } from "@quirna/shared";
 import { verifyCallback } from "@quirna/sdk";
-import {
-  addAllowlist,
-  addMember,
-  createGroup,
-  createOrg,
-  setDefaultPolicy,
-} from "./admin";
+import type { WebhookBody } from "@quirna/shared";
+import { addAllowlist, addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
 import { applyDecision, createApproval } from "./approvals";
 import { createInvite } from "./auth";
 import { deliverCallback } from "./callbacks";

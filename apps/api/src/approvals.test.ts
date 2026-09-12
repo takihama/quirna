@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { addAllowlist, addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
 import {
   applyDecision,
   cancelApproval,
@@ -6,13 +7,6 @@ import {
   expireTimeouts,
   inboxFor,
 } from "./approvals";
-import {
-  addAllowlist,
-  addMember,
-  createGroup,
-  createOrg,
-  setDefaultPolicy,
-} from "./admin";
 import { createInvite, mintApiKey, requireApiKey } from "./auth";
 import { db } from "./db";
 

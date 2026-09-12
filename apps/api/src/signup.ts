@@ -16,9 +16,9 @@ export function rememberSignup(email: string, orgName: string): void {
 }
 
 export function takeSignup(email: string): string | null {
-  const row = db
-    .query(`SELECT org_name FROM pending_signups WHERE email = ?`)
-    .get(email) as { org_name: string } | undefined;
+  const row = db.query(`SELECT org_name FROM pending_signups WHERE email = ?`).get(email) as
+    | { org_name: string }
+    | undefined;
   if (!row) return null;
   db.query(`DELETE FROM pending_signups WHERE email = ?`).run(email);
   return row.org_name;
@@ -35,9 +35,7 @@ export function completeSignup(
   const { userId } = createInvite(org.id, email, { role: "admin", name });
   addMember(group.id, userId);
   const user = db
-    .query(
-      `SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`,
-    )
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
     .get(userId) as UserRow;
   return { user, apiKey: mintApiKey(org.id, "default") };
 }

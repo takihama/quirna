@@ -2,8 +2,8 @@ import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import type { Tier } from "../theme/tokens";
 import { api } from "./api";
-import { type Tier } from "../theme/tokens";
 
 /**
  * Pushes are alerts only: the notification carries the approval id and two
@@ -109,9 +109,7 @@ export function approvalIdFrom(
 ): string | null {
   if (!response) return null;
   if (response.actionIdentifier === "later") return null;
-  const data = response.notification.request.content.data as
-    | { approvalId?: unknown }
-    | undefined;
+  const data = response.notification.request.content.data as { approvalId?: unknown } | undefined;
   return typeof data?.approvalId === "string" ? data.approvalId : null;
 }
 
@@ -137,11 +135,8 @@ export async function registerForPush(): Promise<boolean> {
     status = asked.status;
   }
   if (status !== "granted") return false;
-  const projectId =
-    Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  const token = await Notifications.getExpoPushTokenAsync(
-    projectId ? { projectId } : undefined,
-  );
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+  const token = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
   await api.registerDevice({ push_token: token.data, push_enabled: true });
   return true;
 }

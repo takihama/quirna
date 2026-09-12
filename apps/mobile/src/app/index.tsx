@@ -1,5 +1,5 @@
-import { Redirect } from "expo-router";
 import type { Href } from "expo-router";
+import { Redirect } from "expo-router";
 import { useAuth } from "@/utils/auth-context";
 
 export default function Index() {

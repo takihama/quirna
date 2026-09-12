@@ -1,17 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import {
-  activityFor,
-  applyDecision,
-  createApproval,
-  expireTimeouts,
-} from "./approvals";
-import {
-  addMember,
-  createGroup,
-  createOrg,
-  setDefaultPolicy,
-  upsertKindPolicy,
-} from "./admin";
+import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
+import { activityFor, applyDecision, createApproval, expireTimeouts } from "./approvals";
 import { createInvite, createSession, issueSession } from "./auth";
 import { pushMessage, pushTargets } from "./callbacks";
 import { db, type UserRow } from "./db";
@@ -170,16 +159,10 @@ test("activity lists terminal requests with my decision, newest first", () => {
   expect(forAlice.map((item) => item.id)).toEqual(
     expect.arrayContaining([first.approval.id, second.approval.id, third.approval.id]),
   );
-  expect(forAlice.find((item) => item.id === first.approval.id)?.my_decision).toBe(
-    "approved",
-  );
+  expect(forAlice.find((item) => item.id === first.approval.id)?.my_decision).toBe("approved");
   expect(forAlice.find((item) => item.id === second.approval.id)?.my_decision).toBeNull();
-  expect(forAlice.find((item) => item.id === second.approval.id)?.status).toBe(
-    "rejected",
-  );
-  expect(forAlice.find((item) => item.id === third.approval.id)?.status).toBe(
-    "timed_out",
-  );
+  expect(forAlice.find((item) => item.id === second.approval.id)?.status).toBe("rejected");
+  expect(forAlice.find((item) => item.id === third.approval.id)?.status).toBe("timed_out");
   expect(forAlice[0]?.requester_name).toBe("Support");
 });
 
@@ -323,9 +306,7 @@ test("POST /v1/devices toggles push without losing the token", async () => {
     push_enabled: false,
     push_registered: true,
   });
-  const me = await handle(
-    new Request("http://quirna.test/v1/me", { headers }),
-  );
+  const me = await handle(new Request("http://quirna.test/v1/me", { headers }));
   const body = (await me.json()) as {
     user: { name: string; role: string };
     org: { name: string };

@@ -366,7 +366,9 @@ test("Console: the fourth approver is refused with 402; a viewer is not a seat",
   expect(again.status).toBe(200);
 
   // Promoting the viewer into a deciding role would be a fourth seat.
-  const viewerId = (db.query(`SELECT id FROM users WHERE email = 'viewer@l.test'`).get() as { id: string }).id;
+  const viewerId = (
+    db.query(`SELECT id FROM users WHERE email = 'viewer@l.test'`).get() as { id: string }
+  ).id;
   expect(updateUserRole(org.id, viewerId, "approver")).toMatchObject({ status: 402 });
   const promote = await dashboard(token, `/v1/dashboard/users/${viewerId}`, {
     method: "PATCH",
@@ -427,7 +429,9 @@ test("Console: switching sso_only on needs Team; other settings are untouched", 
     body: JSON.stringify({ sso_only: true }),
   });
   expect(allowed.status).toBe(200);
-  expect(((await allowed.json()) as { settings: { sso_only: boolean } }).settings.sso_only).toBe(true);
+  expect(((await allowed.json()) as { settings: { sso_only: boolean } }).settings.sso_only).toBe(
+    true,
+  );
 });
 
 test("Console: GET /v1/dashboard/plan and the overview report plan + usage", async () => {

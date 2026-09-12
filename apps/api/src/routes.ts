@@ -1,4 +1,5 @@
 import type { CreateApprovalInput, DecisionValue } from "@quirna/shared";
+import { handleAdmin } from "./admin";
 import {
   activityFor,
   applyDecision,
@@ -9,8 +10,6 @@ import {
   getApproval,
   inboxFor,
 } from "./approvals";
-import { handleAdmin } from "./admin";
-import { handleDashboard } from "./dashboard";
 import {
   claimMagicLink,
   findUsersByEmail,
@@ -21,16 +20,16 @@ import {
   systemForKey,
   touchApiKey,
 } from "./auth";
-import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./signup";
 import { deliverCallback, notifyPush } from "./callbacks";
 import { config } from "./config";
+import { handleDashboard } from "./dashboard";
 import { db, type UserRow } from "./db";
 import { verifyGoogleIdToken } from "./google";
 import { clientIp, error, json, readJson, withCors } from "./http";
 import { nowIso, sha256Hex } from "./ids";
 import { jwks } from "./keys";
 import { rateLimitOrError } from "./rate-limit";
-import { joinWaitlist, notifyWaitlist } from "./waitlist";
+import { completeSignup, requestSignup, SIGNUP_OTP_ORG, takeSignup } from "./signup";
 import {
   handleSlackCommand,
   handleSlackEvents,
@@ -39,6 +38,7 @@ import {
   notifySlack,
   updateSlackMessage,
 } from "./slack";
+import { joinWaitlist, notifyWaitlist } from "./waitlist";
 
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
@@ -148,7 +148,11 @@ async function create(req: Request): Promise<Response> {
   // A System registered with an explicit "May request" list is held to it.
   const system = systemForKey(auth.apiKeyId);
   const allowedKinds = system ? (JSON.parse(system.kinds || "[]") as string[]) : [];
-  if (allowedKinds.length && typeof body.kind === "string" && !allowedKinds.includes(body.kind.trim())) {
+  if (
+    allowedKinds.length &&
+    typeof body.kind === "string" &&
+    !allowedKinds.includes(body.kind.trim())
+  ) {
     return error(`this system may not request ${body.kind.trim()}`, 403);
   }
   const result = createApproval(auth.orgId, body, { apiKeyId: auth.apiKeyId });
@@ -197,14 +201,12 @@ async function readOne(req: Request, approvalId: string): Promise<Response> {
 async function me(req: Request): Promise<Response> {
   const session = requireSession(req);
   if (!session) return error("unauthorized", 401);
-  const org = db
-    .query(`SELECT id, name FROM orgs WHERE id = ?`)
-    .get(session.user.org_id) as { id: string; name: string } | undefined;
+  const org = db.query(`SELECT id, name FROM orgs WHERE id = ?`).get(session.user.org_id) as
+    | { id: string; name: string }
+    | undefined;
   const device = db
     .query(`SELECT push_token, push_enabled FROM devices WHERE id = ?`)
-    .get(session.deviceId) as
-    | { push_token: string | null; push_enabled: number }
-    | undefined;
+    .get(session.deviceId) as { push_token: string | null; push_enabled: number } | undefined;
   return json({
     user: {
       id: session.user.id,
@@ -315,7 +317,9 @@ async function claimInvite(req: Request): Promise<Response> {
   if (invite.expires_at < nowIso()) return error("invite expired", 401);
 
   const user = db
-    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+    )
     .get(invite.org_id, email) as UserRow | undefined;
   if (!user) return error("user not found", 404);
 
@@ -354,9 +358,10 @@ async function requestOtp(req: Request): Promise<Response> {
   if (users.length === 0) return json({ ok: true, can_signup: true });
 
   const orgs = users.map((user) => {
-    const org = db
-      .query(`SELECT id, name FROM orgs WHERE id = ?`)
-      .get(user.org_id) as { id: string; name: string };
+    const org = db.query(`SELECT id, name FROM orgs WHERE id = ?`).get(user.org_id) as {
+      id: string;
+      name: string;
+    };
     return { id: org.id, name: org.name };
   });
   return json({ ok: true, orgs, can_signup: true });
@@ -385,19 +390,16 @@ async function verifyOtp(req: Request): Promise<Response> {
        WHERE email = ? AND code_hash = ? AND (? IS NULL OR org_id = ?)
        ORDER BY created_at DESC LIMIT 1`,
     )
-    .get(
-      email,
-      sha256Hex(body.code),
-      body.org_id ?? null,
-      body.org_id ?? null,
-    ) as
+    .get(email, sha256Hex(body.code), body.org_id ?? null, body.org_id ?? null) as
     | { id: string; org_id: string; expires_at: string }
     | undefined;
   if (!otp || otp.expires_at < nowIso()) return error("invalid code", 401);
   db.query(`DELETE FROM otps WHERE id = ?`).run(otp.id);
 
   const existing = db
-    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+    )
     .get(otp.org_id, email) as UserRow | undefined;
   if (existing) return json(issueSession(existing, body.push_token));
 
@@ -469,7 +471,9 @@ async function verifyGoogle(req: Request): Promise<Response> {
 
   if (body?.org_id) {
     const user = db
-      .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`)
+      .query(
+        `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+      )
       .get(body.org_id, email) as UserRow | undefined;
     if (!user) return error("user not found", 404);
     return json(issueSession(user, body.push_token));
@@ -524,9 +528,7 @@ async function registerDevice(req: Request): Promise<Response> {
   }
   const device = db
     .query(`SELECT push_token, push_enabled FROM devices WHERE id = ?`)
-    .get(session.deviceId) as
-    | { push_token: string | null; push_enabled: number }
-    | undefined;
+    .get(session.deviceId) as { push_token: string | null; push_enabled: number } | undefined;
   return json({
     ok: true,
     push_enabled: device ? device.push_enabled === 1 : true,

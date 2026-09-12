@@ -1,16 +1,20 @@
+import type { PolicyPath } from "@quirna/shared";
 import {
-  isTier,
-  maxTier,
   type ActivityItem,
   type Approval,
   type ApprovalStatus,
   type CreateApprovalInput,
   type DecisionValue,
   type Identifiers,
+  isTier,
+  maxTier,
 } from "@quirna/shared";
-import { audit } from "./audit";
 import { validateCallbackUrl } from "./allowlist";
+import { audit } from "./audit";
 import { config } from "./config";
+import { type ApprovalRow, db, type UserRow } from "./db";
+import { id, nowIso, sha256Hex } from "./ids";
+import { admitRequest, recordRequestOverLimit } from "./plans";
 import {
   conditionRequiresApproval,
   effectiveTimeoutSeconds,
@@ -21,11 +25,7 @@ import {
   resolvePolicy,
   tierOf,
 } from "./policy";
-import { db, type ApprovalRow, type UserRow } from "./db";
-import { id, nowIso, sha256Hex } from "./ids";
-import { admitRequest, recordRequestOverLimit } from "./plans";
 import { getOrgSettings } from "./settings";
-import type { PolicyPath } from "@quirna/shared";
 
 /** Quorum rule snapshotted on the request (legacy rows: one group, N approvals). */
 export function pathsOf(row: ApprovalRow): PolicyPath[] {
@@ -52,9 +52,7 @@ export function requesterDisplayName(
   if (given) return given;
   const user = db
     .query(`SELECT name, email FROM users WHERE org_id = ? AND (id = ? OR email = ?)`)
-    .get(orgId, requesterId, requesterId) as
-    | { name: string; email: string }
-    | undefined;
+    .get(orgId, requesterId, requesterId) as { name: string; email: string } | undefined;
   if (user?.name?.trim()) return user.name.trim();
   const local = requesterId.split("@")[0] ?? requesterId;
   if (local && local !== requesterId) {
@@ -69,9 +67,7 @@ export function requesterDisplayName(
 export function rowToApproval(row: ApprovalRow): Approval {
   const approvedCount = (
     db
-      .query(
-        `SELECT COUNT(*) AS n FROM decisions WHERE approval_id = ? AND decision = 'approved'`,
-      )
+      .query(`SELECT COUNT(*) AS n FROM decisions WHERE approval_id = ? AND decision = 'approved'`)
       .get(row.id) as { n: number }
   ).n;
   return {
@@ -98,9 +94,7 @@ export function rowToApproval(row: ApprovalRow): Approval {
       tier: tierOf(row.tier),
       required_approvals: row.policy_required_approvals,
       requester_can_approve: row.policy_requester_can_approve === 1,
-      timeout_seconds: Math.round(
-        (Date.parse(row.timeout_at) - Date.parse(row.created_at)) / 1000,
-      ),
+      timeout_seconds: Math.round((Date.parse(row.timeout_at) - Date.parse(row.created_at)) / 1000),
       paths: pathsOf(row),
     },
   };
@@ -250,9 +244,7 @@ export function inboxFor(user: UserRow): Approval[] {
   return rows
     .filter((row) => {
       const alreadyDecided = db
-        .query(
-          `SELECT 1 FROM decisions WHERE approval_id = ? AND user_id = ?`,
-        )
+        .query(`SELECT 1 FROM decisions WHERE approval_id = ? AND user_id = ?`)
         .get(row.id, user.id);
       if (alreadyDecided) return false;
       return isEligible(
@@ -275,9 +267,9 @@ export function inboxFor(user: UserRow): Approval[] {
 export function activityFor(user: UserRow, limit = 100): ActivityItem[] {
   const myGroups = new Set(
     (
-      db
-        .query(`SELECT group_id FROM group_memberships WHERE user_id = ?`)
-        .all(user.id) as { group_id: string }[]
+      db.query(`SELECT group_id FROM group_memberships WHERE user_id = ?`).all(user.id) as {
+        group_id: string;
+      }[]
     ).map((m) => m.group_id),
   );
   const candidates = db
@@ -299,8 +291,7 @@ export function activityFor(user: UserRow, limit = 100): ActivityItem[] {
   const rows = candidates
     .filter(
       (row) =>
-        row.my_decision !== null ||
-        nominatedGroupIds(row).some((groupId) => myGroups.has(groupId)),
+        row.my_decision !== null || nominatedGroupIds(row).some((groupId) => myGroups.has(groupId)),
     )
     .slice(0, limit);
 
@@ -308,16 +299,13 @@ export function activityFor(user: UserRow, limit = 100): ActivityItem[] {
     id: row.id,
     kind: row.kind,
     message: row.message,
-    requester_name:
-      row.requester_name || requesterDisplayName(row.org_id, row.requester_id),
+    requester_name: row.requester_name || requesterDisplayName(row.org_id, row.requester_id),
     environment: row.environment || null,
     tier: tierOf(row.tier),
     status: row.status as ActivityItem["status"],
     decided_at: row.decided_at ?? row.my_decided_at ?? row.timeout_at,
     my_decision:
-      row.my_decision === "approved" || row.my_decision === "rejected"
-        ? row.my_decision
-        : null,
+      row.my_decision === "approved" || row.my_decision === "rejected" ? row.my_decision : null,
   }));
 }
 
@@ -423,8 +411,7 @@ export function listForOrg(orgId: string): DashboardApproval[] {
       message: row.message,
       identifiers: JSON.parse(row.identifiers) as Identifiers,
       requester_id: row.requester_id,
-      requester_name:
-        row.requester_name || requesterDisplayName(orgId, row.requester_id),
+      requester_name: row.requester_name || requesterDisplayName(orgId, row.requester_id),
       environment: row.environment || null,
       tier: tierOf(row.tier),
       policy_name: row.policy_name || row.kind,
@@ -441,7 +428,10 @@ export function listForOrg(orgId: string): DashboardApproval[] {
   });
 }
 
-export function createChallenge(user: UserRow, approvalId: string): { nonce: string; expires_at: string } | { error: string; status: number } {
+export function createChallenge(
+  user: UserRow,
+  approvalId: string,
+): { nonce: string; expires_at: string } | { error: string; status: number } {
   const row = db
     .query(`SELECT * FROM approval_requests WHERE id = ? AND org_id = ?`)
     .get(approvalId, user.org_id) as ApprovalRow | undefined;
@@ -467,19 +457,13 @@ export function createChallenge(user: UserRow, approvalId: string): { nonce: str
   return { nonce, expires_at };
 }
 
-export function consumeChallenge(
-  userId: string,
-  approvalId: string,
-  nonce: string,
-): boolean {
+export function consumeChallenge(userId: string, approvalId: string, nonce: string): boolean {
   const row = db
     .query(
       `SELECT id, expires_at FROM decide_challenges
        WHERE approval_id = ? AND user_id = ? AND nonce_hash = ?`,
     )
-    .get(approvalId, userId, sha256Hex(nonce)) as
-    | { id: string; expires_at: string }
-    | undefined;
+    .get(approvalId, userId, sha256Hex(nonce)) as { id: string; expires_at: string } | undefined;
   if (!row || row.expires_at < nowIso()) return false;
   db.query(`DELETE FROM decide_challenges WHERE id = ?`).run(row.id);
   return true;
@@ -585,9 +569,7 @@ export function cancelApproval(
 
 export function expireTimeouts(now = nowIso()): Approval[] {
   const rows = db
-    .query(
-      `SELECT * FROM approval_requests WHERE status = 'pending' AND timeout_at <= ?`,
-    )
+    .query(`SELECT * FROM approval_requests WHERE status = 'pending' AND timeout_at <= ?`)
     .all(now) as ApprovalRow[];
 
   const expired: Approval[] = [];

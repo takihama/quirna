@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  Text,
-  View,
   type StyleProp,
+  Text,
   type TextStyle,
+  View,
   type ViewStyle,
 } from "react-native";
 import { tierLabel } from "@/i18n/strings";
-import { mono, sans, tierBg, tierInk, type Tier } from "@/theme";
+import { mono, sans, type Tier, tierBg, tierInk } from "@/theme";
 import { usePrefs, useTokens } from "@/utils/prefs";
 
 /** White card with the design's 1px ink@8% border. */
@@ -52,11 +52,7 @@ export function SectionLabel({
   const t = useTokens();
   return (
     <Text
-      style={[
-        mono(500, 10.5, 1, 0.12),
-        { textTransform: "uppercase", color: t.ink(0.4) },
-        style,
-      ]}
+      style={[mono(500, 10.5, 1, 0.12), { textTransform: "uppercase", color: t.ink(0.4) }, style]}
     >
       {children}
     </Text>
@@ -186,9 +182,7 @@ export function ProfileGlyph() {
         justifyContent: "center",
       }}
     >
-      <View
-        style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: t.ink(0.55) }}
-      />
+      <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: t.ink(0.55) }} />
     </View>
   );
 }

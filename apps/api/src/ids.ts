@@ -13,7 +13,5 @@ export function sha256Hex(value: string): string {
 }
 
 export function randomToken(bytes = 24): string {
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString(
-    "base64url",
-  );
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
 }

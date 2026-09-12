@@ -16,14 +16,10 @@ export const config = {
     return Number(env.PORT ?? 3000);
   },
   get isTest() {
-    return (
-      env.BUN_TEST === "1" || process.argv.some((arg) => arg.includes(".test."))
-    );
+    return env.BUN_TEST === "1" || process.argv.some((arg) => arg.includes(".test."));
   },
   get dbPath() {
-    return this.isTest
-      ? ":memory:"
-      : (env.QUIRNA_DB_PATH ?? "data/quirna.sqlite");
+    return this.isTest ? ":memory:" : (env.QUIRNA_DB_PATH ?? "data/quirna.sqlite");
   },
   get adminToken() {
     return env.QUIRNA_ADMIN_TOKEN;
@@ -50,9 +46,7 @@ export const config = {
    * ever calls POST /v1/waitlist, but the browser still needs CORS for it.
    */
   get siteOrigins() {
-    return splitOrigins(
-      env.QUIRNA_SITE_ORIGINS ?? "http://127.0.0.1:3002,http://localhost:3002",
-    );
+    return splitOrigins(env.QUIRNA_SITE_ORIGINS ?? "http://127.0.0.1:3002,http://localhost:3002");
   },
   /** Every browser origin allowed to call the API: console + site. */
   get corsOrigins() {
@@ -75,9 +69,7 @@ export const config = {
     return env.RESEND_API_KEY;
   },
   get inviteFrom() {
-    return (
-      env.QUIRNA_INVITE_FROM ?? "Quirna <otp@quirna.com>"
-    );
+    return env.QUIRNA_INVITE_FROM ?? "Quirna <otp@quirna.com>";
   },
   get signingPrivateJwk() {
     return env.QUIRNA_SIGNING_PRIVATE_JWK;

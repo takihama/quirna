@@ -100,21 +100,15 @@ export const api = {
       body: JSON.stringify({ email, org_id }),
     }),
   verifyOtp: (email: string, code: string, org_id?: string, push_token?: string) =>
-    request<{ token: string; user: { id: string; email: string } }>(
-      "/v1/auth/otp",
-      {
-        method: "POST",
-        body: JSON.stringify({ email, code, org_id, push_token }),
-      },
-    ),
+    request<{ token: string; user: { id: string; email: string } }>("/v1/auth/otp", {
+      method: "POST",
+      body: JSON.stringify({ email, code, org_id, push_token }),
+    }),
   claimMagic: (token: string, push_token?: string) =>
-    request<{ token: string; user: { id: string; email: string } }>(
-      "/v1/auth/magic",
-      {
-        method: "POST",
-        body: JSON.stringify({ token, push_token }),
-      },
-    ),
+    request<{ token: string; user: { id: string; email: string } }>("/v1/auth/magic", {
+      method: "POST",
+      body: JSON.stringify({ token, push_token }),
+    }),
   signOut: () => request<{ ok: true }>("/v1/auth/signout", { method: "POST" }),
   me: () => request<Me>("/v1/me"),
   inbox: () => request<{ approvals: Approval[] }>("/v1/approvals"),
@@ -130,11 +124,8 @@ export const api = {
       body: JSON.stringify({ decision, nonce }),
     }),
   registerDevice: (body: { push_token?: string | null; push_enabled?: boolean }) =>
-    request<{ ok: true; push_enabled: boolean; push_registered: boolean }>(
-      "/v1/devices",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-    ),
+    request<{ ok: true; push_enabled: boolean; push_registered: boolean }>("/v1/devices", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };

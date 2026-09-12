@@ -1,17 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
-import { router } from "expo-router";
 import type { Href } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LANGUAGES, LANGUAGE_LABELS } from "@/i18n/strings";
 import { Card, Checkmark, ScreenTitle, SectionLabel, SettingsRow, Toggle } from "@/components/ui";
+import { LANGUAGE_LABELS, LANGUAGES } from "@/i18n/strings";
 import { mono, sans } from "@/theme";
 import { api, type Me } from "@/utils/api";
 import { initials } from "@/utils/approval-copy";
 import { useAuth } from "@/utils/auth-context";
-import { usePrefs, useTokens, type ThemePref } from "@/utils/prefs";
+import { type ThemePref, usePrefs, useTokens } from "@/utils/prefs";
 import { pushPermission, setPushEnabled } from "@/utils/push";
 
 const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://quirna.example/terms";
@@ -34,9 +34,7 @@ export function SettingsScreen() {
     mutationFn: (enabled: boolean) => setPushEnabled(enabled),
     onMutate: (enabled) => {
       queryClient.setQueryData(["me"], (current: Me | undefined) =>
-        current
-          ? { ...current, device: { ...current.device, push_enabled: enabled } }
-          : current,
+        current ? { ...current, device: { ...current.device, push_enabled: enabled } } : current,
       );
     },
     onSettled: () => {
@@ -183,7 +181,9 @@ export function SettingsScreen() {
             <Text style={[sans(400, 11.5, 1), { color: t.ink(0.42) }]}>{s.privacyPolicy}</Text>
           </Pressable>
         </View>
-        <Text style={[mono(500, 10.5, 1), { color: t.ink(0.28), textAlign: "center", marginTop: 10 }]}>
+        <Text
+          style={[mono(500, 10.5, 1), { color: t.ink(0.28), textAlign: "center", marginTop: 10 }]}
+        >
           {s.appName} {Constants.expoConfig?.version ?? ""}
         </Text>
       </ScrollView>

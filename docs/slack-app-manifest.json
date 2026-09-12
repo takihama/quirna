@@ -20,9 +20,7 @@
     ]
   },
   "oauth_config": {
-    "redirect_urls": [
-      "https://api.quirna.com/v1/slack/oauth/callback"
-    ],
+    "redirect_urls": ["https://api.quirna.com/v1/slack/oauth/callback"],
     "scopes": {
       "bot": [
         "commands",
@@ -38,9 +36,7 @@
   "settings": {
     "event_subscriptions": {
       "request_url": "https://api.quirna.com/v1/slack/events",
-      "bot_events": [
-        "app_mention"
-      ]
+      "bot_events": ["app_mention"]
     },
     "interactivity": {
       "is_enabled": true,

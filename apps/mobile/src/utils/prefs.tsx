@@ -1,15 +1,15 @@
 import * as SecureStore from "expo-secure-store";
 import {
   createContext,
+  type ReactNode,
   use,
   useCallback,
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 import { useColorScheme } from "react-native";
-import { LANGUAGES, LOCALES, STRINGS, type Language, type Strings } from "@/i18n/strings";
+import { LANGUAGES, type Language, LOCALES, STRINGS, type Strings } from "@/i18n/strings";
 import { buildTokens, type Scheme, type Tokens } from "@/theme/tokens";
 
 export type ThemePref = "system" | "light" | "dark";
@@ -70,8 +70,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     void SecureStore.setItemAsync(LANG_KEY, next);
   }, []);
 
-  const scheme: Scheme =
-    theme === "system" ? (system === "dark" ? "dark" : "light") : theme;
+  const scheme: Scheme = theme === "system" ? (system === "dark" ? "dark" : "light") : theme;
 
   const value = useMemo<PrefsValue>(
     () => ({

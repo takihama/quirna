@@ -13,12 +13,7 @@ function columnNames(database: Database, table: string): Set<string> {
   );
 }
 
-function addColumn(
-  database: Database,
-  table: string,
-  name: string,
-  definition: string,
-): void {
+function addColumn(database: Database, table: string, name: string, definition: string): void {
   if (columnNames(database, table).has(name)) return;
   database.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
 }
@@ -224,20 +219,10 @@ CREATE TABLE IF NOT EXISTS magic_links (
     id: "006_tier_environment_requester",
     up(database) {
       addColumn(database, "kind_policies", "tier", "TEXT NOT NULL DEFAULT 'routine'");
-      addColumn(
-        database,
-        "org_default_policies",
-        "tier",
-        "TEXT NOT NULL DEFAULT 'routine'",
-      );
+      addColumn(database, "org_default_policies", "tier", "TEXT NOT NULL DEFAULT 'routine'");
       addColumn(database, "approval_requests", "tier", "TEXT NOT NULL DEFAULT 'routine'");
       addColumn(database, "approval_requests", "environment", "TEXT NOT NULL DEFAULT ''");
-      addColumn(
-        database,
-        "approval_requests",
-        "requester_name",
-        "TEXT NOT NULL DEFAULT ''",
-      );
+      addColumn(database, "approval_requests", "requester_name", "TEXT NOT NULL DEFAULT ''");
       addColumn(database, "approval_requests", "policy_name", "TEXT NOT NULL DEFAULT ''");
       addColumn(database, "devices", "push_enabled", "INTEGER NOT NULL DEFAULT 1");
     },
@@ -421,12 +406,7 @@ CREATE TABLE IF NOT EXISTS waitlist (
     up(database) {
       addColumn(database, "approval_requests", "callback_next_attempt_at", "TEXT");
       addColumn(database, "approval_requests", "callback_delivered_at", "TEXT");
-      addColumn(
-        database,
-        "approval_requests",
-        "callback_exhausted",
-        "INTEGER NOT NULL DEFAULT 0",
-      );
+      addColumn(database, "approval_requests", "callback_exhausted", "INTEGER NOT NULL DEFAULT 0");
     },
   },
   {

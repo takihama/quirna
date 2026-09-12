@@ -21,9 +21,7 @@ export function isProductionEnv(env: Record<string, string | undefined>): boolea
  * Returns the reason the process must not start, or null when it's safe.
  * Pure so it can be tested without touching the real environment.
  */
-export function productionBootError(
-  env: Record<string, string | undefined>,
-): string | null {
+export function productionBootError(env: Record<string, string | undefined>): string | null {
   if (!isProductionEnv(env)) return null;
   const set = DEV_ONLY_FLAGS.filter((name) => env[name] === "1");
   if (set.length === 0) return null;

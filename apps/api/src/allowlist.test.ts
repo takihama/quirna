@@ -11,43 +11,23 @@ test("private hosts", () => {
 
 test("allowlist requires https unless insecure", () => {
   const prefixes = ["https://payments.example/hooks/"];
-  const bad = validateCallbackUrl(
-    "http://payments.example/hooks/quirna",
-    prefixes,
-    false,
-  );
+  const bad = validateCallbackUrl("http://payments.example/hooks/quirna", prefixes, false);
   expect(bad.ok).toBe(false);
 
-  const good = validateCallbackUrl(
-    "https://payments.example/hooks/quirna",
-    prefixes,
-    false,
-  );
+  const good = validateCallbackUrl("https://payments.example/hooks/quirna", prefixes, false);
   expect(good.ok).toBe(true);
 });
 
 test("per-request url must match prefix", () => {
   const prefixes = ["https://payments.example/hooks/"];
-  const miss = validateCallbackUrl(
-    "https://evil.example/hooks/quirna",
-    prefixes,
-    false,
-  );
+  const miss = validateCallbackUrl("https://evil.example/hooks/quirna", prefixes, false);
   expect(miss.ok).toBe(false);
 });
 
 test("localhost allowed only when insecure", () => {
   const prefixes = ["http://127.0.0.1:8787/"];
-  const blocked = validateCallbackUrl(
-    "http://127.0.0.1:8787/hooks/quirna",
-    prefixes,
-    false,
-  );
+  const blocked = validateCallbackUrl("http://127.0.0.1:8787/hooks/quirna", prefixes, false);
   expect(blocked.ok).toBe(false);
-  const allowed = validateCallbackUrl(
-    "http://127.0.0.1:8787/hooks/quirna",
-    prefixes,
-    true,
-  );
+  const allowed = validateCallbackUrl("http://127.0.0.1:8787/hooks/quirna", prefixes, true);
   expect(allowed.ok).toBe(true);
 });

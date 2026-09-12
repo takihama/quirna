@@ -2,8 +2,8 @@ import { dueReminders, expireTimeouts } from "./approvals";
 import { assertSafeToBoot } from "./boot-guard";
 import { deliverCallback, dueCallbackRetries, notifyPush } from "./callbacks";
 import { config } from "./config";
-import { handle } from "./routes";
 import { getPlatformKey } from "./keys";
+import { handle } from "./routes";
 import { updateSlackMessage } from "./slack";
 
 // Before opening the DB or minting keys: a production deploy carrying a

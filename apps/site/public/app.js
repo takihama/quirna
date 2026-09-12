@@ -22,8 +22,7 @@ const ORIGINS = {
       ["amount", "2,500.00 USD"],
       ["order", "#124"],
     ],
-    body:
-      "A fintech backend refuses to move money on its own. It posts the intent to Quirna and blocks on the webhook.",
+    body: "A fintech backend refuses to move money on its own. It posts the intent to Quirna and blocks on the webhook.",
     code: 'POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "payments.refund",\n  "environment": "production",\n  "params": {\n    "amount": 250000,\n    "currency": "USD",\n    "order": "124"\n  },\n  "requested_by": "usr_dana"\n}',
   },
   agent: {
@@ -39,8 +38,7 @@ const ORIGINS = {
       ["rows", "42"],
       ["scope", "customers"],
     ],
-    body:
-      "The agent has the credential but not the authority. Quirna is the tool it must call before the destructive one resolves.",
+    body: "The agent has the credential but not the authority. Quirna is the tool it must call before the destructive one resolves.",
     code: 'POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "data.bulk_delete",\n  "environment": "production",\n  "params": { "table": "customers", "rows": 42 },\n  "requested_by": "agent_support_v3",\n  "context": { "prompt_id": "run_8812" }\n}',
   },
   deploy: {
@@ -56,8 +54,7 @@ const ORIGINS = {
       ["version", "4.19.0"],
       ["migrations", "14"],
     ],
-    body:
-      "The pipeline stops at a gate step instead of a Slack ping nobody owns. Green means someone signed for it.",
+    body: "The pipeline stops at a gate step instead of a Slack ping nobody owns. Green means someone signed for it.",
     code: "# .ci/release.yml\n- name: Human gate\n  uses: quirna/gate@v1\n  with:\n    action: deploy.release\n    environment: production\n    params: |\n      version=4.19.0\n      migrations=14\n    block: true",
   },
   access: {
@@ -73,8 +70,7 @@ const ORIGINS = {
       ["role", "admin"],
       ["window", "4 h"],
     ],
-    body:
-      "An internal admin panel keeps its button, but the button now opens a request instead of a session.",
+    body: "An internal admin panel keeps its button, but the button now opens a request instead of a session.",
     code: 'POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "iam.grant_temporary",\n  "environment": "production",\n  "params": {\n    "target": "billing-db",\n    "role": "admin",\n    "ttl_seconds": 14400\n  },\n  "requested_by": "usr_mira"\n}',
   },
   slack: {
@@ -90,8 +86,7 @@ const ORIGINS = {
       ["amount", "2,500.00 USD"],
       ["order", "#124"],
     ],
-    body:
-      "A person starts this one, in the channel where the problem is already being discussed. Slack can open a request. It can never decide one.",
+    body: "A person starts this one, in the channel where the problem is already being discussed. Slack can open a request. It can never decide one.",
     code: '@quirna request approval for a\n$2,500 refund for order #124\n\n→ Quirna parses the message,\n  asks for the one field the policy\n  needs, and posts a single request\n  card in-channel.\n\n  origin: "slack:C0292"',
   },
 };
@@ -172,7 +167,7 @@ function stageData(state) {
   const outLabel = OUT_LABEL[state.outcome];
   return [
     {
-      leftLabel: "Origin · " + d.chip,
+      leftLabel: `Origin · ${d.chip}`,
       leftHead: d.title,
       leftBody: d.body,
       facts: [
@@ -182,7 +177,12 @@ function stageData(state) {
         ["requested by", state.origin === "agent" ? "agent_support_v3" : "Dana Kessler", "text"],
       ],
       codeLabel: "What you send",
-      codeMeta: state.origin === "deploy" ? "ci config" : state.origin === "slack" ? "in channel" : "https api",
+      codeMeta:
+        state.origin === "deploy"
+          ? "ci config"
+          : state.origin === "slack"
+            ? "in channel"
+            : "https api",
       code: d.code,
       codeNote:
         "Nothing about approvers or thresholds appears in your code. You describe the action; policy decides the rest.",
@@ -201,7 +201,8 @@ function stageData(state) {
       codeLabel: "Immediate response",
       codeMeta: "202 accepted",
       code: '202 Accepted\n\n{\n  "id": "req_4471",\n  "status": "pending",\n  "signatures_required": 2,\n  "expires_at": "2026-09-06T10:24:00Z"\n}',
-      codeNote: "Your call returns in milliseconds with a pending request. The action stays unexecuted either way.",
+      codeNote:
+        "Your call returns in milliseconds with a pending request. The action stays unexecuted either way.",
       nextLabel: "Notify approvers",
     },
     {
@@ -219,7 +220,7 @@ function stageData(state) {
     },
     {
       leftLabel: "Decision · signed",
-      leftHead: outLabel + " on an attested device",
+      leftHead: `${outLabel} on an attested device`,
       leftBody:
         "Hold to confirm, then biometrics. Quirna stores the signature, the device posture, and a hash of exactly what was shown.",
       phone: true,
@@ -243,11 +244,13 @@ function stageData(state) {
         '",\n  "signatures": ' +
         (state.outcome === "approved" ? "2" : "1") +
         ',\n  "device": {\n    "attested": true,\n    "biometric": true\n  },\n  "params_hash": "sha256:7c1a···"\n}',
-      codeNote: "If your system changes the amount afterwards, the release token no longer matches the hash.",
+      codeNote:
+        "If your system changes the amount afterwards, the release token no longer matches the hash.",
     },
     {
-      leftLabel: "Result · " + outLabel.toLowerCase(),
-      leftHead: state.outcome === "approved" ? "Your system executes, once" : "Your system does nothing",
+      leftLabel: `Result · ${outLabel.toLowerCase()}`,
+      leftHead:
+        state.outcome === "approved" ? "Your system executes, once" : "Your system does nothing",
       leftBody:
         state.outcome === "approved"
           ? "The webhook carries a single-use release token. Quirna never touches your systems — it only tells you that you are now authorized to."
@@ -335,7 +338,7 @@ function renderPanes() {
   }
 
   if (st.phone) {
-    const ctaClass = state.stage >= 3 ? " " + state.outcome : "";
+    const ctaClass = state.stage >= 3 ? ` ${state.outcome}` : "";
     left += `<div class="mini-wrap"><div class="mini"><div class="mini-screen">
       <div class="tier">
         <span class="dot" style="background:${tierInk(d.tier)}"></span>
@@ -346,7 +349,10 @@ function renderPanes() {
       <div class="mini-sub">${esc(d.sub)}</div>
       <div class="rule"></div>
       <div class="rows">${d.rows
-        .map(([k, v]) => `<div class="row"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`)
+        .map(
+          ([k, v]) =>
+            `<div class="row"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`,
+        )
         .join("")}</div>
       <div class="mini-cta${ctaClass}">${esc(st.phoneCta)}</div>
       <div class="mini-foot">${esc(st.phoneFoot)}</div>
@@ -365,7 +371,7 @@ function renderPanes() {
 
   $("pane-left").innerHTML = left;
   $("next-label").textContent = st.nextLabel;
-  $("counter").textContent = "step " + (state.stage + 1) + " of 5";
+  $("counter").textContent = `step ${state.stage + 1} of 5`;
 
   $("pane-right").innerHTML = `<div class="code-head">
       <span class="code-label">${esc(st.codeLabel)}</span>
@@ -422,7 +428,7 @@ const hold = {
 };
 
 function paintHold() {
-  $("hero-hold-fill").style.width = hold.pct + "%";
+  $("hero-hold-fill").style.width = `${hold.pct}%`;
   $("hero-hold").classList.toggle("done", hold.done);
   $("hero-hold-label").textContent = hold.done ? "Approved ✓" : "Hold to approve";
   $("hero-hold-foot").textContent = hold.done ? "Signature recorded." : "Face ID required";
@@ -514,7 +520,10 @@ function resetJoin() {
 function scrollToWaitlist() {
   const el = $("waitlist");
   if (!el) return;
-  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 24, behavior: "smooth" });
+  window.scrollTo({
+    top: el.getBoundingClientRect().top + window.scrollY - 24,
+    behavior: "smooth",
+  });
 }
 
 document.addEventListener("click", (event) => {

@@ -15,9 +15,10 @@ export function inferKind(orgId: string, text: string): string | undefined {
   const haystack = text.toLowerCase();
   if (!haystack.trim()) return undefined;
 
-  const policies = db
-    .query(`SELECT kind, name FROM kind_policies WHERE org_id = ?`)
-    .all(orgId) as { kind: string; name: string }[];
+  const policies = db.query(`SELECT kind, name FROM kind_policies WHERE org_id = ?`).all(orgId) as {
+    kind: string;
+    name: string;
+  }[];
 
   let best: { kind: string; length: number } | undefined;
   for (const policy of policies) {

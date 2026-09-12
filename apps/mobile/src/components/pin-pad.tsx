@@ -14,15 +14,7 @@ type Props = {
   field: string;
 };
 
-export function PinPad({
-  value,
-  onChange,
-  onComplete,
-  autoFocus = true,
-  ink,
-  line,
-  field,
-}: Props) {
+export function PinPad({ value, onChange, onComplete, autoFocus = true, ink, line, field }: Props) {
   const input = useRef<TextInput>(null);
   const completed = useRef(false);
   const digits = value.replace(/\D/g, "").slice(0, LENGTH);
