@@ -15,26 +15,13 @@ import {
   registerSlackIntegration,
   updateSlackMessage,
 } from "./slack";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
   resetRateLimits();
   delete process.env.QUIRNA_SLACK_CLIENT_ID;
   delete process.env.QUIRNA_SLACK_CLIENT_SECRET;
-  db.exec(`
-    DELETE FROM decisions;
-    DELETE FROM approval_requests;
-    DELETE FROM audit_events;
-    DELETE FROM group_memberships;
-    DELETE FROM kind_policies;
-    DELETE FROM org_default_policies;
-    DELETE FROM slack_integrations;
-    DELETE FROM slack_install_states;
-    DELETE FROM slack_messages;
-    DELETE FROM slack_drafts;
-    DELETE FROM groups;
-    DELETE FROM users;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 const SECRET = "shhh-slack-signing-secret";

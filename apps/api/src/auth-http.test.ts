@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createOrg } from "./admin";
+import { handle } from "./app";
 import { createInvite } from "./auth";
-import { db } from "./db";
 import { __resetGoogleKeysCacheForTests } from "./google";
 import { resetRateLimits } from "./rate-limit";
-import { handle } from "./routes";
+import { resetDb } from "./test-support";
 
 const GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
 const GOOGLE_KID = "test-kid";
@@ -76,25 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.exec(`
-    DELETE FROM decisions;
-    DELETE FROM decide_challenges;
-    DELETE FROM approval_requests;
-    DELETE FROM audit_events;
-    DELETE FROM group_memberships;
-    DELETE FROM kind_policies;
-    DELETE FROM org_default_policies;
-    DELETE FROM endpoint_allowlist;
-    DELETE FROM groups;
-    DELETE FROM sessions;
-    DELETE FROM devices;
-    DELETE FROM invites;
-    DELETE FROM otps;
-    DELETE FROM api_keys;
-    DELETE FROM magic_links;
-    DELETE FROM users;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 test("claim invite returns a session", async () => {

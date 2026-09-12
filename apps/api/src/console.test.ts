@@ -4,34 +4,16 @@
  */
 import { afterEach, expect, test } from "bun:test";
 import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
+import { handle } from "./app";
 import { activityFor, applyDecision, createApproval, inboxFor } from "./approvals";
 import { createInvite } from "./auth";
 import { pushTargets } from "./callbacks";
-import { db, type UserRow } from "./db";
+import type { UserRow } from "./db";
 import { conditionRequiresApproval, resolvePolicy } from "./policy";
-import { handle } from "./routes";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
-  db.exec(`
-    DELETE FROM decisions;
-    DELETE FROM decide_challenges;
-    DELETE FROM approval_requests;
-    DELETE FROM audit_events;
-    DELETE FROM group_memberships;
-    DELETE FROM kind_policies;
-    DELETE FROM org_default_policies;
-    DELETE FROM endpoint_allowlist;
-    DELETE FROM groups;
-    DELETE FROM sessions;
-    DELETE FROM devices;
-    DELETE FROM invites;
-    DELETE FROM otps;
-    DELETE FROM api_keys;
-    DELETE FROM org_settings;
-    DELETE FROM magic_links;
-    DELETE FROM users;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 function user(

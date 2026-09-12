@@ -16,8 +16,8 @@ import {
   updateUserName,
   updateUserRole,
   upsertKindPolicy,
-} from "./admin";
-import { listForOrg } from "./approvals";
+} from "../admin";
+import { listForOrg } from "../approvals";
 import {
   type AuthedUser,
   createInvite,
@@ -33,13 +33,14 @@ import {
   requireSession,
   rotateSystem,
   updateSystem,
-} from "./auth";
-import { type ApiKeyRow, db } from "./db";
-import { error, json } from "./http";
-import { nowIso } from "./ids";
-import { checkLimit, getPlan, planNotice, requireFeature, usageSummary } from "./plans";
-import { conditionOpOf, normalizePaths, tierOf } from "./policy";
-import { getOrgSettings, updateOrgSettings } from "./settings";
+} from "../auth";
+import { type ApiKeyRow, db } from "../db";
+import { error, json } from "../http/respond";
+import { nowIso } from "../ids";
+import { orgsForEmail } from "../orgs";
+import { checkLimit, getPlan, planNotice, requireFeature, usageSummary } from "../plans";
+import { conditionOpOf, normalizePaths, tierOf } from "../policy";
+import { getOrgSettings, updateOrgSettings } from "../settings";
 
 /** Credentials older than this are flagged "rotate soon" in the console. */
 const ROTATE_AFTER_DAYS = 90;
@@ -101,13 +102,7 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
 
   /** Organizations this email belongs to — powers "Switch organization". */
   if (req.method === "GET" && url.pathname === "/v1/dashboard/orgs") {
-    const orgs = db
-      .query(
-        `SELECT o.id, o.name FROM users u JOIN orgs o ON o.id = u.org_id
-         WHERE u.email = ? ORDER BY o.created_at ASC`,
-      )
-      .all(session.user.email) as { id: string; name: string }[];
-    return json({ orgs });
+    return json({ orgs: orgsForEmail(session.user.email) });
   }
 
   /* ------------------------------------------------- policy-admin writes */

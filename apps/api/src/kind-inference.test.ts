@@ -1,14 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { createGroup, createOrg, upsertKindPolicy } from "./admin";
-import { db } from "./db";
 import { inferKind } from "./kind-inference";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
-  db.exec(`
-    DELETE FROM kind_policies;
-    DELETE FROM groups;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 test("inferKind matches a policy's kind as a whole word", () => {

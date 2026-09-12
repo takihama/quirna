@@ -1,31 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
+import { handle } from "./app";
 import { applyDecision, createApproval } from "./approvals";
 import { createInvite } from "./auth";
-import { db } from "./db";
-import { handle } from "./routes";
+import { resetDb } from "./test-support";
 
 afterEach(() => {
-  db.exec(`
-    DELETE FROM decisions;
-    DELETE FROM decide_challenges;
-    DELETE FROM approval_requests;
-    DELETE FROM audit_events;
-    DELETE FROM group_memberships;
-    DELETE FROM kind_policies;
-    DELETE FROM org_default_policies;
-    DELETE FROM endpoint_allowlist;
-    DELETE FROM groups;
-    DELETE FROM sessions;
-    DELETE FROM devices;
-    DELETE FROM invites;
-    DELETE FROM otps;
-    DELETE FROM api_keys;
-    DELETE FROM pending_signups;
-    DELETE FROM magic_links;
-    DELETE FROM users;
-    DELETE FROM orgs;
-  `);
+  resetDb();
 });
 
 test("unknown email can start organization signup", async () => {

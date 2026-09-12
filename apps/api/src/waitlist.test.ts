@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
+import { handle } from "./app";
 import { db } from "./db";
 import { resetRateLimits } from "./rate-limit";
-import { handle } from "./routes";
 import { joinWaitlist, listWaitlist } from "./waitlist";
 
 // config.adminToken reads Bun.env lazily, so this works without a .env file.

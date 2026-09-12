@@ -2,6 +2,7 @@ import { isUserRole, type UserRole } from "@quirna/shared";
 import { config } from "./config";
 import { type ApiKeyRow, db, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
+import { orgsForEmail } from "./orgs";
 
 /** A system may hold this many active keys at once, so a rotate can overlap
  * with the key it replaces instead of cutting over instantly. */
@@ -448,28 +449,12 @@ export async function requestOtpLogin(
   }
 
   if (users.length > 1 && !orgId) {
-    const orgs = users.map((user) => {
-      const org = db.query(`SELECT id, name FROM orgs WHERE id = ?`).get(user.org_id) as {
-        id: string;
-        name: string;
-      };
-      return { id: org.id, name: org.name };
-    });
-    return { ok: true, orgs };
+    return { ok: true, orgs: orgsForEmail(normalized) };
   }
 
   const user = orgId ? users.find((row) => row.org_id === orgId) : users[0];
   if (!user) {
-    if (users.length > 1) {
-      const orgs = users.map((u) => {
-        const org = db.query(`SELECT id, name FROM orgs WHERE id = ?`).get(u.org_id) as {
-          id: string;
-          name: string;
-        };
-        return { id: org.id, name: org.name };
-      });
-      return { ok: true, orgs };
-    }
+    if (users.length > 1) return { ok: true, orgs: orgsForEmail(normalized) };
     return { ok: true };
   }
 
@@ -491,4 +476,58 @@ export function createSession(userId: string, deviceId: string): string {
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(id("ses"), userId, deviceId, sha256Hex(token), nowIso(), expires);
   return token;
+}
+
+/** The User with this email in one Organization, if any. */
+export function findUser(orgId: string, email: string): UserRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+    )
+    .get(orgId, email) as UserRow | undefined;
+}
+
+export type InviteRow = {
+  id: string;
+  org_id: string;
+  email: string;
+  expires_at: string;
+  claimed_at: string | null;
+};
+
+/** Most recent invite matching this email + raw token (legacy CLI/mobile claim path). */
+export function findInvite(email: string, inviteToken: string): InviteRow | undefined {
+  return db
+    .query(
+      `SELECT id, org_id, email, expires_at, claimed_at FROM invites
+       WHERE email = ? AND token_hash = ?
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(email, sha256Hex(inviteToken)) as InviteRow | undefined;
+}
+
+/**
+ * Find the newest OTP for this email/code (optionally pinned to an org) and
+ * burn it. Returns the org the code was issued for — `SIGNUP_OTP_ORG` for a
+ * pending organization signup — or null when there is no live match.
+ */
+export function consumeOtp(email: string, code: string, orgId?: string): { org_id: string } | null {
+  const otp = db
+    .query(
+      `SELECT id, org_id, expires_at FROM otps
+       WHERE email = ? AND code_hash = ? AND (? IS NULL OR org_id = ?)
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(email, sha256Hex(code), orgId ?? null, orgId ?? null) as
+    | { id: string; org_id: string; expires_at: string }
+    | undefined;
+  if (!otp || otp.expires_at < nowIso()) return null;
+  db.query(`DELETE FROM otps WHERE id = ?`).run(otp.id);
+  return { org_id: otp.org_id };
+}
+
+/** Revoke a session and stop pushing to its device. Idempotent. */
+export function revokeSession(sessionId: string, deviceId: string): void {
+  db.query(`DELETE FROM sessions WHERE id = ?`).run(sessionId);
+  db.query(`UPDATE devices SET push_token = NULL WHERE id = ?`).run(deviceId);
 }
