@@ -14,13 +14,14 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 
 | Piece | Role |
 | --- | --- |
-| `apps/api` | SQLite API, migrations in `apps/api/src/db/`, config in `config.ts` |
+| `apps/api` | SQLite API, migrations in `apps/api/src/db/`, config in `config.ts`; layering and conventions in [`architecture.md`](./architecture.md) |
 | `apps/dashboard` | Static console UI (`public/`) served on `:3001` (console.quirna.com) — see `docs/adr/0002-desktop-console.md` |
 | `apps/site` | Public marketing site (`public/`) served on `:3002` (quirna.com), waitlist form → `POST /v1/waitlist` — see `docs/adr/0008-public-site.md` |
 | `apps/mobile` | Expo app (Expo Go 54 / SDK notes in `apps/mobile/AGENTS.md`) |
 | `apps/cli` | Admin bootstrap / seed (optional; not required for the product loop) |
 | `packages/sdk` | Caller SDK (`create`, `wait`, `verifyCallback`) |
-| `packages/shared` | Shared types |
+| `packages/shared` | Shared wire types and pure helpers |
+| `packages/static-server` | The static file server behind `apps/dashboard` and `apps/site` |
 | `examples/` | Local scripts (`example:wait`, `example:webhook`, `example:approve`) — replaced `apps/demo` |
 
 ## Product loop (decided)

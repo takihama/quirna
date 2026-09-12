@@ -90,9 +90,13 @@ Webhook bodies now include `requester_id`, `environment` and `tier`; verify with
 ## Checks
 
 ```bash
-bun test                    # API, SDK, CLI
+bun run check               # Biome: format + lint
+bun run typecheck           # workspace (API, SDK, CLI, site, console)
 bun run typecheck:mobile    # Expo app
+bun test                    # API, SDK, CLI, static-server
 ```
+
+How the code is organised and what a new endpoint, migration or env var needs: [`docs/architecture.md`](./docs/architecture.md).
 
 ## If something breaks
 

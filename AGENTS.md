@@ -1,5 +1,9 @@
 # Agent notes
 
+Before changing code, read [`docs/architecture.md`](./docs/architecture.md) — where code goes,
+the layering in `apps/api`, the result/error conventions, tests, and the checklists for adding
+an endpoint, a migration or an env var.
+
 Before changing product behavior, read:
 
 - [`CONTEXT.md`](./CONTEXT.md) — domain language (Organization, Approval Request, Policy, Tier, …)
@@ -9,7 +13,8 @@ Before changing product behavior, read:
 - [`docs/adr/0001-slack-approval-creation.md`](./docs/adr/0001-slack-approval-creation.md) — Slack / public API create requests, never decide them
 - [`docs/adr/0002-desktop-console.md`](./docs/adr/0002-desktop-console.md) — the desktop console follows its canvas: quorum paths, conditions, environments, roles, systems, settings
 - [`docs/adr/0008-public-site.md`](./docs/adr/0008-public-site.md) — the public site (`apps/site`, quirna.com) follows its canvas; its walkthrough copy is deliberately not the real API; waitlist endpoint
+- [`docs/adr/0010-bun-native-http.md`](./docs/adr/0010-bun-native-http.md) — Bun.serve + in-house router, no web framework; when to revisit
 
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
 
-Checks: `bun test` and `bun run typecheck:mobile`.
+Checks: `bun run check` (Biome), `bun run typecheck`, `bun run typecheck:mobile`, `bun test`.
