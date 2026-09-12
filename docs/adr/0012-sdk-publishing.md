@@ -143,7 +143,7 @@ and console; dropping the links leaves integrators nowhere to read source or
 file an issue.
 
 `packages/sdk` is instead mirrored to the public
-[`quirna/quirna-js`](https://github.com/quirna/quirna-js) under the `quirna`
+[`quirna/quirna-node`](https://github.com/quirna/quirna-node) under the `quirna`
 GitHub org, and `package.json` points there. The monorepo stays the source of
 truth: the mirror receives snapshot commits of the directory, not the
 monorepo's history, whose messages carry internal references. Its contents are
@@ -156,7 +156,7 @@ only GETs retry, and product positioning live in this ADR, not there.
 
 - `@quirna/sdk` is `0.1.0`, MIT, `publishConfig.access: public`. It has not
   been published yet; that needs an npm account with the `quirna` org (ZUR-34).
-- `quirna/quirna-js` was seeded by hand from this branch. Until a sync workflow
+- `quirna/quirna-node` was seeded by hand from this branch. Until a sync workflow
   exists, changes to `packages/sdk` must be copied there before publishing, or
   npm and the linked repo disagree.
 - `bun run build` in `packages/sdk` emits `dist/` (bundled ESM + `.d.ts` from
