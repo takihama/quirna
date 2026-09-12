@@ -2,7 +2,15 @@
 
 ## Status
 
-accepted
+**superseded por [ADR-0013](./0013-gtm-self-serve-sin-icp.md) — 2026-09-12.**
+
+Se cae la motion sales-led (un solo CTA a agendar 15 min, sin pricing público)
+y se cae el ICP de compliance/SOC2, que fue una apuesta razonable pero nunca
+ejecutada hasta una conclusión. ADR-0013 decide self-serve y declara
+explícitamente que no hay ICP, junto con qué se mide y cuándo se llama la
+decisión. Lo de abajo queda como registro de por qué se apostó a eso; los
+"hints para la landing" en particular **ya no se aplican** — están escritos
+para un lector que ya no asumimos.
 
 ## Context
 

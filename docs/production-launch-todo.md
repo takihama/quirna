@@ -2,13 +2,19 @@
 
 Living checklist for the gap between "works on my machine" and "safe to
 point real prospects at." Revisit and check items off as they land — don't
-let this go stale. Last audited: 2026-09-11 (repo: Quirna, formerly Checkpoint).
+let this go stale. Last audited: 2026-09-12 (repo: Quirna, formerly Checkpoint).
 
-Status snapshot at audit time: **nothing is deployed**. No `Dockerfile`,
-`fly.toml`, `railway.json`, `vercel.json`, or deploy doc anywhere in the
-repo. API runs on local SQLite (`data/quirna.sqlite`). `.env.example` ships
-`QUIRNA_DEV=1`. Mobile app has an EAS project id but no evidence of a real
-build/submit.
+Status snapshot at audit time: **the three web apps are deployed and serving
+on their real domains.** `api.quirna.com`, `console.quirna.com` and
+`quirna.com` all answer over HTTPS through Cloudflare (proxied since
+2026-09-11, Let's Encrypt at the origin behind it), built from Dockerfiles by
+Coolify off the `production` promotion branch (ADR-0011). The API still runs
+on SQLite on the VPS disk — backups are the open item, see §2. The mobile app
+is the piece that is genuinely not shipped: an EAS project id exists, no
+build/submit does (§4).
+
+The earlier snapshot here said "nothing is deployed," which stopped being
+true on 2026-09-10.
 
 ## 1. Hosting & infra
 
@@ -327,22 +333,35 @@ Agreement is ever signed.
 - [ ] Terms of Service — not found anywhere in this repo; confirm it lives
       in the landing repo, or write one
 - [ ] Privacy Policy — same
-- [ ] Decide pricing/billing model before public divulgación, or explicitly
-      decide "free during early access" and say so somewhere
-- [x] **How billing will work is decided** — see
+- [x] **Pricing is decided and public** — Free (3 Approvers, 2 Kind
+      Policies, 100 requests / rolling 30d) and Team (USD 18 per Approver
+      per month, unlimited, signed export, `sso_only`). Ladder lives in
+      `apps/api/src/plans.ts`; rationale in
       [`docs/adr/0009-monetizacion-y-cuenta-apple.md`](./adr/0009-monetizacion-y-cuenta-apple.md).
-      Charged on the web Console via merchant of record, never via Apple
-      IAP. **Polar** is the candidate — corrected 2026-09-11: an earlier
-      version of this line ruled it out over a Stripe Connect payout claim
-      that turned out to be false (Polar uses Connect *Express*, and
-      Argentina is on its supported list). It is the only one of the three
-      whose Argentina payout is confirmed in official docs
+      Public pricing is required by self-serve
+      ([ADR-0013](./adr/0013-gtm-self-serve-sin-icp.md)), which reverses
+      ADR-0005's "no pricing público"
+- [x] **How billing will work is decided** — charged on the web Console via
+      **Polar** as merchant of record, never via Apple IAP. `orgs` already
+      carries `polar_customer_id` / `polar_subscription_id`. Polar is the
+      only candidate whose Argentina payout is confirmed in official docs
+      (Stripe Connect *Express*); Paddle and Lemon Squeezy are not. Ver
+      ADR-0009, "Cobro"
+- [ ] Wire the Polar checkout + billing webhook — the columns and the
+      entitlement module exist, the integration does not. Self-serve is not
+      actually self-serve until someone can pay without us
+- [ ] Site has to show the price — `apps/site` currently has no pricing
+      copy at all (grepped 2026-09-12)
+- [ ] Monotributo: with checkout live from day one, the first payment can
+      arrive without warning. Resolve the alta before opening signups, not
+      after the first charge (ADR-0009, Consequences)
 - [ ] Hard rule for `apps/mobile` once billing exists: no prices, no
       subscribe button, no link to checkout in the iOS app — login only.
       Breaking this is an App Review rejection
-- [ ] When billing lands: entitlement is server-side on the Organization
-      (`plan`, `status`, limits) and checked in `apps/api` — never an
-      `isPro` check in the mobile UI
+- [x] Entitlement is server-side on the Organization (`plan`,
+      `plan_status`, limits) and checked in `apps/api` via
+      `apps/api/src/plans.ts` — never an `isPro` check in the mobile UI or
+      the Console
 
 ## 8. Observability
 
