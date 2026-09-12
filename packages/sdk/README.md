@@ -34,7 +34,9 @@ for the service that will be asking. A System is an API key with a face — a
 name, an environment, and the kinds of request it is allowed to make, so an
 approver sees *who* asked, not just *what*.
 
-The key (`ck_…`) is shown once. Put it in `QUIRNA_API_KEY`.
+The key (`ck_…`) is shown once. Store it wherever you keep the rest of your
+secrets and pass it to the client explicitly — the SDK never goes looking for
+it in the environment on its own.
 
 You will also want at least one **Policy**, which decides who approves a given
 kind of request and how many of them are needed.
@@ -44,7 +46,7 @@ kind of request and how many of them are needed.
 ```ts
 import { Quirna } from "@quirna/sdk";
 
-const quirna = new Quirna(); // reads QUIRNA_API_KEY
+const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });
 
 const decision = await quirna.approvals.require({
   kind: "refund",
@@ -149,14 +151,20 @@ no human was asked — the request was below the threshold that needs one.
 
 ## Configuration
 
-| Variable | Default |
-| --- | --- |
-| `QUIRNA_API_KEY` | — required, or pass `{ apiKey }` |
-| `QUIRNA_BASE_URL` | `https://api.quirna.com` |
-
 ```ts
-const quirna = new Quirna({ apiKey: "ck_…", baseUrl: "https://…" });
+const quirna = new Quirna({
+  apiKey: "ck_…", // required
+  baseUrl: "https://…", // optional
+});
 ```
+
+`apiKey` is always passed in. An empty string throws right away, rather than
+turning into a confusing 401 on your first request.
+
+`baseUrl` defaults to `https://api.quirna.com`, and falls back to a
+`QUIRNA_BASE_URL` environment variable when set — useful for pointing a test
+suite at a local server without changing code. It is not a credential; the key
+never works this way.
 
 ## API
 

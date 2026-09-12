@@ -10,8 +10,12 @@ import {
 const DEFAULT_BASE_URL = "https://api.quirna.com";
 
 export type QuirnaClientOptions = {
-  /** Defaults to `QUIRNA_API_KEY` from the environment. */
-  apiKey?: string;
+  /**
+   * Your Quirna API key. Required and explicit: where it comes from is the
+   * integrator's decision, not ours — reading an env var of our choosing
+   * behind their back would be one more invisible thing to get wrong.
+   */
+  apiKey: string;
   /** Defaults to `QUIRNA_BASE_URL`, then to Quirna's production API. */
   baseUrl?: string;
 };
@@ -42,16 +46,14 @@ export class Quirna {
   private readonly apiKey: string;
   private readonly baseUrl: string;
 
-  constructor(options: QuirnaClientOptions = {}) {
-    const apiKey = options.apiKey ?? env("QUIRNA_API_KEY");
-    if (!apiKey) {
-      throw new QuirnaError(
-        "missing API key: pass { apiKey } or set QUIRNA_API_KEY",
-        401,
-        "missing_api_key",
-      );
+  constructor(options: QuirnaClientOptions) {
+    // An empty string is the shape a missing env var takes at the call site
+    // (`process.env.QUIRNA_API_KEY ?? ""`), so catch it here rather than
+    // letting it become a 401 on the first request.
+    if (!options.apiKey) {
+      throw new QuirnaError("missing API key: pass { apiKey }", 401, "missing_api_key");
     }
-    this.apiKey = apiKey;
+    this.apiKey = options.apiKey;
     this.baseUrl = options.baseUrl ?? env("QUIRNA_BASE_URL") ?? DEFAULT_BASE_URL;
   }
 

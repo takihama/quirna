@@ -1,32 +1,69 @@
 {
+  "pages": [
+    { "id": "conceptos", "name": "Conceptos" },
+    { "id": "paleta", "name": "Paleta (recolor)" }
+  ],
   "artboards": [
-    { "file": "Baseline.dc.html", "x": 0,    "y": 0, "w": 880, "h": 1840, "title": "Hoy · lo que hay" },
-    { "file": "Vault.dc.html",    "x": 980,  "y": 0, "w": 880, "h": 1840, "title": "A · Vault" },
-    { "file": "Main.dc.html",     "x": 1960, "y": 0, "w": 880, "h": 1840, "title": "B · Ledger" },
-    { "file": "Aurora.dc.html",   "x": 2940, "y": 0, "w": 880, "h": 1840, "title": "C · Aurora" }
+    { "file": "Record.dc.html",    "page": "conceptos", "x": 0,    "y": 0, "w": 820, "h": 1240, "title": "01 · El expediente" },
+    { "file": "Interlock.dc.html", "page": "conceptos", "x": 900,  "y": 0, "w": 820, "h": 1240, "title": "02 · La pausa" },
+    { "file": "Console.dc.html",   "page": "conceptos", "x": 1800, "y": 0, "w": 820, "h": 1240, "title": "03 · La sala de control" },
+    { "file": "Seal.dc.html",      "page": "conceptos", "x": 2700, "y": 0, "w": 820, "h": 1240, "title": "04 · El sello" },
+    { "file": "Clearance.dc.html", "page": "conceptos", "x": 3600, "y": 0, "w": 820, "h": 1240, "title": "05 · La autorización" },
+
+    { "file": "Baseline.dc.html", "page": "paleta", "x": 0,    "y": 0, "w": 880, "h": 1840, "title": "Hoy · lo que hay" },
+    { "file": "Vault.dc.html",    "page": "paleta", "x": 980,  "y": 0, "w": 880, "h": 1840, "title": "A · Vault" },
+    { "file": "Main.dc.html",     "page": "paleta", "x": 1960, "y": 0, "w": 880, "h": 1840, "title": "B · Ledger" },
+    { "file": "Aurora.dc.html",   "page": "paleta", "x": 2940, "y": 0, "w": 880, "h": 1840, "title": "C · Aurora" }
   ],
   "annotations": [
     {
+      "id": "porque-fallo",
+      "page": "conceptos",
+      "x": 0,
+      "y": -270,
+      "w": 620,
+      "text": "Por qué la tanda anterior no daba: los cuatro eran el MISMO diseño con distinta pintura. Igual estructura de hero, igual ritmo tipográfico, iguales radios y cards. Cambiar la temperatura no es cambiar de dirección.\n\nEstos cinco no comparten composición, tipografía ni metáfora. Son cinco respuestas distintas a «qué es Quirna visualmente»."
+    },
+    {
+      "id": "como-mirarlos",
+      "page": "conceptos",
+      "x": 700,
+      "y": -270,
+      "w": 620,
+      "text": "Son bocetos de dirección, no entregables: sirven para elegir un camino, no para copiar al código. Fidelidad baja a propósito.\n\nNo busques cuál está más terminado. Buscá cuál te da ganas de verlo terminado. Con que uno te genere eso, alcanza — el resto es ejecución."
+    },
+    {
+      "id": "el-eje",
+      "page": "conceptos",
+      "x": 2700,
+      "y": -270,
+      "w": 720,
+      "text": "El eje va de lo austero a lo declarativo: el expediente y la pausa hablan bajo y dejan que el objeto hable; la sala de control confía en la densidad; el sello y la autorización levantan la voz.\n\nEl sello es el más riesgoso de los cinco y el que menos se parece a un SaaS. Lo puse en serio, no de relleno: si tu producto es «valor probatorio», esa estética es literalmente la del instrumento legal."
+    },
+    {
       "id": "brief",
+      "page": "paleta",
       "x": 0,
       "y": -250,
       "w": 620,
-      "text": "Cuatro direcciones de paleta sobre las MISMAS tres superficies de Quirna: hero del site, tabla de políticas de la consola, y la tarjeta de aprobación del teléfono en claro y oscuro.\n\nLa estructura es idéntica en las cuatro a propósito — lo único que cambia son los tokens. Tipografía, radios y espaciado salen tal cual de apps/site/public/styles.css y apps/dashboard/public/styles.css."
+      "text": "Primera tanda, conservada como registro. Cuatro paletas sobre las MISMAS tres superficies: hero del site, tabla de la consola, y la tarjeta del teléfono en claro y oscuro.\n\nSirvió para descartar: la respuesta fue que el problema no era la temperatura."
     },
     {
       "id": "como-decidir",
+      "page": "paleta",
       "x": 700,
       "y": -250,
       "w": 620,
-      "text": "Cómo decidir: mirá las cuatro al 25% de zoom, de lejos, como las vería alguien que entra por primera vez. La pregunta no es cuál te gusta más — es cuál hace que alguien que no entiende el producto piense «esto se ve seguro».\n\nDespués miralas de cerca en la tabla de la consola: ahí se ve si la dirección aguanta densidad de datos o si sólo funciona en un hero."
+      "text": "Tipografía, radios y espaciado salen tal cual de apps/site/public/styles.css y apps/dashboard/public/styles.css. Lo único inventado son los colores.\n\nSi alguna de estas paletas termina sirviendo, es como capa de color sobre el concepto que elijas en la otra página — no como dirección en sí misma."
     },
     {
       "id": "hipotesis",
+      "page": "paleta",
       "x": 2940,
       "y": -250,
       "w": 620,
-      "text": "Aurora es la hipótesis de tu amigo tomada en serio y ejecutada bien, no un hombre de paja: degradado como identidad, en el hero y en la acción principal.\n\nVault es la lectura intermedia — oscuro y con degradado, pero el degradado sólo vive en el fondo del hero. Ledger es el control: la misma estructura, sólo cambiando la temperatura."
+      "text": "Aurora es la hipótesis del degradado tomada en serio y ejecutada bien, no un hombre de paja.\n\nVault es la lectura intermedia. Ledger es el control: misma estructura, sólo cambia la temperatura."
     }
   ],
-  "launch": { "view": "canvas" }
+  "launch": { "view": "canvas", "page": "conceptos" }
 }

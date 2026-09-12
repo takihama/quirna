@@ -64,9 +64,19 @@ re-exports SDK values at runtime.
 
 ### Ergonomics
 
-`new Quirna()` with no arguments reads `QUIRNA_API_KEY`, and the base URL
-defaults to `https://api.quirna.com` (override: `QUIRNA_BASE_URL`). Missing key
-throws rather than calling out unauthenticated. `verifyCallback`'s `jwksOrUrl`
+`apiKey` is a required option, passed explicitly. An earlier revision had the
+client fall back to reading `QUIRNA_API_KEY` itself, so `new Quirna()` worked
+with no arguments; that was rejected on review. Where a credential comes from
+is the integrator's decision — a vault, a secrets manager, a platform binding —
+and picking an environment variable name on their behalf makes the client's
+behavior depend on ambient state they cannot see at the call site. Passing
+`process.env.QUIRNA_API_KEY ?? ""` is one visible line, and the empty string it
+yields when unset throws at construction rather than becoming a 401 later.
+
+The base URL is the opposite case and keeps its fallback: it defaults to
+`https://api.quirna.com` and reads `QUIRNA_BASE_URL` when set, which is what
+lets a test suite target a local server without touching code. It is not a
+credential. `verifyCallback`'s `jwksOrUrl`
 is now optional and caches the key set per base URL, refetching only on an
 unrecognized `kid` — so key rotation (ADR-0004) needs nothing from the caller.
 

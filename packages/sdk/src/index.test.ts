@@ -116,19 +116,16 @@ test("verifyCallback is fail-closed without signed headers", async () => {
   );
 });
 
-test("the client reads its key and base URL from the environment", async () => {
+test("the base URL comes from the environment when not passed", async () => {
   const server = Bun.serve({
     port: 0,
     fetch(req) {
       return Response.json({ ...approval("approved"), id: new URL(req.url).pathname });
     },
   });
-  const restore = withEnv({
-    QUIRNA_API_KEY: "ck_from_env",
-    QUIRNA_BASE_URL: `http://127.0.0.1:${server.port}`,
-  });
+  const restore = withEnv({ QUIRNA_BASE_URL: `http://127.0.0.1:${server.port}` });
   try {
-    const decided = await new Quirna().approvals.get("apr_env");
+    const decided = await new Quirna({ apiKey: "ck_test" }).approvals.get("apr_env");
     expect(decided.id).toBe("/v1/approvals/apr_env");
   } finally {
     restore();
@@ -136,12 +133,12 @@ test("the client reads its key and base URL from the environment", async () => {
   }
 });
 
-test("constructing without any key fails instead of calling out unauthenticated", () => {
-  // The repo's own .env sets QUIRNA_API_KEY, so clear it to see what a
-  // consumer with nothing configured would actually hit.
-  const restore = withEnv({ QUIRNA_API_KEY: undefined });
+test("an empty key fails at construction, not as a 401 on the first request", () => {
+  // What `process.env.QUIRNA_API_KEY ?? ""` yields when the var is unset.
+  // The key is never read from the environment for us; it is always passed.
+  const restore = withEnv({ QUIRNA_API_KEY: "ck_should_be_ignored" });
   try {
-    expect(() => new Quirna()).toThrow(QuirnaError);
+    expect(() => new Quirna({ apiKey: "" })).toThrow(QuirnaError);
   } finally {
     restore();
   }
