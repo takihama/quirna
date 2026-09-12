@@ -81,41 +81,44 @@ jobs:
         run: docker build -f apps/site/Dockerfile -t quirna-site .
 
   deploy:
-    name: Deploy
+    # A matrix job: GitHub Actions runs this once per entry in matrix.app,
+    # each as its own row in the Actions UI ("Deploy (api)", "Deploy
+    # (dashboard)", "Deploy (site)") with its own log and its own
+    # pass/fail — instead of three steps sharing one job's log, which is
+    # what made the earlier version hard to read per-app. fail-fast: false
+    # so one app's failed deploy doesn't cancel the other two mid-run.
+    name: Deploy (${{ matrix.app }})
     needs: [typecheck, test, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Coolify's deploy-by-uuid API (POST {COOLIFY_URL}/api/v1/deploy?uuid=…)
-    # requires "Authorization: Bearer <token>" — it does NOT accept a
-    # self-contained webhook URL with no auth (an earlier version of this
-    # job assumed that and got 403s). The token comes from Coolify's own
-    # Keys & Tokens → API tokens; COOLIFY_URL and the three app UUIDs aren't
-    # secret (just identifiers) so they're repo Variables, not Secrets —
-    # `vars`, like `env`, is allowed in `if:` conditions; `secrets` is not.
-    env:
-      COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [API, DASHBOARD, SITE]
     steps:
-      # One step per app so one missing UUID variable only skips that app's
-      # deploy instead of failing the whole job; runs only once
-      # typecheck+test+build all pass, so main never deploys broken code.
-      - name: Deploy API
-        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_API != '' }}
+      # Coolify's deploy-by-uuid API (POST {COOLIFY_URL}/api/v1/deploy?uuid=…)
+      # requires "Authorization: Bearer <token>" — it does NOT accept a
+      # self-contained webhook URL with no auth (an earlier version of this
+      # job assumed that and got 403s). The token comes from Coolify's own
+      # Keys & Tokens → API tokens; COOLIFY_URL and the three app UUIDs
+      # aren't secret (just identifiers) so they're repo Variables, not
+      # Secrets — both `vars` and `env` are allowed in `if:` conditions,
+      # `secrets` is not, so the token is read only via `env:` below.
+      #
+      # `vars[format('COOLIFY_UUID_{0}', matrix.app)]` looks up
+      # COOLIFY_UUID_API / _DASHBOARD / _SITE by name for whichever app this
+      # matrix row is — the one place this workflow needs the app name
+      # uppercased to match the variable names you set in GitHub.
+      - name: Deploy
+        if: ${{ vars[format('COOLIFY_UUID_{0}', matrix.app)] != '' }}
+        env:
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          COOLIFY_UUID: ${{ vars[format('COOLIFY_UUID_{0}', matrix.app)] }}
         run: |
-          curl -fsS -X POST \
-            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_API }}&force=false" \
-            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
-
-      - name: Deploy dashboard
-        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_DASHBOARD != '' }}
-        run: |
-          curl -fsS -X POST \
-            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_DASHBOARD }}&force=false" \
-            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
-
-      - name: Deploy site
-        if: ${{ env.COOLIFY_API_TOKEN != '' && vars.COOLIFY_UUID_SITE != '' }}
-        run: |
-          curl -fsS -X POST \
-            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=${{ vars.COOLIFY_UUID_SITE }}&force=false" \
+          # --fail-with-body (not just -f) so Coolify's actual response body
+          # — success or error — always lands in this job's log instead of
+          # being swallowed on a non-2xx status.
+          curl -sS --fail-with-body -X POST \
+            "${{ vars.COOLIFY_URL }}/api/v1/deploy?uuid=$COOLIFY_UUID&force=false" \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN"
