@@ -231,10 +231,18 @@ await quirna.approvals.require(input, { signal: controller.signal });
 
 ## Runtimes
 
-`fetch` and WebCrypto only, no dependencies: Node 20+, Bun, Deno, edge workers
-and browsers. `verifyCallback` additionally needs Ed25519 in WebCrypto, which
-Node 18 does not have — and callbacks should be verified on a server anyway,
-since doing it in a browser would mean shipping your API key there.
+`fetch` and WebCrypto only, no dependencies: **Node 20+**, Bun, Deno, edge
+workers and browsers.
+
+Node 20 is the floor because of `verifyCallback`. Loaded as an ES module — which
+is how this package ships — Node 18 has no `globalThis.crypto` at all, so
+WebCrypto is simply not there. From Node 20 on it is a global and Ed25519 works
+natively. Verified by running this package on 18, 20, 22 and 24: everything
+except `verifyCallback` works on 18 too, but the floor stays at 20 rather than
+shipping a client whose signature verification silently is not available.
+
+Verify callbacks on a server regardless — doing it in a browser would mean
+shipping your API key there.
 
 Written in TypeScript; types ship with the package.
 

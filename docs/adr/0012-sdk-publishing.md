@@ -90,9 +90,17 @@ human takes to answer.
 
 `Buffer.from(sig, "base64url")` was the only Node-only call left in the
 verification path; it is now a small `atob`-based decoder. The SDK is `fetch` +
-WebCrypto with no dependencies, so it runs on Node 20+, Bun, Deno, workers and
-browsers. `verifyCallback` additionally needs Ed25519 in WebCrypto, which Node
-18 does not have — stated in the README rather than worked around.
+WebCrypto with no dependencies.
+
+The Node floor is 20, and the reason was verified rather than assumed: the
+package was run on 18, 20, 22 and 24. Loaded as an ES module, **Node 18 has no
+`globalThis.crypto` at all** — not a missing Ed25519 algorithm, which is what
+an earlier draft of the README claimed, but no WebCrypto in that scope
+whatsoever. (Checking with `node -e` misleads here: that evaluates as CommonJS,
+where Node 18 does expose it.) From 20 on it is a global and Ed25519 works
+natively. Everything except `verifyCallback` runs fine on 18; the floor stays
+at 20 rather than shipping a client whose signature verification is quietly
+unavailable.
 
 ### Reliability, with no knobs to turn
 
