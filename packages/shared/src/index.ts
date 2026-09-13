@@ -1,26 +1,36 @@
-import type { webcrypto } from "node:crypto";
-
-export const APPROVAL_STATUSES = [
-  "pending",
-  "approved",
-  "rejected",
-  "timed_out",
-  "cancelled",
-] as const;
-
-export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
-
-export const DECISIONS = ["approved", "rejected"] as const;
-export type DecisionValue = (typeof DECISIONS)[number];
-
 /**
- * Risk tier shown on the phone. Set by the Policy for a Kind; a caller may
- * raise it per request (never lower it).
+ * Everything that crosses the wire is defined once, in `@quirna/sdk`, and
+ * re-exported here so server code can keep importing it from `@quirna/shared`
+ * as it always has. The SDK is published; if a wire shape changed in only one
+ * of the two places, a customer's build would disagree with ours — so there is
+ * only one place. What stays defined *in this file* is everything the API,
+ * console and app share but never send to a caller.
  */
-export const TIERS = ["routine", "elevated", "critical"] as const;
-export type Tier = (typeof TIERS)[number];
 
-export type Identifiers = Record<string, string>;
+export type {
+  Approval,
+  ApprovalStatus,
+  CreateApprovalInput,
+  DecisionValue,
+  Identifiers,
+  Jwk,
+  PolicyPath,
+  PolicyRequirement,
+  PolicySnapshot,
+  Tier,
+  WebhookBody,
+} from "@quirna/sdk";
+export {
+  APPROVAL_STATUSES,
+  DECISIONS,
+  TIERS,
+  TIMESTAMP_SKEW_MS,
+  WEBHOOK_HEADERS,
+} from "@quirna/sdk";
+
+import type { ApprovalStatus, DecisionValue, Identifiers, Tier } from "@quirna/sdk";
+// Re-exporting does not bind these locally, and the helpers below need them.
+import { TIERS } from "@quirna/sdk";
 
 /**
  * Who may sit at the console and what they may do. `admin` = Org admin.
@@ -38,15 +48,6 @@ export function canApprove(role: string | undefined | null): boolean {
   return role !== "viewer" && role !== "auditor";
 }
 
-/**
- * One line of a quorum path: `n` approvals from members of `group_id`.
- * A path is satisfied when every line is; a Policy is satisfied when any
- * path is ("1 of Treasury Admins and 1 of Security Leads, or 2 of Treasury
- * Admins").
- */
-export type PolicyRequirement = { group_id: string; n: number };
-export type PolicyPath = PolicyRequirement[];
-
 export const CONDITION_OPS = ["always", "gt", "gte", "is", "in"] as const;
 export type ConditionOp = (typeof CONDITION_OPS)[number];
 
@@ -63,17 +64,6 @@ export type PolicyCondition = {
   subject: string;
   op: ConditionOp;
   value: string;
-};
-
-export type PolicySnapshot = {
-  group_id: string;
-  name: string;
-  tier: Tier;
-  required_approvals: number;
-  requester_can_approve: boolean;
-  timeout_seconds: number;
-  /** Full quorum rule. Absent on rows created before the console redesign. */
-  paths?: PolicyPath[];
 };
 
 /** Org-wide console settings. Stored as one JSON document per Organization. */
@@ -97,30 +87,6 @@ export const DEFAULT_ORG_SETTINGS: OrgSettings = {
   critical_ignore_quiet: true,
 };
 
-export type Approval = {
-  id: string;
-  org_id: string;
-  kind: string;
-  identifiers: Identifiers;
-  message: string;
-  requester_id: string;
-  /** Display name of who or what asked (for example "Treasury Agent"). */
-  requester_name: string;
-  /** Free-form deployment label (for example "Production"), or null. */
-  environment: string | null;
-  tier: Tier;
-  status: ApprovalStatus;
-  callback_url: string | null;
-  created_at: string;
-  timeout_at: string;
-  decided_at: string | null;
-  decided_by: string | null;
-  approved_count: number;
-  /** True when the Policy condition did not match and no human was asked. */
-  auto_approved?: boolean;
-  policy: PolicySnapshot;
-};
-
 export type ApprovalSummary = {
   id: string;
   kind: string;
@@ -133,18 +99,6 @@ export type ApprovalSummary = {
   status: ApprovalStatus;
   created_at: string;
   timeout_at: string;
-};
-
-export type CreateApprovalInput = {
-  kind: string;
-  identifiers: Identifiers;
-  /** Short imperative title, shown as the request headline: "Withdraw 250,000 USDC". */
-  message: string;
-  requester_id: string;
-  requester_name?: string;
-  environment?: string;
-  tier?: Tier;
-  callback_url?: string;
 };
 
 /**
@@ -165,40 +119,6 @@ export type ActivityItem = {
   decided_at: string;
   my_decision: DecisionValue | null;
 };
-
-export type WebhookBody = {
-  approval_id: string;
-  kind: string;
-  identifiers: Identifiers;
-  message: string;
-  requester_id: string;
-  environment: string | null;
-  tier: Tier;
-  decision: "approved" | "rejected";
-  decided_by: string | null;
-  decided_at: string;
-  event_id: string;
-  timestamp: string;
-};
-
-export const WEBHOOK_HEADERS = {
-  signature: "x-quirna-signature",
-  timestamp: "x-quirna-timestamp",
-  eventId: "x-quirna-event-id",
-  keyId: "x-quirna-key-id",
-} as const;
-
-export const TIMESTAMP_SKEW_MS = 5 * 60 * 1000;
-
-/**
- * A JSON Web Key, as it travels over the wire and into `crypto.subtle`.
- *
- * This is what `crypto.subtle.exportKey("jwk", ...)` hands back, plus `kid` —
- * which the spec'd type omits but a JWKS needs, so a verifier can pick the
- * right key out of the set. Derived rather than redeclared so it can't drift
- * from the runtime's own shape.
- */
-export type Jwk = webcrypto.JsonWebKey & { kid?: string };
 
 export function isTier(value: unknown): value is Tier {
   return typeof value === "string" && (TIERS as readonly string[]).includes(value);

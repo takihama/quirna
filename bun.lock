@@ -86,14 +86,17 @@
     },
     "packages/sdk": {
       "name": "@quirna/sdk",
-      "version": "0.0.1",
-      "dependencies": {
-        "@quirna/shared": "workspace:*",
+      "version": "0.1.0",
+      "devDependencies": {
+        "typescript": "~6.0.3",
       },
     },
     "packages/shared": {
       "name": "@quirna/shared",
       "version": "0.0.1",
+      "dependencies": {
+        "@quirna/sdk": "workspace:*",
+      },
     },
     "packages/static-server": {
       "name": "@quirna/static-server",
