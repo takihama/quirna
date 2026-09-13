@@ -481,19 +481,49 @@ function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock
   };
 }
 
+/**
+ * Slack's Web API takes a JSON body for most methods but not all: the older
+ * ones — `users.lookupByEmail` among them — read only form-encoded arguments
+ * and answer `invalid_arguments` to JSON. Form encoding works for *every*
+ * method as long as each argument is a primitive; only structured arguments
+ * (blocks, attachments, a view) actually need JSON.
+ *
+ * So the rule is: form-encode whenever we can, reach for JSON only when the
+ * payload has structure. An allowlist of "legacy methods" would be the other
+ * option and is worse — a missing entry is only discovered in production.
+ *
+ * Sending JSON unconditionally is what this used to do, and it cost every
+ * approver DM in production: `users.lookupByEmail` failed on every request,
+ * the loop moved on to the next approver, and nothing was logged. Found by
+ * walking the smoke test by hand — see ZUR-35.
+ */
+function isPrimitive(value: unknown): value is string | number | boolean {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
 async function callSlackApi<T = Record<string, unknown>>(
   token: string,
   method: string,
   payload: Record<string, unknown>,
 ): Promise<({ ok: true } & T) | { ok: false; error: string }> {
+  const entries = Object.entries(payload).filter(([, value]) => value !== undefined);
+  const flat = entries.every(([, value]) => isPrimitive(value));
+  const body = flat
+    ? new URLSearchParams(
+        entries.map(([key, value]) => [key, String(value)] as [string, string]),
+      ).toString()
+    : JSON.stringify(payload);
+  const contentType = flat
+    ? "application/x-www-form-urlencoded; charset=utf-8"
+    : "application/json; charset=utf-8";
   try {
     const res = await fetch(`https://slack.com/api/${method}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
-        "content-type": "application/json; charset=utf-8",
+        "content-type": contentType,
       },
-      body: JSON.stringify(payload),
+      body,
     });
     return (await res.json()) as ({ ok: true } & T) | { ok: false; error: string };
   } catch (err) {
@@ -557,24 +587,52 @@ async function notifySlackApprovers(approval: Approval): Promise<void> {
   const { integration } = target;
   const dm = buildApproverDm(approval);
 
+  // Every failure here is audited. An approver who is not told is the whole
+  // product failing quietly, so "skip this one and move on" must never be
+  // silent — a `continue` with nothing written is how every DM in production
+  // went missing without a trace (ZUR-35).
   for (const email of eligibleApproverEmails(approval)) {
     const lookup = await callSlackApi<{ user: { id: string } }>(
       integration.bot_token,
       "users.lookupByEmail",
       { email },
     );
-    if (!lookup.ok || !lookup.user?.id) continue;
+    if (!lookup.ok || !lookup.user?.id) {
+      audit(
+        approval.org_id,
+        "slack_dm_failed",
+        { step: "users.lookupByEmail", email, error: lookup.ok ? "no user id" : lookup.error },
+        approval.id,
+      );
+      continue;
+    }
     const opened = await callSlackApi<{ channel: { id: string } }>(
       integration.bot_token,
       "conversations.open",
       { users: lookup.user.id },
     );
-    if (!opened.ok || !opened.channel?.id) continue;
-    await callSlackApi(integration.bot_token, "chat.postMessage", {
+    if (!opened.ok || !opened.channel?.id) {
+      audit(
+        approval.org_id,
+        "slack_dm_failed",
+        { step: "conversations.open", email, error: opened.ok ? "no channel id" : opened.error },
+        approval.id,
+      );
+      continue;
+    }
+    const sent = await callSlackApi(integration.bot_token, "chat.postMessage", {
       channel: opened.channel.id,
       text: dm.text,
       blocks: dm.blocks,
     });
+    if (!sent.ok) {
+      audit(
+        approval.org_id,
+        "slack_dm_failed",
+        { step: "chat.postMessage", email, error: sent.error },
+        approval.id,
+      );
+    }
   }
 }
 

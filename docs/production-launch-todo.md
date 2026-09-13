@@ -237,8 +237,18 @@ trial mode (see above).
       compute — decide: (a) persistent volume + periodic backup/litestream,
       or (b) migrate to Postgres/Turso before real customer data lands
 - [ ] Set up automated backups regardless of choice
-- [ ] Confirm `data/` survives redeploys on the chosen platform (many PaaS
-      wipe the filesystem on every deploy — this will silently eat the DB)
+- [x] **`data/` does survive redeploys on Coolify.** Confirmed 2026-09-12
+      without shell access, from public evidence: `/v1/.well-known/jwks.json`
+      serves `kid: k_2026-09-10`, and that `k_<date>` format is only produced
+      by the branch of `getPlatformKey` that *writes* the row (an env-supplied
+      key would report `QUIRNA_SIGNING_KID`, default `"env"` —
+      `apps/api/src/config.ts`). Meanwhile `origin/production` is a merge from
+      2026-09-12 and the 2026-09-11 routes refactor is live, so at least one
+      redeploy happened after the key was written and the row survived it.
+      Worth re-checking if the service is ever recreated rather than
+      redeployed — note that `docker-compose.yml`'s `quirna-data` volume is
+      *not* what provides this, since Coolify builds from the Dockerfile
+      directly; the persistence comes from Coolify's own storage config
 - [ ] Load-test/verify SQLite write concurrency is fine at expected volume
       (single-writer; fine for early customers, revisit if concurrent
       writes from many orgs become a bottleneck)
@@ -266,10 +276,44 @@ Coolify API token can't read them back):
 - [x] `QUIRNA_GOOGLE_CLIENT_ID` — prod OAuth Client ID from a new Google
       Cloud project (`quirna`, project number `940250473275`); no client
       secret needed (see §5)
-- [x] `QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — new production Slack
-      app created via manifest (`docs/slack-app-manifest.json`), not the
-      old dev app (which was deleted in the process — recreating it for
-      local dev is Linear ZUR-16, low priority)
+- [ ] **`QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` are NOT set on the
+      running API** — this item was ticked on 2026-09-10 and that was wrong.
+      Proven 2026-09-12: `POST /v1/admin/slack-install-link` returns
+      `{"error":"QUIRNA_SLACK_CLIENT_ID is not configured"}`, which
+      `buildSlackInstallUrl` only throws when `config.slackClientId` is
+      empty. The production Slack app itself does exist (created via
+      `docs/slack-app-manifest.json`, app `A0C0W9UHUBD`) — it is the
+      deployed process that cannot see the credentials.
+
+      This is the real reason `/quirna` fails, ahead of any integration-row
+      problem: without the signing secret no signature can be verified, so
+      no Slack request can ever be accepted. Set all three in Coolify on
+      `quirna-api` and redeploy (Coolify does not reload env vars in place).
+- [ ] **`QUIRNA_API_URL` is NOT set on `quirna-dashboard`, so the Console
+      cannot reach the API at all.** Confirmed 2026-09-13: the HTML served by
+      `console.quirna.com` contains
+      `window.QUIRNA_API_URL = "http://127.0.0.1:3000"`, so every browser that
+      loads it tries to call the visitor's own machine and sign-in dies with
+      "NetworkError when attempting to fetch resource". Set
+      `QUIRNA_API_URL=https://api.quirna.com` on the dashboard service and
+      redeploy.
+
+      Root cause is a naming split worth fixing in code: `apps/site` reads
+      `QUIRNA_PUBLIC_API_URL` while `apps/dashboard` reads `QUIRNA_API_URL`
+      for the same concept. §1 above records setting the former on the site;
+      nobody set the latter on the Console. Both fall back to
+      `http://127.0.0.1:3000`, and `apps/dashboard/src/config.ts` even says in
+      a comment that "every real deployment needs this set" — while nothing
+      enforces it.
+
+      This is also why Google sign-in was never confirmed in production (§9):
+      it was never a Google problem. The Google client id *is* set correctly.
+- [ ] **Boot guard should refuse to start, or at least warn, when Slack is
+      half-configured.** `apps/api/src/boot-guard.ts` only checks the dev
+      flags, so the API boots happily with no Slack credentials and each
+      entry point then fails differently — a 404 that reads like "workspace
+      not connected", a 500, or an install link that errors. Any of those
+      sends you debugging the wrong layer, as it did here
 - [x] `QUIRNA_PUBLIC_URL` — `https://api.quirna.com`
 - [x] `QUIRNA_DASHBOARD_ORIGINS` — `https://console.quirna.com`
 - [x] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — set to `0`
@@ -306,16 +350,45 @@ Agreement is ever signed.
       minimum into "testing" with prospects added as test users) before
       inviting anyone outside your own org
 - [x] Slack app: production app created 2026-09-10 via manifest
-      (`docs/slack-app-manifest.json`), separate from the dev app. Still
-      **not distributed** beyond the one workspace it was installed to —
-      decide before onboarding other workspaces whether that's fine
-      (customers install it themselves via the same OAuth flow the dev app
-      used) or whether it needs Slack's App Directory / public
-      distribution review
-- [ ] Slack app's Event Subscriptions + Interactivity request URLs need to
-      be (re)confirmed once `api.quirna.com` has a real TLS cert — Slack's
-      URL-verification handshake fails against a self-signed one, and this
-      was still pending when the cert itself got stuck (see §1)
+      (`docs/slack-app-manifest.json`), separate from the dev app
+- [x] **Distribution decided 2026-09-12**: each customer installs via the
+      same OAuth flow (`POST /v1/admin/slack-install-link` issues a link
+      whose `state` carries the `org_id`). No App Directory submission —
+      see [`docs/adr/0015-slack-app-distribution.md`](./adr/0015-slack-app-distribution.md)
+      for what going public would require first
+- [x] The TLS blocker on (re)confirming the request URLs is **gone**.
+      Probed 2026-09-12 against `api.quirna.com` with a valid chain (no
+      `-k`): `/v1/slack/events` echoes a `url_verification` challenge (so
+      Slack's handshake will pass), `/v1/slack/interactive` 400s an
+      unsigned payload, `/v1/slack/command` 404s an unknown workspace,
+      `/v1/slack/oauth/callback` 400s without a `code`. All four match the
+      manifest
+- [x] **Manifest bug found and fixed 2026-09-12**: the `request_approval`
+      message shortcut is handled in `handleSlackInteractive` but was never
+      declared in `docs/slack-app-manifest.json`, so ADR-0006's third entry
+      point could not fire. The manifest now carries it — **the live app
+      still needs the shortcut added by hand** (Interactivity & Shortcuts),
+      since editing the file here changes nothing on Slack's side
+- [ ] Run `scripts/slack-prod-verify.sh` — confirms the four request URLs
+      in the Slack UI, adds the missing shortcut, and walks the whole smoke
+      test (three entry points, kind inference vs. `default_kind`, one
+      message rewritten per transition, approver DMs, and zero
+      approve/reject buttons anywhere). Linear ZUR-35
+- [ ] Install the test workspace through a **Quirna-issued link**
+      (`POST /v1/admin/slack-install-link`) before smoke-testing. Slack's own
+      "Reinstall to Workspace" button does **not** work: the callback requires
+      a `state` we issued (it carries the `org_id`), so Slack's button dead-ends
+      at "Missing code or state" and writes no integration row — after which
+      `/quirna` fails with Slack's generic "the app did not respond".
+      Confirmed 2026-09-12. The same link repairs a workspace registered by
+      hand through `POST /v1/admin/slack-integrations`, whose stale
+      `signing_secret` makes every signature check 401
+- [ ] **Connecting Slack is operator-only, so it is not self-serve** — ZUR-38.
+      The install link can only be issued with the operator admin token; there
+      is no dashboard route and no Console UI. Contradicts ADR-0013; the fix is
+      the same builder exposed under `/v1/dashboard/` for an org Admin
+- [ ] **No app icon** — @Quirna shows Slack's grey placeholder in every channel
+      card and approver DM. ZUR-39 (also covers site, Console and mobile)
 
 ## 6. Reliability gaps found in the code
 
@@ -378,5 +451,6 @@ Agreement is ever signed.
 - [ ] Create an approval via the SDK/CLI against the deployed API
 - [ ] Receive the push on a real device (not Expo Go / simulator)
 - [ ] Approve with biometrics, confirm the webhook actually lands
-- [ ] Confirm Slack flow end-to-end against the prod Slack app
+- [ ] Confirm Slack flow end-to-end against the prod Slack app —
+      `scripts/slack-prod-verify.sh` walks it (ZUR-35)
 - [ ] Confirm Google sign-in works for an external (non-test) Google account

@@ -278,7 +278,12 @@ test("OAuth callback surfaces a Slack-side error", async () => {
 
 // --- Message lifecycle: one message, updated in place --------------------
 
-type SlackApiCall = { method: string; body: Record<string, unknown> };
+type SlackApiCall = {
+  method: string;
+  body: Record<string, unknown>;
+  /** What we actually sent. Slack's older methods reject JSON — see ZUR-35. */
+  contentType: string;
+};
 
 function stubSlackWebApi(responses: Record<string, unknown> = {}) {
   const calls: SlackApiCall[] = [];
@@ -288,8 +293,17 @@ function stubSlackWebApi(responses: Record<string, unknown> = {}) {
     const match = /^https:\/\/slack\.com\/api\/([^/?]+)/.exec(url);
     if (match) {
       const method = match[1]!;
-      const body = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
-      calls.push({ method, body });
+      // Decode the body the way Slack would, from the content-type actually
+      // sent. This stub used to assume JSON, which is what hid ZUR-35:
+      // users.lookupByEmail answers `invalid_arguments` to a JSON body, and
+      // every approver DM in production was lost to it while tests passed.
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const contentType = headers["content-type"] ?? "";
+      const raw = (init?.body as string | undefined) ?? "";
+      const body = contentType.startsWith("application/json")
+        ? (JSON.parse(raw || "{}") as Record<string, unknown>)
+        : (Object.fromEntries(new URLSearchParams(raw)) as Record<string, unknown>);
+      calls.push({ method, body, contentType });
       const canned = responses[method] ?? { ok: true, ts: "1700000000.000100" };
       return new Response(JSON.stringify(canned), {
         headers: { "content-type": "application/json" },
@@ -372,11 +386,13 @@ test("notifySlack posts one card and stores it, then DMs eligible approvers", as
     expect(row?.channel_id).toBe("C1");
     expect(row?.message_ts).toBeTruthy();
 
-    expect(
-      calls.some(
-        (c) => c.method === "users.lookupByEmail" && c.body.email === "approver@bot-test.com",
-      ),
-    ).toBe(true);
+    const lookup = calls.find((c) => c.method === "users.lookupByEmail");
+    expect(lookup?.body.email).toBe("approver@bot-test.com");
+    // Slack's older methods, this one included, read only form-encoded
+    // arguments and answer `invalid_arguments` to JSON. Asserting the
+    // encoding is the whole point: a stub that accepted anything let the
+    // broken version ship and every approver DM vanish (ZUR-35).
+    expect(lookup?.contentType.startsWith("application/x-www-form-urlencoded")).toBe(true);
     const dm = calls.find((c) => c.method === "chat.postMessage" && c.body.channel === "DAPPROVER");
     expect(dm).toBeTruthy();
     expect(JSON.stringify(dm?.body)).not.toContain('action_id":"approve');

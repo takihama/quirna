@@ -1,5 +1,5 @@
 {
-  "_comment": "Slack App Manifest for the PRODUCTION Quirna Slack app (api.quirna.com). Created 2026-09-10 via https://api.slack.com/apps → Create New App → From a manifest. Scopes/URLs derived from apps/api/src/slack.ts (SLACK_OAUTH_SCOPES, and the routes registered in apps/api/src/routes.ts). Not a secret — Client ID/Secret/Signing Secret live only in quirna-api's Coolify env vars, never here.",
+  "_comment": "Slack App Manifest for the PRODUCTION Quirna Slack app (api.quirna.com). Created 2026-09-10 via https://api.slack.com/apps → Create New App → From a manifest. Scopes/URLs/shortcuts derived from apps/api/src/slack.ts (SLACK_OAUTH_SCOPES, the `request_approval` message_action handled in handleSlackInteractive) and the routes in apps/api/src/routes/slack.ts. The shortcut was missing here until 2026-09-12 (ZUR-35): the handler existed, the app never declared it, so the third entry point of ADR-0006 could not fire. Not a secret — Client ID/Secret/Signing Secret live only in quirna-api's Coolify env vars, never here.",
   "display_information": {
     "name": "Quirna",
     "description": "Create and manage Quirna approvals from Slack"
@@ -9,6 +9,14 @@
       "display_name": "Quirna",
       "always_online": true
     },
+    "shortcuts": [
+      {
+        "name": "Request approval",
+        "type": "message",
+        "callback_id": "request_approval",
+        "description": "Create a Quirna approval from this message"
+      }
+    ],
     "slash_commands": [
       {
         "command": "/quirna",
