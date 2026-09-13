@@ -51,7 +51,6 @@ function sanitize(value: OrgSettings): OrgSettings {
     ? [...new Set(value.environments.map((e) => String(e).trim()).filter(Boolean))].slice(0, 12)
     : [...DEFAULT_ORG_SETTINGS.environments];
   const expiry = Number(value.default_expiry_seconds);
-  const retention = Number(value.retention_months);
   return {
     environments: environments.length ? environments : [...DEFAULT_ORG_SETTINGS.environments],
     sso_only: bool(value.sso_only, DEFAULT_ORG_SETTINGS.sso_only),
@@ -68,14 +67,5 @@ function sanitize(value: OrgSettings): OrgSettings {
       value.critical_ignore_quiet,
       DEFAULT_ORG_SETTINGS.critical_ignore_quiet,
     ),
-    audit_export: bool(value.audit_export, DEFAULT_ORG_SETTINGS.audit_export),
-    retention_months:
-      Number.isFinite(retention) && retention > 0
-        ? Math.floor(retention)
-        : DEFAULT_ORG_SETTINGS.retention_months,
-    export_destination:
-      typeof value.export_destination === "string"
-        ? value.export_destination.trim().slice(0, 300)
-        : "",
   };
 }
