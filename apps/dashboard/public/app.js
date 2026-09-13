@@ -81,6 +81,8 @@ const store = {
   secret: null, // { title, token }
   toast: null,
   busy: false,
+  exportRange: defaultExportRange(),
+  exporting: false,
   login: {
     step: "email",
     method: "otp",
@@ -1020,6 +1022,7 @@ function settingsHtml() {
         toggle("critical_ignore_quiet"),
       ),
     ])}
+    ${exportGroupHtml(group, row)}
     ${group("Appearance", "Your account on this console.", [
       row(
         "Theme",
@@ -1028,6 +1031,53 @@ function settingsHtml() {
       ),
     ])}
   </div>`;
+}
+
+/** Last 30 days, as the date inputs want them. `to` is inclusive in the UI. */
+function defaultExportRange() {
+  const day = (d) => d.toISOString().slice(0, 10);
+  const now = new Date();
+  return { from: day(new Date(now.getTime() - 29 * 86400000)), to: day(now) };
+}
+
+/**
+ * Evidence export (ADR-0017). Admins and auditors only, like the API. Every
+ * plan downloads the record; only plans with `signed_export` get signatures,
+ * and the copy says which one this org gets rather than hiding the button.
+ */
+function exportGroupHtml(group, row) {
+  const o = store.overview ?? {};
+  const role = o.me?.role;
+  if (role !== "admin" && role !== "auditor") return "";
+  const signed = Boolean(o.plan?.limits?.signed_export);
+  const range = store.exportRange;
+  const busy = store.exporting ? "disabled" : "";
+  const dates = `<div class="export-dates">
+      <input type="date" class="export-date" data-export="from" value="${esc(range.from)}" max="${esc(range.to)}" aria-label="From" />
+      <span>to</span>
+      <input type="date" class="export-date" data-export="to" value="${esc(range.to)}" min="${esc(range.from)}" aria-label="To" />
+    </div>`;
+  const download = (format, label) =>
+    `<button type="button" class="btn-solid" data-act="export" data-arg="${format}" ${busy}>${esc(label)}</button>`;
+  return group(
+    "Evidence export",
+    "Every approval, decision and audit event in a range — up to 366 days per file.",
+    [
+      row("Range", "Requests created in these days, inclusive.", dates),
+      row(
+        signed ? "Signed evidence (JSON Lines)" : "Evidence (JSON Lines, unsigned)",
+        signed
+          ? "Signed with Quirna’s platform key. Anyone can check it against the public JWKS with verifyExport from @quirna/sdk."
+          : "The full record, without signatures. Signed, third-party-verifiable exports are included in Team.",
+        download("jsonl", "Download"),
+      ),
+      row(
+        "Spreadsheet (CSV)",
+        "One row per request, for reading. Not evidence: a CSV can be edited without a trace.",
+        download("csv", "Download"),
+      ),
+    ],
+  );
 }
 
 /* ----------------------------------------------------------- modal */
@@ -1576,6 +1626,42 @@ async function deleteRow(id) {
 }
 
 const actions = {
+  async export(format) {
+    const { from, to } = store.exportRange;
+    if (!from || !to || from > to) {
+      flash("Pick a start date before the end date", "error");
+      return;
+    }
+    store.exporting = true;
+    renderMain();
+    try {
+      const params = new URLSearchParams({ format, from, to });
+      const response = await fetch(`${API}/v1/dashboard/export?${params}`, {
+        headers: { authorization: `Bearer ${store.token}` },
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error ?? `Export failed (${response.status})`);
+      }
+      // Same name the API puts in content-disposition, which a cross-origin
+      // fetch cannot read without an expose-headers entry.
+      const filename = `quirna-evidence-${from}-to-${to}.${format}`;
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flash(`Downloaded ${filename}`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Export failed", "error");
+    } finally {
+      store.exporting = false;
+      renderMain();
+    }
+  },
   nav(arg) {
     store.area = arg;
     store.query = "";
@@ -1886,6 +1972,13 @@ root.addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
   handler(target.getAttribute("data-arg"));
+});
+
+root.addEventListener("change", (event) => {
+  const key = event.target.getAttribute?.("data-export");
+  if (!key) return;
+  store.exportRange = { ...store.exportRange, [key]: event.target.value };
+  renderMain();
 });
 
 root.addEventListener("input", (event) => {
