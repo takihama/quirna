@@ -592,9 +592,10 @@ test("dashboard: invites carry a name, role and several groups; settings persist
     }),
   );
   const { settings } = (await saved.json()) as {
-    settings: { remind_half: boolean; retention_months: number; escalation: string };
+    settings: { remind_half: boolean; retention_months?: number; escalation: string };
   };
   expect(settings.remind_half).toBe(false);
-  expect(settings.retention_months).toBe(84);
+  // Retention is unlimited by design (ZUR-23); the old key is dropped, not stored.
+  expect(settings.retention_months).toBeUndefined();
   expect(settings.escalation).toBe("nothing");
 });

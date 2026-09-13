@@ -156,7 +156,16 @@ What each setting does today:
 | `default_expiry_seconds` | Default "Expires after" for a new policy; API default when a policy is created without `timeout_seconds`. |
 | `remind_half` | The 10 s sweep in `apps/api/src/index.ts` re-pushes a pending request once it passes half of its window (`dueReminders()`, `reminded_at` column, audit `reminded`). |
 | `critical_ignore_quiet` | Stored. Critical pushes were already `priority: high`; quiet hours are a device-side notion. |
-| `sso_only`, `require_attested`, `escalation`, `audit_export`, `retention_months`, `export_destination` | **Stored only.** There is no IdP, attestation, escalation channel or export pipeline yet. They render as the canvas draws them so the org's intent is captured; wiring them is future work and must not be assumed to be enforced. |
+| `sso_only`, `require_attested`, `escalation` | **Stored only.** There is no IdP, attestation or escalation channel yet. They render as the canvas draws them so the org's intent is captured; wiring them is future work and must not be assumed to be enforced. |
+
+**Removed (ZUR-23):** `audit_export`, `export_destination` and `retention_months`
+were drawn on the canvas but read by nothing, and their copy promised a
+"signed" stream of decisions that are not signed. A toggle that lies is worse
+than a missing feature for an audit buyer, so they are gone rather than
+"stored only". Retention is unlimited on purpose — approval evidence is never
+deleted — so there is no retention setting to bring back; any limit belongs on
+export volume. Old stored documents still carry the keys; `sanitize` drops them
+on read, so no migration.
 
 `Theme` (Match system / Light / Dark) is per browser (`localStorage`), not an
 org setting — the canvas says "Applies to your account on this console only".
