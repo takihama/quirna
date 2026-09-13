@@ -289,6 +289,25 @@ Coolify API token can't read them back):
       problem: without the signing secret no signature can be verified, so
       no Slack request can ever be accepted. Set all three in Coolify on
       `quirna-api` and redeploy (Coolify does not reload env vars in place).
+- [ ] **`QUIRNA_API_URL` is NOT set on `quirna-dashboard`, so the Console
+      cannot reach the API at all.** Confirmed 2026-09-13: the HTML served by
+      `console.quirna.com` contains
+      `window.QUIRNA_API_URL = "http://127.0.0.1:3000"`, so every browser that
+      loads it tries to call the visitor's own machine and sign-in dies with
+      "NetworkError when attempting to fetch resource". Set
+      `QUIRNA_API_URL=https://api.quirna.com` on the dashboard service and
+      redeploy.
+
+      Root cause is a naming split worth fixing in code: `apps/site` reads
+      `QUIRNA_PUBLIC_API_URL` while `apps/dashboard` reads `QUIRNA_API_URL`
+      for the same concept. §1 above records setting the former on the site;
+      nobody set the latter on the Console. Both fall back to
+      `http://127.0.0.1:3000`, and `apps/dashboard/src/config.ts` even says in
+      a comment that "every real deployment needs this set" — while nothing
+      enforces it.
+
+      This is also why Google sign-in was never confirmed in production (§9):
+      it was never a Google problem. The Google client id *is* set correctly.
 - [ ] **Boot guard should refuse to start, or at least warn, when Slack is
       half-configured.** `apps/api/src/boot-guard.ts` only checks the dev
       flags, so the API boots happily with no Slack credentials and each
