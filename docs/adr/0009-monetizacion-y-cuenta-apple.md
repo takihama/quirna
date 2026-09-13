@@ -1,15 +1,24 @@
-# ADR-0009: Monetización — cobro fuera de la App Store, sin estructura hasta el primer ingreso
+# ADR-0009: Monetización — Polar como merchant of record, cobro fuera de la App Store
 
 ## Status
 
-accepted — 2026-09-10
+accepted — 2026-09-10. **Reescrito 2026-09-12 (ZUR-31).**
+
+Qué cambió respecto de la versión original:
+
+- **Se corrige un error de hecho.** La versión original descartaba Polar
+  afirmando que pagaba vía Stripe Connect y que Stripe no soporta Argentina.
+  Era una inferencia presentada como hecho, y es falsa. Polar es hoy el MoR
+  elegido — ver "Cobro" abajo.
+- **Se cae el plan en tres etapas** ("nada hasta el primer ingreso"). Se
+  construye y se lanza completo.
+- **Se agrega la escalera de precios**, que la versión original no tenía.
+
+Lo que no cambió: la app de iOS es gratis y no menciona precios, la compradora
+es la Organization, solo se firma el *Free Applications Agreement*, los
+entitlements viven server-side, y no hay LLC hasta que el volumen la justifique.
 
 ## Context
-
-Quirna necesita eventualmente cobrar, y la app de iOS necesita eventualmente
-publicarse. Hoy no hay ni un usuario: `apps/api` no tiene ningún concepto de
-`plan`, `quota` ni `billing`, y la app móvil no está publicada. Las decisiones
-se tomaron ahora para no cerrarse puertas, no para ejecutarlas ya.
 
 Tres preguntas se cruzan y conviene no mezclarlas:
 
@@ -39,9 +48,26 @@ compañeras de un servicio vendido directamente a organizaciones) — el mismo
 modelo de Linear, Slack o Vercel. **Apple no toca ese dinero y no hace falta
 IAP.**
 
-Stripe directo no es opción: **no opera con entidades argentinas**. Las dos
-salidas son una LLC en EE.UU. (que habilita Stripe) o un merchant of record
+Stripe **directo** no es opción: no opera con entidades argentinas. Eso deja
+dos salidas: una LLC en EE.UU. (que habilita Stripe) o un merchant of record
 que sí paga a Argentina.
+
+De los candidatos de MoR, **Polar es el único cuyo payout a Argentina se puede
+confirmar contra documentación oficial**:
+
+| Candidato | Payout a Argentina | Cómo lo sabemos |
+| --- | --- | --- |
+| **Polar** | sí | Usa Stripe Connect **Express** (~120 países), y Argentina figura explícitamente en su lista de países soportados — `polar.sh/docs/merchant-of-record/supported-countries`, verificado 2026-09-11 |
+| Paddle | sin confirmar | Su página de "200+ países" es de **compradores**, no de vendedores; la elegibilidad del seller pasa por KYC manual |
+| Lemon Squeezy | sin confirmar | Paga a 79 países por banco y 200+ por PayPal, sin confirmación para Argentina |
+
+> Que Polar use Stripe Connect **no** implica que herede las restricciones de
+> Stripe directo: Express tiene una cobertura de payouts mucho más amplia que
+> la de cuentas Stripe estándar. Confundir las dos cosas fue exactamente el
+> error de la versión original de este ADR.
+
+Las listas de países cambian. Sigue valiendo el consejo de reconfirmar en el
+onboarding, antes de construir encima.
 
 ### 3. Estructura
 
@@ -63,22 +89,68 @@ impuesto integrado. La exportación de servicios está exenta de IVA.
 
 ## Decision
 
-**App de iOS gratis, cobro en la web mediante merchant of record, y ninguna
-estructura fiscal ni societaria hasta que haya un primer ingreso real.**
+**App de iOS gratis, cobro en la web vía Polar como merchant of record,
+construido y lanzado completo, y ninguna estructura societaria hasta que el
+volumen la justifique.**
 
-En tres etapas:
+### Por qué se cae el plan en tres etapas
 
-| Etapa | Disparador | Qué se hace |
+La versión original escalonaba el trabajo: checkout "armado pero apagado" hasta
+el primer cobro, MoR recién con el primer cliente, LLC a los ~USD 2-3k/mes.
+
+Lo que justificaba esperar era **el costo fijo anual de la LLC**: tiene sentido
+no pagar USD 500-1.000/año con cero usuarios. Pero ese argumento es sobre la
+LLC, no sobre el cobro. Un merchant of record no tiene costo fijo — el plan
+Starter de Polar cobra sobre las ventas y nada cuando no hay ventas. Aplicarle
+a Polar el razonamiento que valía para la LLC fue arrastrar una restricción que
+no existía.
+
+Y esperar tiene su propio costo: sin checkout no hay self-serve, y sin
+self-serve no se produce la señal con la que [ADR-0013](./0013-gtm-self-serve-sin-icp.md)
+se comprometió a decidir el ICP. El tier Free es el instrumento de medición; un
+checkout apagado lo deja sin la mitad de los datos (quién convierte).
+
+**La única etapa que sobrevive es la LLC**, y sigue atada al mismo disparador:
+~USD 2-3k/mes recurrentes, o un cliente corporativo que exija contratar con una
+entidad de EE.UU.
+
+### La escalera de precios
+
+| | **Free** | **Team** |
 | --- | --- | --- |
-| **Hoy** | cero usuarios | App gratis, waitlist, checkout armado pero apagado. Cero ingresos, cero obligaciones. |
-| **Primeros clientes** | primer cobro | Merchant of record (Lemon Squeezy o Paddle) + monotributo cat. A con reducción por relación de dependencia. |
-| **Escala** | ~USD 2-3k/mes recurrentes, o un cliente corporativo que exija contratar con entidad de EE.UU. | LLC + Stripe, con contador. |
+| Precio | USD 0 | **USD 18 por Approver por mes** |
+| Approvers | 3 | ilimitados |
+| Kind Policies (además de la default) | 2 | ilimitadas |
+| Requests | 100 por ventana móvil de 30 días | ilimitadas |
+| Export firmado de evidencia | — | sí |
+| SSO obligatorio (`sso_only`) | — | sí |
 
-Sobre Apple: se paga el **Apple Developer Program ($99/año)** cuando se vaya a
-conectar el push con la API, no antes. Hasta ahí alcanza la cuenta gratis para
-UI y navegación. El titular es **persona física** (bundle id
-`com.takihama.quirna`) — la inscripción como organización requiere número
-D-U-N-S y demora semanas.
+Tres decisiones dentro de la escalera:
+
+- **Por Approver, nunca por request.** Cobrar por request le pone precio a usar
+  el producto: un cliente que duda antes de mandar una aprobación la aprueba a
+  mano en Slack, que es justo el comportamiento que Quirna existe para
+  reemplazar.
+- **Dos Kind Policies en Free, no una.** Con una sola al lado de la default
+  nunca se ve la feature en sí, que es *elegir* entre kind policies.
+- **Pasarse del límite no rompe nada.** Sobre el techo de requests la request
+  igual se crea: del otro lado hay un pipeline pausado, no una persona.
+  Auto-aprobar por encima del límite quedó rechazado de plano y no se
+  reconsidera — un producto de seguridad que falla *abierto* cuando alguien no
+  paga es el titular que termina con la empresa.
+
+USD 18 es una hipótesis para mover con datos, no una convicción. El detalle
+operativo (qué módulo decide, qué pasa en `past_due`, el guard de abuso a 10×)
+vive en [`docs/product-shape.md`](../product-shape.md) y en
+`apps/api/src/plans.ts`, que es el único lugar que responde "qué puede hacer
+esta org".
+
+### Apple
+
+Se paga el **Apple Developer Program ($99/año)** cuando se vaya a conectar el
+push con la API, no antes. Hasta ahí alcanza la cuenta gratis para UI y
+navegación. El titular es **persona física** (bundle id `com.takihama.quirna`)
+— la inscripción como organización requiere número D-U-N-S y demora semanas.
 
 Se firma únicamente el *Free Applications Agreement*. El *Paid Applications
 Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
@@ -89,27 +161,21 @@ Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
 - **Regla dura en `apps/mobile`**: la app de iOS no menciona precios, no tiene
   botón de suscripción y no linkea al checkout. Solo login. Romper esto es
   rechazo en App Review.
-- **Corrección (2026-09-11): Polar NO está descartado.** La versión original
-  de este ADR decía que Polar quedaba afuera porque "paga vía Stripe Connect,
-  que tampoco soporta payouts a Argentina". Eso era una inferencia, no un
-  hecho, y es falso: Polar usa Stripe Connect **Express**, cuya cobertura es
-  mucho más amplia (~120 países), y Argentina figura explícitamente en su
-  lista de países soportados
-  (https://polar.sh/docs/merchant-of-record/supported-countries, verificado
-  2026-09-11). De los tres candidatos es el único cuyo payout a Argentina se
-  puede confirmar contra documentación oficial: la página de "200+ países" de
-  Paddle es de **compradores**, no de vendedores, y la elegibilidad del seller
-  pasa por KYC manual; Lemon Squeezy paga a 79 países por banco y 200+ por
-  PayPal, sin confirmación para Argentina. Sigue valiendo el consejo de
-  verificar en el onboarding antes de construir encima — las listas cambian.
-- **El merchant of record cobra más** (~5% vs ~3% de Stripe) y eso es
-  deliberado: a cambio emite la factura al cliente y absorbe IVA/sales tax de
+- **El precio ahora es público**, porque self-serve lo exige
+  ([ADR-0013](./0013-gtm-self-serve-sin-icp.md)). Eso invierte lo que decía
+  ADR-0005, y el sitio tiene que mostrarlo.
+- **El merchant of record cobra más** (del orden de 4-5% vs ~3% de Stripe) y eso
+  es deliberado: a cambio emite la factura al cliente y absorbe IVA/sales tax de
   cada país, que es justo lo que un titular sin estructura no puede resolver.
-- **Nada que construir hoy en el código.** La única costura a respetar cuando
-  llegue: el entitlement vive server-side en la Organization (`plan`, `status`,
-  límites) y se chequea en `apps/api`, nunca en el cliente. Como todo ya está
-  scopeado por `org_id`, es un campo y un middleware. Si se esparcen chequeos
-  tipo `isPro` por la UI móvil, esto se vuelve caro.
+- **El entitlement vive server-side**, en la Organization (`plan`, `plan_status`,
+  límites), y se chequea en `apps/api` — nunca en el cliente. `plans.ts` es la
+  única costura; si se esparcen chequeos tipo `isPro` por la UI móvil o el
+  Console, esto se vuelve caro. La API reporta `plan` y `usage` en
+  `/v1/dashboard/overview` y `/v1/dashboard/plan` **solo para mostrar**.
+- **El primer ingreso dispara obligaciones fiscales reales**: monotributo cat. A
+  con reducción por relación de dependencia. Como ahora el checkout está vivo
+  desde el día uno, ese momento puede llegar sin aviso — conviene tener el alta
+  resuelta antes de abrir el registro, no después del primer cobro.
 - **Migrar del MoR a Stripe es molesto** (hay que rehacer las suscripciones
   activas) y se acepta a sabiendas: es un problema que solo aparece si el
   producto funciona.
@@ -120,8 +186,14 @@ Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
 ## Alternativas descartadas
 
 - **IAP de Apple**: 15-30% de comisión, y además obligaría a modelar la compra
-  por usuario individual cuando el que paga es la Organization. Innecesario:
-  la guideline 3.1.3 exime a este modelo.
+  por usuario individual cuando la que paga es la Organization. Innecesario: la
+  guideline 3.1.3 exime a este modelo.
 - **LLC desde el día cero**: USD 500-1.000/año de costo fijo con cero usuarios,
   y no evita declarar en Argentina. Es infraestructura de cobro, no un escudo.
 - **Stripe directo**: imposible con entidad argentina.
+- **Paddle / Lemon Squeezy**: ninguno de los dos permite confirmar el payout a
+  Argentina contra documentación pública (ver la tabla en "Cobro"). Quedan como
+  alternativas si Polar falla en el KYC.
+- **Checkout apagado hasta el primer cliente**: era la decisión original. Se
+  revierte porque el argumento que la sostenía —costo fijo— no aplica a un MoR,
+  y porque sin checkout no se mide quién convierte.
