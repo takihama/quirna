@@ -85,9 +85,6 @@ export type OrgSettings = {
   remind_half: boolean;
   require_attested: boolean;
   critical_ignore_quiet: boolean;
-  audit_export: boolean;
-  retention_months: number;
-  export_destination: string;
 };
 
 export const DEFAULT_ORG_SETTINGS: OrgSettings = {
@@ -98,9 +95,6 @@ export const DEFAULT_ORG_SETTINGS: OrgSettings = {
   remind_half: true,
   require_attested: false,
   critical_ignore_quiet: true,
-  audit_export: false,
-  retention_months: 24,
-  export_destination: "",
 };
 
 export type Approval = {

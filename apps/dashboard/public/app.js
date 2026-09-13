@@ -50,11 +50,6 @@ const SETTING_EXPIRIES = [
   [7200, "2 h"],
   [0, "No expiry"],
 ];
-const RETENTIONS = [
-  [12, "12 months"],
-  [24, "24 months"],
-  [84, "7 years"],
-];
 const ESCALATIONS = [
   ["nothing", "Nothing"],
   ["group_owner", "Group owner"],
@@ -1024,29 +1019,12 @@ function settingsHtml() {
         "Critical-tier requests always notify, even at night.",
         toggle("critical_ignore_quiet"),
       ),
-      row(
-        "Audit export",
-        "Streams a signed record of every decision to your security team.",
-        toggle("audit_export"),
-      ),
     ])}
     ${group("Appearance", "Your account on this console.", [
       row(
         "Theme",
         "Applies to your account on this console only.",
         choice("theme", THEMES, store.theme, "theme"),
-      ),
-    ])}
-    ${group("Audit", "Where the record lives and how long it stays.", [
-      row(
-        "Retention",
-        "How long signed decisions and their evidence are kept.",
-        choice("retention_months", RETENTIONS, s.retention_months),
-      ),
-      row(
-        "Export destination",
-        "Where signed audit records are streamed.",
-        value(s.export_destination || "Not configured"),
       ),
     ])}
   </div>`;
