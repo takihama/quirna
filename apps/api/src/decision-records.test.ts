@@ -52,7 +52,7 @@ function decisionsOf(approvalId: string): StoredDecision[] {
   return db
     .query(
       `SELECT id, user_id, decision, signed_payload, signature, kid
-       FROM decisions WHERE approval_id = ? ORDER BY created_at, id`,
+       FROM decisions WHERE approval_id = ? ORDER BY created_at, rowid`,
     )
     .all(approvalId) as StoredDecision[];
 }

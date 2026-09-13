@@ -18,6 +18,7 @@ import {
   upsertKindPolicy,
 } from "../admin";
 import { listForOrg } from "../approvals";
+import { audit } from "../audit";
 import {
   type AuthedUser,
   createInvite,
@@ -35,12 +36,24 @@ import {
   updateSystem,
 } from "../auth";
 import { type ApiKeyRow, db } from "../db";
+import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-export";
 import { error, json } from "../http/respond";
 import { nowIso } from "../ids";
 import { orgsForEmail } from "../orgs";
-import { checkLimit, getPlan, planNotice, requireFeature, usageSummary } from "../plans";
+import {
+  checkLimit,
+  getPlan,
+  hasFeature,
+  planNotice,
+  requireFeature,
+  usageSummary,
+} from "../plans";
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
+import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
+
+/** Evidence exports per org per hour (ADR-0017). Each one scans up to a year. */
+const EXPORTS_PER_HOUR = 10;
 
 /** Credentials older than this are flagged "rotate soon" in the console. */
 const ROTATE_AFTER_DAYS = 90;
@@ -89,6 +102,49 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
   if (req.method === "GET" && url.pathname === "/v1/dashboard/systems") {
     if (!perms.admin) return forbidden();
     return json({ systems: listSystems(orgId) });
+  }
+
+  /**
+   * Evidence export (ADR-0017). Admins and auditors only — it is the whole
+   * record in one file. Every plan gets it; only Team gets signatures.
+   */
+  if (req.method === "GET" && url.pathname === "/v1/dashboard/export") {
+    const role = session.user.role;
+    if (role !== "admin" && role !== "auditor") {
+      return error("only admins and auditors can export evidence", 403);
+    }
+    const format = url.searchParams.get("format") ?? "jsonl";
+    if (format !== "jsonl" && format !== "csv") {
+      return error("format must be jsonl or csv", 400);
+    }
+    const range = parseExportRange(url.searchParams.get("from"), url.searchParams.get("to"));
+    if ("error" in range) return error(range.error, range.status);
+    const limited = rateLimitOrError("export", orgId, EXPORTS_PER_HOUR, 3600_000);
+    if (limited) return limited;
+
+    const signed = format === "jsonl" && hasFeature(orgId, "signed_export");
+    const content =
+      format === "jsonl" ? buildJsonlExport(orgId, range, signed) : buildCsvExport(orgId, range);
+    audit(orgId, "exported", {
+      user_id: session.user.id,
+      format,
+      from: range.from,
+      to: range.to,
+      signed,
+    });
+    const day = (iso: string) => iso.slice(0, 10);
+    // `to` is exclusive; name the file by the last day it actually covers.
+    const lastDay = new Date(Date.parse(range.to) - 1).toISOString();
+    const filename = `quirna-evidence-${day(range.from)}-to-${day(lastDay)}.${format}`;
+    return new Response(content, {
+      headers: {
+        "content-type":
+          format === "jsonl" ? "application/x-ndjson; charset=utf-8" : "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="${filename}"`,
+        "x-quirna-export-signed": String(signed),
+        "cache-control": "no-store",
+      },
+    });
   }
 
   if (req.method === "GET" && url.pathname === "/v1/dashboard/settings") {
