@@ -81,10 +81,11 @@ export function smallestQuorum(paths: PolicyPath[]): number {
  * True when some path is fully satisfied by `approvedUserIds`. A user who is
  * in two groups of the same path counts toward both lines.
  */
-export function quorumReached(paths: PolicyPath[], approvedUserIds: string[]): boolean {
-  if (!approvedUserIds.length) return false;
+/** Index of the first quorum path the approvals satisfy, or -1 when none is. */
+export function satisfiedPathIndex(paths: PolicyPath[], approvedUserIds: string[]): number {
+  if (!approvedUserIds.length) return -1;
   const placeholders = approvedUserIds.map(() => "?").join(",");
-  return paths.some((path) =>
+  return paths.findIndex((path) =>
     path.every((line) => {
       const row = db
         .query(

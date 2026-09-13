@@ -436,6 +436,20 @@ CREATE TABLE IF NOT EXISTS waitlist (
       addColumn(database, "orgs", "requests_notice_at", "TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    // Signed decision records (ADR-0016, decision-records.ts). `signed_payload`
+    // is the exact canonical JSON that was signed, kept verbatim so the
+    // signature never depends on re-deriving it from rows that can change
+    // (a renamed policy, an edited email). `kid` names the platform key.
+    // Nullable only because SQLite cannot add NOT NULL columns to a filled
+    // table; every decision written after this migration is signed.
+    id: "016_decision_signatures",
+    up(database) {
+      addColumn(database, "decisions", "signed_payload", "TEXT");
+      addColumn(database, "decisions", "signature", "TEXT");
+      addColumn(database, "decisions", "kid", "TEXT");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

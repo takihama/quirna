@@ -13,6 +13,11 @@ import { validateCallbackUrl } from "./allowlist";
 import { audit } from "./audit";
 import { config } from "./config";
 import { type ApprovalRow, db, type UserRow } from "./db";
+import {
+  DECISION_RECORD_TYPE,
+  DECISION_RECORD_VERSION,
+  signDecisionRecord,
+} from "./decision-records";
 import { id, nowIso, sha256Hex } from "./ids";
 import { admitRequest, recordRequestOverLimit } from "./plans";
 import {
@@ -21,8 +26,8 @@ import {
   isEligible,
   parsePaths,
   pathGroupIds,
-  quorumReached,
   resolvePolicy,
+  satisfiedPathIndex,
   tierOf,
 } from "./policy";
 import { getOrgSettings } from "./settings";
@@ -495,36 +500,74 @@ export function applyDecision(
     .get(approvalId, user.id);
   if (existing) return { error: "already decided", status: 409 };
 
-  const decidedAt = nowIso();
-  db.query(
-    `INSERT INTO decisions (id, approval_id, user_id, decision, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(id("dec"), approvalId, user.id, decision, decidedAt);
-  audit(user.org_id, "decided", { decision, user_id: user.id }, approvalId);
+  // One transaction: the decision row, its signature, the audit event and the
+  // status change land together or not at all. A decision is never stored
+  // unsigned — if signing throws, nothing is written.
+  const becameTerminal = db.transaction((): boolean => {
+    const decisionId = id("dec");
+    const decidedAt = nowIso();
+    const paths = pathsOf(row);
 
-  let becameTerminal = false;
-  if (decision === "rejected") {
+    let outcome = "pending";
+    let satisfiedPath = -1;
+    if (decision === "rejected") {
+      outcome = "rejected";
+    } else {
+      const yeses = (
+        db
+          .query(`SELECT user_id FROM decisions WHERE approval_id = ? AND decision = 'approved'`)
+          .all(approvalId) as { user_id: string }[]
+      ).map((d) => d.user_id);
+      satisfiedPath = satisfiedPathIndex(paths, [...yeses, user.id]);
+      if (satisfiedPath !== -1) outcome = "approved";
+    }
+
+    const signed = signDecisionRecord({
+      type: DECISION_RECORD_TYPE,
+      v: DECISION_RECORD_VERSION,
+      decision_id: decisionId,
+      org_id: row.org_id,
+      approval_id: approvalId,
+      decision,
+      decided_at: decidedAt,
+      decided_by: { user_id: user.id, email: user.email },
+      request: {
+        kind: row.kind,
+        identifiers: JSON.parse(row.identifiers) as Identifiers,
+        message: row.message,
+        requester_id: row.requester_id,
+        environment: row.environment,
+        tier: row.tier,
+        created_at: row.created_at,
+      },
+      policy: { name: row.policy_name, paths },
+      outcome,
+      satisfied_path: satisfiedPath === -1 ? null : satisfiedPath,
+    });
+
+    db.query(
+      `INSERT INTO decisions (id, approval_id, user_id, decision, created_at, signed_payload, signature, kid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      decisionId,
+      approvalId,
+      user.id,
+      decision,
+      decidedAt,
+      signed.signed_payload,
+      signed.signature,
+      signed.kid,
+    );
+    audit(user.org_id, "decided", { decision, user_id: user.id }, approvalId);
+
+    if (outcome === "pending") return false;
     db.query(
       `UPDATE approval_requests
-       SET status = 'rejected', decided_at = ?, decided_by = ?, event_id = ?
+       SET status = ?, decided_at = ?, decided_by = ?, event_id = ?
        WHERE id = ? AND status = 'pending'`,
-    ).run(decidedAt, user.id, id("evt"), approvalId);
-    becameTerminal = true;
-  } else {
-    const yeses = (
-      db
-        .query(`SELECT user_id FROM decisions WHERE approval_id = ? AND decision = 'approved'`)
-        .all(approvalId) as { user_id: string }[]
-    ).map((d) => d.user_id);
-    if (quorumReached(pathsOf(row), yeses)) {
-      db.query(
-        `UPDATE approval_requests
-         SET status = 'approved', decided_at = ?, decided_by = ?, event_id = ?
-         WHERE id = ? AND status = 'pending'`,
-      ).run(decidedAt, user.id, id("evt"), approvalId);
-      becameTerminal = true;
-    }
-  }
+    ).run(outcome, decidedAt, user.id, id("evt"), approvalId);
+    return true;
+  })();
 
   const updated = db
     .query(`SELECT * FROM approval_requests WHERE id = ?`)
