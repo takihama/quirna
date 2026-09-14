@@ -64,10 +64,11 @@ goes through `audit()`, never only through a log line.
 
 ## Deferred
 
-- **Uptime monitoring.** Postponed to GTM. The vendor-free option found was a
-  scheduled GitHub Actions workflow against `/health`. The repo is private,
-  though, so a 5-minute cron (~8,600 billed minutes a month) would exceed the
-  free Actions minutes on its own. Revisit together with a vendor decision.
+- **Uptime monitoring.** Postponed to GTM. A scheduled GitHub Actions workflow
+  against `/health` was considered and **rejected**: GitHub Actions is not the
+  place for uptime monitoring here. The repo is private too, so a 5-minute cron
+  (~8,600 billed minutes a month) would exceed the free Actions minutes on its
+  own. Revisit at GTM together with a vendor decision.
 - **Mobile crash reporting.** The phone does not write to our stdout, so app
   crashes are invisible. A small `POST /client-errors` endpoint writing into
   these logs was considered and deliberately not built yet.
