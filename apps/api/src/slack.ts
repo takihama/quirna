@@ -765,6 +765,62 @@ export function buildSlackInstallUrl(orgId: string, defaultKind: string): string
   return `https://slack.com/oauth/v2/authorize?${params.toString()}`;
 }
 
+/** One connected Slack workspace, as the Console shows it. */
+export type SlackWorkspaceView = {
+  team_id: string;
+  team_name: string;
+  /** Kind used when inference finds nothing to match (ADR-0006). */
+  default_kind: string;
+  connected_at: string;
+  /**
+   * False for a workspace registered by hand through
+   * `POST /v1/admin/slack-integrations`, which never got a bot token: the
+   * slash command still replies, but nothing else works. Reconnecting through
+   * an install link is the repair (ADR-0015).
+   */
+  can_post: boolean;
+};
+
+export type SlackConnection = {
+  /**
+   * False when this Quirna instance has no Slack app credentials, so there is
+   * no link to issue and the Console has nothing to offer.
+   */
+  configured: boolean;
+  workspaces: SlackWorkspaceView[];
+};
+
+/**
+ * What the Console needs to render "Connect Slack": whether we can issue a
+ * link at all, and which workspaces this org already has. The schema allows
+ * more than one workspace per Organization (`team_id` is what is unique), so
+ * this is a list.
+ */
+export function slackConnection(orgId: string): SlackConnection {
+  const rows = db
+    .query(
+      `SELECT team_id, team_name, default_kind, bot_token, created_at
+       FROM slack_integrations WHERE org_id = ? ORDER BY created_at ASC`,
+    )
+    .all(orgId) as {
+    team_id: string;
+    team_name: string;
+    default_kind: string;
+    bot_token: string;
+    created_at: string;
+  }[];
+  return {
+    configured: Boolean(config.slackClientId),
+    workspaces: rows.map((row) => ({
+      team_id: row.team_id,
+      team_name: row.team_name,
+      default_kind: row.default_kind,
+      connected_at: row.created_at,
+      can_post: Boolean(row.bot_token),
+    })),
+  };
+}
+
 type SlackOAuthAccessResponse =
   | { ok: true; team: { id: string; name: string }; access_token: string; bot_user_id: string }
   | { ok: false; error: string };

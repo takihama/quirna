@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { addMember, createGroup, createOrg, upsertKindPolicy } from "./admin";
+import { handle } from "./app";
 import { applyDecision, cancelApproval } from "./approvals";
 import { createInvite } from "./auth";
 import { db } from "./db";
@@ -839,4 +840,141 @@ test("interactive: a bad signature is rejected", async () => {
     ),
   );
   expect(res.status).toBe(401);
+});
+
+// --- Connecting a workspace from the Console (ZUR-38, ADR-0015) ----------
+
+/** Signs in as `email` and returns headers for the dashboard endpoints. */
+async function session(orgId: string, email: string) {
+  process.env.QUIRNA_DEV_OTP = "1";
+  const requested = await handle(
+    new Request("http://quirna.test/v1/auth/otp/request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, org_id: orgId }),
+    }),
+  );
+  const { dev_otp } = (await requested.json()) as { dev_otp: string };
+  const verified = await handle(
+    new Request("http://quirna.test/v1/auth/otp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, code: dev_otp }),
+    }),
+  );
+  const { token } = (await verified.json()) as { token: string };
+  return { authorization: `Bearer ${token}`, "content-type": "application/json" };
+}
+
+function installLink(headers: Record<string, string>, body: Record<string, unknown> = {}) {
+  return handle(
+    new Request("http://quirna.test/v1/dashboard/slack/install-link", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+test("dashboard: an admin issues an install link for their own org", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Self Serve Org");
+  createInvite(org.id, "admin@self-serve.test", { role: "admin" });
+  const headers = await session(org.id, "admin@self-serve.test");
+
+  const res = await installLink(headers);
+  expect(res.status).toBe(200);
+  const { url } = (await res.json()) as { url: string };
+  expect(url).toStartWith("https://slack.com/oauth/v2/authorize?");
+
+  // The org comes from the session, never from the body: that is the whole
+  // difference from the operator endpoint.
+  const state = new URL(url).searchParams.get("state");
+  const row = db
+    .query(`SELECT org_id, default_kind FROM slack_install_states WHERE id = ?`)
+    .get(state) as { org_id: string; default_kind: string } | undefined;
+  expect(row?.org_id).toBe(org.id);
+  expect(row?.default_kind).toBe("slack.request");
+});
+
+test("dashboard: the install link ignores an org_id in the body", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const mine = createOrg("Mine");
+  const theirs = createOrg("Theirs");
+  createInvite(mine.id, "admin@mine.test", { role: "admin" });
+  const headers = await session(mine.id, "admin@mine.test");
+
+  const res = await installLink(headers, { org_id: theirs.id, default_kind: "deploy" });
+  const { url } = (await res.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state");
+  const row = db
+    .query(`SELECT org_id, default_kind FROM slack_install_states WHERE id = ?`)
+    .get(state) as { org_id: string; default_kind: string } | undefined;
+  expect(row?.org_id).toBe(mine.id);
+  expect(row?.default_kind).toBe("deploy");
+});
+
+test("dashboard: only admins may connect Slack", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Roles Org");
+  createInvite(org.id, "approver@roles.test", { role: "approver" });
+  const headers = await session(org.id, "approver@roles.test");
+
+  const res = await installLink(headers);
+  expect(res.status).toBe(403);
+
+  const anonymous = await installLink({ "content-type": "application/json" });
+  expect(anonymous.status).toBe(401);
+});
+
+test("dashboard: without Slack credentials the Console is told, not handed an error", async () => {
+  const org = createOrg("Unconfigured Org");
+  createInvite(org.id, "admin@unconfigured.test", { role: "admin" });
+  const headers = await session(org.id, "admin@unconfigured.test");
+
+  const res = await installLink(headers);
+  expect(res.status).toBe(503);
+
+  const overview = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers }),
+  );
+  const { slack } = (await overview.json()) as { slack: { configured: boolean } };
+  expect(slack.configured).toBe(false);
+});
+
+test("overview: connected workspaces are listed for admins and hidden from everyone else", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Connected Org");
+  createInvite(org.id, "admin@connected.test", { role: "admin" });
+  createInvite(org.id, "viewer@connected.test", { role: "viewer" });
+  registerSlackIntegration(
+    org.id,
+    "TCONNECTED",
+    "",
+    "slack.request",
+    "Connected WS",
+    "xoxb-1",
+    "U0",
+  );
+  // A workspace registered by hand, before OAuth existed: no bot token.
+  registerSlackIntegration(org.id, "TMANUAL", "old-secret", "slack.request", "Manual WS");
+
+  const adminHeaders = await session(org.id, "admin@connected.test");
+  const res = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers: adminHeaders }),
+  );
+  const { slack } = (await res.json()) as {
+    slack: { configured: boolean; workspaces: { team_id: string; can_post: boolean }[] };
+  };
+  expect(slack.configured).toBe(true);
+  expect(slack.workspaces.map((w) => w.team_id).sort()).toEqual(["TCONNECTED", "TMANUAL"]);
+  expect(slack.workspaces.find((w) => w.team_id === "TCONNECTED")?.can_post).toBe(true);
+  expect(slack.workspaces.find((w) => w.team_id === "TMANUAL")?.can_post).toBe(false);
+
+  const viewerHeaders = await session(org.id, "viewer@connected.test");
+  const viewerRes = await handle(
+    new Request("http://quirna.test/v1/dashboard/overview", { headers: viewerHeaders }),
+  );
+  const viewer = (await viewerRes.json()) as { slack: unknown };
+  expect(viewer.slack).toBeNull();
 });
