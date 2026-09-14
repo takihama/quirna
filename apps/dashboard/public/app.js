@@ -380,6 +380,7 @@ function renderLogin() {
           ${l.error ? `<div class="login-error">${esc(l.error)}</div>` : ""}
           <button class="login-cta" type="submit" ${store.busy ? "disabled" : ""}>${esc(copy.cta)}</button>
         </div>
+        ${l.step === "signup" ? `<div class="login-legal">By creating an organization you agree to the <a href="https://quirna.com/terms" target="_blank" rel="noopener">Terms</a> and <a href="https://quirna.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</div>` : ""}
         ${l.step !== "email" ? `<button type="button" class="login-back" data-act="login-back">Use a different email</button>` : ""}
       </form>
     </div>

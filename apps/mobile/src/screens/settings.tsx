@@ -14,8 +14,8 @@ import { useAuth } from "@/utils/auth-context";
 import { type ThemePref, usePrefs, useTokens } from "@/utils/prefs";
 import { pushPermission, setPushEnabled } from "@/utils/push";
 
-const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://quirna.example/terms";
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "https://quirna.example/privacy";
+const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? "https://quirna.com/terms";
+const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "https://quirna.com/privacy";
 
 export function SettingsScreen() {
   const t = useTokens();

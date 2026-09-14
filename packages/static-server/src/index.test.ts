@@ -11,6 +11,7 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "quirna-static-"));
   writeFileSync(join(root, "index.html"), "<html><head></head><body>hi</body></html>");
   writeFileSync(join(root, "app.js"), "console.log(1);");
+  writeFileSync(join(root, "terms.html"), "<html><head></head><body>terms</body></html>");
   // A file next to (not under) the served directory: must never be reachable.
   writeFileSync(join(root, "..", "quirna-static-secret.txt"), "secret");
   handler = staticSite({
@@ -28,7 +29,7 @@ afterAll(() => {
 const get = (path: string) => handler(new Request(`http://site.test${path}`));
 
 test("serves index.html with the injected head on / and unknown paths", async () => {
-  for (const path of ["/", "/index.html", "/policies", "/nested/route"]) {
+  for (const path of ["/", "/index.html", "/policies", "/nested/route", "/terms.js"]) {
     const res = await get(path);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
@@ -64,4 +65,15 @@ test("resolveUnderRoot keeps paths inside root", () => {
   expect(resolveUnderRoot("/srv/public", "/a/../b.css")).toBe("/srv/public/b.css");
   expect(resolveUnderRoot("/srv/public", "/../etc/passwd")).toBeNull();
   expect(resolveUnderRoot("/srv/public", "/%zz")).toBeNull();
+});
+
+test("a clean URL serves the matching .html page as-is, without the injected head", async () => {
+  for (const path of ["/terms", "/terms/"]) {
+    const res = await get(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const html = await res.text();
+    expect(html).toContain("terms");
+    expect(html).not.toContain("QUIRNA_API_URL");
+  }
 });

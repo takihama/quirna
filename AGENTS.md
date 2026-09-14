@@ -16,6 +16,7 @@ Before changing product behavior, read:
 - [`docs/adr/0010-bun-native-http.md`](./docs/adr/0010-bun-native-http.md) — Bun.serve + in-house router, no web framework; when to revisit
 - [`docs/adr/0014-signed-evidence-export.md`](./docs/adr/0014-signed-evidence-export.md) — one platform key signs every export, `kid` on every record, retired keys stay in JWKS forever; records are never deleted
 - [`docs/adr/0018-observability-sin-proveedor.md`](./docs/adr/0018-observability-sin-proveedor.md) — no observability vendor before GTM: structured logs on stdout via `log.ts`, `audit()` is not the debug log; uptime and mobile crashes deferred
+- [`docs/adr/0019-legal-pages.md`](./docs/adr/0019-legal-pages.md) — Terms/Privacy on quirna.com; they describe what the code actually collects, so a new processor or retention change updates `privacy.html` in the same PR
 
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
 
