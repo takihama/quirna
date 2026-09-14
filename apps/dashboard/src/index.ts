@@ -6,6 +6,11 @@ import { config } from "./config";
 // gets the Google OAuth client id and the API origin injected as globals —
 // the only server config the page needs. app.js still lets a devtools
 // localStorage override win over this for dev/testing.
+//
+// Assets go out `no-cache` (the staticSite default): app.js and styles.css
+// carry no content hash, so a cached pair can skew — new CSS against old JS,
+// a combination that never shipped. The Console has few users and changes
+// often, so revalidating every load is the cheap side of that trade.
 
 const port = config.port;
 

@@ -11,7 +11,13 @@ export type StaticSiteOptions = {
   root: string;
   /** HTML appended just before `</head>` of index.html (e.g. a config script). */
   injectHead?: string;
-  /** `Cache-Control: public, max-age=N` on non-HTML files. 0 (default) sends no header. */
+  /**
+   * `Cache-Control: public, max-age=N` on non-HTML files. Omitted or 0 sends
+   * `no-cache`, which is the safe answer, not the absent one: with no header
+   * at all a CDN in front picks its own TTL. Cloudflare's default for static
+   * extensions is four hours, which is how a correct Console deploy stayed
+   * invisible and looked broken (ZUR-44). Cache deliberately or not at all.
+   */
   cacheAssetsSeconds?: number;
 };
 
@@ -35,10 +41,12 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
   const root = resolve(options.root);
   const indexPath = join(root, "index.html");
   const injectHead = options.injectHead ?? "";
-  const assetHeaders: Record<string, string> =
-    options.cacheAssetsSeconds && options.cacheAssetsSeconds > 0
-      ? { "cache-control": `public, max-age=${options.cacheAssetsSeconds}` }
-      : {};
+  const assetHeaders: Record<string, string> = {
+    "cache-control":
+      options.cacheAssetsSeconds && options.cacheAssetsSeconds > 0
+        ? `public, max-age=${options.cacheAssetsSeconds}`
+        : "no-cache",
+  };
 
   async function renderIndex(): Promise<Response> {
     const html = await Bun.file(indexPath).text();

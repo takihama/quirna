@@ -47,6 +47,15 @@ test("serves files under root with the asset cache header", async () => {
   expect(res.headers.get("cache-control")).toBe("public, max-age=300");
 });
 
+test("without cacheAssetsSeconds an asset is no-cache, never header-less", async () => {
+  // A missing header lets whatever CDN sits in front invent a TTL — Cloudflare
+  // picks four hours, which hid a correct Console deploy for an afternoon
+  // (ZUR-44). The default has to be an explicit answer.
+  const bare = staticSite({ root });
+  const res = await bare(new Request("http://site.test/app.js"));
+  expect(res.headers.get("cache-control")).toBe("no-cache");
+});
+
 test("a path that escapes root falls back to index instead of the file", async () => {
   for (const path of [
     "/../quirna-static-secret.txt",
