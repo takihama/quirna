@@ -34,7 +34,7 @@ Bun.serve({
     if (req.method === "POST" && url.pathname === "/hooks/quirna") {
       const raw = await req.text();
       try {
-        const body = await verifyCallback(raw, req.headers, API);
+        const body = await verifyCallback(raw, req.headers, API); // API: local dev server
         executeRefund(body);
         return Response.json({ ok: true });
       } catch (err) {

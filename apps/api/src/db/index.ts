@@ -14,6 +14,16 @@ db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA foreign_keys = ON;");
 migrate(db);
 
+/** For /health: can we still run a query against the database file? */
+export function databaseReachable(): boolean {
+  try {
+    db.query("SELECT 1").get();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 import type { UserRole } from "@quirna/shared";
 
 export type { UserRole };

@@ -15,6 +15,7 @@ Before changing product behavior, read:
 - [`docs/adr/0008-public-site.md`](./docs/adr/0008-public-site.md) — the public site (`apps/site`, quirna.com) follows its canvas; its walkthrough copy is deliberately not the real API; waitlist endpoint
 - [`docs/adr/0010-bun-native-http.md`](./docs/adr/0010-bun-native-http.md) — Bun.serve + in-house router, no web framework; when to revisit
 - [`docs/adr/0014-signed-evidence-export.md`](./docs/adr/0014-signed-evidence-export.md) — one platform key signs every export, `kid` on every record, retired keys stay in JWKS forever; records are never deleted
+- [`docs/adr/0018-observability-sin-proveedor.md`](./docs/adr/0018-observability-sin-proveedor.md) — no observability vendor before GTM: structured logs on stdout via `log.ts`, `audit()` is not the debug log; uptime and mobile crashes deferred
 
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
 

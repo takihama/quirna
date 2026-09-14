@@ -5,7 +5,10 @@
     "types": ["bun"],
     "paths": {
       "@/*": ["./src/*"],
-      "@/assets/*": ["./assets/*"]
+      "@/assets/*": ["./assets/*"],
+      // Reached through @quirna/shared, which re-exports the wire contract.
+      // Same reason as the root tsconfig: resolve to source, not to dist/.
+      "@quirna/sdk": ["../../packages/sdk/src/index.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]

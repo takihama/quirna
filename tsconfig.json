@@ -18,6 +18,13 @@
     "verbatimModuleSyntax": true,
     "noEmit": true,
 
+    // @quirna/sdk is published, so its package.json "types" points at the
+    // built dist/. In here we always want the source, with no build step in
+    // front of `bun run typecheck`.
+    "paths": {
+      "@quirna/sdk": ["./packages/sdk/src/index.ts"]
+    },
+
     // Best practices
     "strict": true,
     "skipLibCheck": true,
