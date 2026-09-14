@@ -1,4 +1,5 @@
 import { config } from "../config";
+import { databaseReachable } from "../db";
 import { clientIp, error, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { jwks } from "../keys";
@@ -7,9 +8,18 @@ import { joinWaitlist, notifyWaitlist } from "../waitlist";
 
 /** Unauthenticated endpoints: liveness, the webhook-verification JWKS, the site's waitlist. */
 export function registerPublicRoutes(router: Router): void {
-  router.get("/health", () => json({ ok: true }));
+  router.get("/health", () => health());
   router.get("/v1/.well-known/jwks.json", async () => json(await jwks()));
   router.post("/v1/waitlist", ({ req }) => waitlist(req));
+}
+
+/**
+ * Liveness for uptime checks. Touches SQLite so "process up, volume gone"
+ * reads as down instead of a cheerful 200.
+ */
+function health(): Response {
+  if (!databaseReachable()) return error("database unavailable", 503);
+  return json({ ok: true });
 }
 
 /**

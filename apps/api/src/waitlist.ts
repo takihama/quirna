@@ -5,6 +5,7 @@
 import { config } from "./config";
 import { db } from "./db";
 import { id, nowIso } from "./ids";
+import { log } from "./log";
 import { sendMail } from "./mail";
 
 export type WaitlistRow = {
@@ -99,8 +100,14 @@ export async function notifyWaitlist(entry: WaitlistRow): Promise<void> {
   const line = [entry.name || "(no name)", entry.email, entry.company || "(no company)"].join(
     " · ",
   );
-  if (config.isDev || !config.waitlistNotifyTo) {
-    console.log(`[quirna] Waitlist signup: ${line}`);
+  if (config.isDev) {
+    log.info("waitlist.signup", { waitlist_id: entry.id, entry: line });
+    return;
+  }
+  if (!config.waitlistNotifyTo) {
+    // Production without a forward address: the row is in the table; keep the
+    // prospect's email out of the container logs.
+    log.info("waitlist.signup", { waitlist_id: entry.id });
     return;
   }
   try {
@@ -118,6 +125,6 @@ export async function notifyWaitlist(entry: WaitlistRow): Promise<void> {
       ].join("\n"),
     });
   } catch (err) {
-    console.error(`[quirna] waitlist notification failed: ${(err as Error).message}`);
+    log.error("waitlist.notify_failed", { waitlist_id: entry.id, error: err });
   }
 }

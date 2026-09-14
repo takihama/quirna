@@ -3,6 +3,7 @@ import { audit } from "./audit";
 import { config } from "./config";
 import { db } from "./db";
 import { nowIso } from "./ids";
+import { log } from "./log";
 
 /**
  * The plan ladder, and the one place that answers "what may this org do".
@@ -404,9 +405,7 @@ async function emailRequestLimit(
     .filter((line, i, all) => line !== "" || i !== all.length - 1)
     .join("\n");
   if (config.isDev) {
-    console.log(
-      `[quirna] Plan limit reached for ${orgId} (${used}/${limit}); would email ${admins.join(", ") || "nobody"}`,
-    );
+    log.info("plans.limit_reached", { org_id: orgId, used, limit, would_email: admins });
     return;
   }
   const { sendMail } = await import("./mail");
@@ -420,7 +419,7 @@ async function emailRequestLimit(
     } catch (err) {
       // Best effort: the request is already created; a mail failure is ours to
       // log, never the caller's to see.
-      console.error(`[quirna] plan limit email to ${to} failed:`, err);
+      log.error("plans.limit_email_failed", { org_id: orgId, error: err });
     }
   }
 }

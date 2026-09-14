@@ -2,6 +2,7 @@ import { isUserRole, type UserRole } from "@quirna/shared";
 import { config } from "./config";
 import { type ApiKeyRow, db, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
+import { log } from "./log";
 import { orgsForEmail } from "./orgs";
 
 /** A system may hold this many active keys at once, so a rotate can overlap
@@ -368,7 +369,7 @@ export async function deliverOtp(
 ): Promise<{ mailed: boolean; dev_otp?: string }> {
   const code = issueOtp(orgId, email);
   if (config.printOtp) {
-    console.log(`[quirna] OTP for ${email} (${orgId}): ${code}`);
+    log.info("dev.otp", { email, org_id: orgId, code });
     return { mailed: false, dev_otp: code };
   }
   try {
@@ -394,7 +395,7 @@ export async function deliverEnrollLink(
   ).run(id("mag"), userId, sha256Hex(token), expires, nowIso());
   const link = `${config.appScheme}://login?token=${encodeURIComponent(token)}`;
   if (config.isDev) {
-    console.log(`[quirna] Enroll link for ${email}: ${link}`);
+    log.info("dev.enroll_link", { email, link });
     return { mailed: false, link };
   }
   try {

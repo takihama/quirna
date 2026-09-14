@@ -21,6 +21,29 @@ export const config = {
   get dbPath() {
     return this.isTest ? ":memory:" : (env.QUIRNA_DB_PATH ?? "data/quirna.sqlite");
   },
+  /**
+   * Minimum level written by `log.ts`: debug | info | warn | error | silent.
+   * Tests default to silent so `bun test` output stays readable.
+   */
+  get logLevel(): "debug" | "info" | "warn" | "error" | "silent" {
+    const value = env.QUIRNA_LOG_LEVEL;
+    if (
+      value === "debug" ||
+      value === "info" ||
+      value === "warn" ||
+      value === "error" ||
+      value === "silent"
+    ) {
+      return value;
+    }
+    return this.isTest ? "silent" : "info";
+  },
+  /** `json` (one object per line, for Coolify) or `pretty` (dev). Defaults by QUIRNA_DEV. */
+  get logFormat(): "json" | "pretty" {
+    const value = env.QUIRNA_LOG_FORMAT;
+    if (value === "json" || value === "pretty") return value;
+    return this.isDev ? "pretty" : "json";
+  },
   get adminToken() {
     return env.QUIRNA_ADMIN_TOKEN;
   },

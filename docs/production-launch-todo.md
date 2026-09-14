@@ -438,11 +438,16 @@ Agreement is ever signed.
 
 ## 8. Observability
 
-- [ ] No error tracking (Sentry or similar) wired into `apps/api` or
-      `apps/mobile` — you will be flying blind on prod crashes otherwise
-- [ ] No uptime monitoring on the API
-- [ ] Structured logging beyond the audit table — confirm the audit table
-      (`audit()`) is enough for debugging, or add real logs
+Decided in ADR-0018: no observability vendor before GTM.
+
+- [x] Structured logging beyond the audit table — `apps/api/src/log.ts`: JSON
+      lines on stdout (Coolify → api → Logs), one `http.request` line per
+      request with `request_id`, unexpected throws logged with stack. `audit()`
+      stays the business record, not the debugging log.
+- [ ] No error tracking (vendor) in `apps/api` or `apps/mobile` — deferred to
+      GTM. API errors are in the logs; mobile crashes are not visible yet.
+- [ ] No uptime monitoring on the API — deferred to GTM. `/health` now checks
+      SQLite and returns 503 when it can't query it, ready for a checker.
 
 ## 9. Pre-divulgación smoke test (do this last, end to end, against prod)
 
