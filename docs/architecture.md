@@ -107,8 +107,12 @@ another domain module; nothing below `routes/` imports `http/` or reads a `Reque
   and a line in `.env.example`.
 - **Time and ids.** `nowIso()` and `id("prefix")` from `ids.ts`; ISO strings in the DB, no
   `Date` objects in rows.
-- **Logging.** `console.log("[quirna] …")` for operator-facing lines (dev OTPs, enroll links,
-  webhook retries). No logging of secrets or full tokens; prefixes only.
+- **Logging.** `log.info|warn|error("area.event", { …fields })` from `log.ts`, never bare
+  `console.*` (ADR-0018). Snake_case field names, ids and counts only: no secrets, full tokens,
+  request bodies or Approval Request payloads. `app.ts` already logs every request with its
+  `request_id`; log in a domain module only what the request line cannot say (a failed
+  delivery, a limit reached). Logs are for the operator and can be lost — anything that is
+  evidence goes through `audit()`.
 
 ### 3.3 Database
 

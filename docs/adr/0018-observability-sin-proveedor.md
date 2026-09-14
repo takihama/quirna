@@ -1,0 +1,86 @@
+# ADR-0018: Observability before GTM is structured logs on stdout, no vendor
+
+## Status
+
+accepted — 2026-09-13
+
+## Context
+
+ZUR-12 (`docs/production-launch-todo.md` §8) lists three gaps: no error
+tracking in `apps/api` or `apps/mobile`, no uptime monitoring, and no
+technical logs beyond `audit()`. Until now the API wrote a handful of free-form
+`console.log` lines, and an exception thrown inside a handler was lost: no
+stack, no request to tie it to.
+
+Options weighed:
+
+- **Sentry** is the strongest for errors and crashes (Bun SDK, Expo/EAS
+  integration), but it only does that. It is one more vendor.
+- **PostHog** covers errors *and* product analytics (activation funnels, which
+  a self-serve GTM will want, ADR-0013). If Quirna ever has a single vendor for
+  this, it should be PostHog rather than Sentry. Weak spot: native crashes on
+  Expo need an extra plugin that its docs do not verify for Expo.
+- **No vendor**: structured logs on stdout, which Coolify already keeps per
+  container (ADR-0007).
+
+Daniel does not want another vendor before GTM. There are no users to measure
+yet, and crashes on a handful of internal phones can be reported by hand.
+
+## Decision
+
+**No observability vendor before GTM. The API writes structured logs to
+stdout, and that is the whole observability stack for now.**
+
+- `apps/api/src/log.ts`: `log.debug|info|warn|error("area.event", fields)`.
+  One JSON object per line in production (`ts`, `level`, `event`, fields), a
+  short human line in dev. `QUIRNA_LOG_LEVEL` (default `info`, tests `silent`)
+  and `QUIRNA_LOG_FORMAT` (default `pretty` with `QUIRNA_DEV=1`, else `json`).
+  No dependency (docs/architecture.md §7).
+- `app.ts` `handle` logs one `http.request` line per request (`request_id`,
+  method, path, status, duration), returns `x-request-id` (the caller's value
+  when it is short and safe, else a new `req_…`), and catches any unexpected
+  throw: `http.unhandled` with the stack, `{"error":"internal error"}` 500 to
+  the caller. `/health` 200s log at `debug` so periodic checks are not noise.
+- `index.ts` logs `unhandledRejection` (the `void` side effects: Slack, push,
+  webhooks) and keeps running. It logs `uncaughtException` and exits so
+  Coolify restarts the container. The 10-second timer loop is wrapped so one
+  failing tick is logged, not fatal.
+- `/health` runs `SELECT 1`. A process that is up with its SQLite volume gone
+  returns 503.
+
+### What never goes in a log line
+
+The query string, request bodies, Approval Request payloads, secrets and full
+tokens. Ids and counts only. Prospect emails from the waitlist stay out of
+production logs. Dev-only lines (OTP codes, enroll links) keep printing locally
+because `boot-guard.ts` already refuses those flags in production.
+
+### Logs are not the audit trail
+
+`audit()` stays the business record: what happened to an Organization's data,
+kept in SQLite, exported as evidence (ADR-0014, ADR-0017). Logs are for the
+operator and can be lost or rotated. Anything a customer or auditor may need
+goes through `audit()`, never only through a log line.
+
+## Deferred
+
+- **Uptime monitoring.** Postponed to GTM. The vendor-free option found was a
+  scheduled GitHub Actions workflow against `/health`. The repo is private,
+  though, so a 5-minute cron (~8,600 billed minutes a month) would exceed the
+  free Actions minutes on its own. Revisit together with a vendor decision.
+- **Mobile crash reporting.** The phone does not write to our stdout, so app
+  crashes are invisible. A small `POST /client-errors` endpoint writing into
+  these logs was considered and deliberately not built yet.
+- **Error tracking / product analytics vendor.** Revisit at GTM. PostHog is the
+  preferred candidate if one is added, for the reason above.
+- **`org_id` on the request line.** Only the handler knows it. Adding it means
+  request-scoped context (e.g. `AsyncLocalStorage`). Not needed yet.
+
+## Consequences
+
+- Debugging production is `Coolify → api → Logs`, filtering by `request_id`
+  or `event`. There are no alerts: someone has to look.
+- Every new log goes through `log.ts`. Bare `console.*` in `apps/api` is a
+  review comment (docs/architecture.md §3.2).
+- Coolify's log retention is the retention. If that becomes a problem before
+  GTM, ship stdout somewhere; the line format does not change.
