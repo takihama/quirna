@@ -1028,3 +1028,98 @@ test("command: the message picks the policy, not the installation's default kind
   expect(rows.map((r) => r.kind)).toEqual(["deploy", "rotate", "refund"]);
   expect(rows.map((r) => r.tier)).toEqual(["routine", "critical", "elevated"]);
 });
+
+test("dashboard: an admin disconnects a workspace, and it stops working", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Disconnect Org");
+  const group = createGroup(org.id, "ops");
+  const approver = createInvite(org.id, "approver@disconnect.test");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "slack.request", group.id, 1, true, 3600, "Slack request");
+  createInvite(org.id, "admin@disconnect.test", { role: "admin" });
+  registerSlackIntegration(org.id, "TGONE", SECRET, "slack.request", "Leaving WS", "xoxb-1", "U0");
+  const headers = await session(org.id, "admin@disconnect.test");
+
+  const { calls, restore } = stubSlackWebApi();
+  let res: Response;
+  try {
+    res = await handle(
+      new Request("http://quirna.test/v1/dashboard/slack/TGONE", { method: "DELETE", headers }),
+    );
+  } finally {
+    restore();
+  }
+  expect(res.status).toBe(200);
+  // The token is revoked with Slack, not just forgotten here.
+  expect(calls.some((c) => c.method === "auth.revoke")).toBe(true);
+  expect(db.query(`SELECT id FROM slack_integrations WHERE team_id = ?`).get("TGONE")).toBeNull();
+
+  // And the workspace can no longer create anything.
+  const after = await handleSlackCommand(
+    slackRequest({ team_id: "TGONE", user_id: "U1", channel_id: "C1", text: "deploy the api" }),
+  );
+  expect(after.status).toBe(404);
+});
+
+test("dashboard: disconnecting cannot reach another org's workspace", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const mine = createOrg("Mine D");
+  const theirs = createOrg("Theirs D");
+  createInvite(mine.id, "admin@mine-d.test", { role: "admin" });
+  registerSlackIntegration(theirs.id, "TTHEIRS", SECRET, "slack.request", "Theirs WS", "xoxb-2");
+  const headers = await session(mine.id, "admin@mine-d.test");
+
+  const res = await handle(
+    new Request("http://quirna.test/v1/dashboard/slack/TTHEIRS", { method: "DELETE", headers }),
+  );
+  expect(res.status).toBe(404);
+  expect(
+    db.query(`SELECT id FROM slack_integrations WHERE team_id = ?`).get("TTHEIRS"),
+  ).toBeTruthy();
+});
+
+test("dashboard: an approver may not disconnect a workspace", async () => {
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Roles D");
+  createInvite(org.id, "approver@roles-d.test", { role: "approver" });
+  registerSlackIntegration(org.id, "TROLES", SECRET, "slack.request", "Roles WS", "xoxb-3");
+  const headers = await session(org.id, "approver@roles-d.test");
+
+  const res = await handle(
+    new Request("http://quirna.test/v1/dashboard/slack/TROLES", { method: "DELETE", headers }),
+  );
+  expect(res.status).toBe(403);
+  expect(
+    db.query(`SELECT id FROM slack_integrations WHERE team_id = ?`).get("TROLES"),
+  ).toBeTruthy();
+});
+
+test("a workspace Slack already uninstalled can still be disconnected here", async () => {
+  // auth.revoke fails when the token is dead; the row must go anyway, or the
+  // org is stuck with a workspace it cannot remove.
+  process.env.QUIRNA_SLACK_CLIENT_ID = "client-123";
+  const org = createOrg("Dead Token Org");
+  createInvite(org.id, "admin@dead.test", { role: "admin" });
+  registerSlackIntegration(org.id, "TDEAD", SECRET, "slack.request", "Dead WS", "xoxb-dead");
+  const headers = await session(org.id, "admin@dead.test");
+
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.startsWith("https://slack.com/api/")) {
+      return new Response(JSON.stringify({ ok: false, error: "token_revoked" }), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return original(input, init);
+  }) as typeof fetch;
+  try {
+    const res = await handle(
+      new Request("http://quirna.test/v1/dashboard/slack/TDEAD", { method: "DELETE", headers }),
+    );
+    expect(res.status).toBe(200);
+  } finally {
+    globalThis.fetch = original;
+  }
+  expect(db.query(`SELECT id FROM slack_integrations WHERE team_id = ?`).get("TDEAD")).toBeNull();
+});

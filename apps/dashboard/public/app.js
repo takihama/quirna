@@ -1041,18 +1041,27 @@ function settingsHtml() {
  * them. Quirna issues the install link, which is why there is no plain
  * "Add to Slack" button here: the link carries this org in its OAuth state.
  */
+const SLACK_MARK = `<svg class="slack-mark" viewBox="0 0 122 122" aria-hidden="true" focusable="false">
+  <path fill="#E01E5A" d="M25.8 77c0 7.1-5.8 12.9-12.9 12.9S0 84.1 0 77s5.8-12.9 12.9-12.9h12.9V77zm6.5 0c0-7.1 5.8-12.9 12.9-12.9S58.1 69.9 58.1 77v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77z"/>
+  <path fill="#36C5F0" d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"/>
+  <path fill="#2EB67D" d="M96.3 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H96.3V45.2zm-6.4 0c0 7.1-5.8 12.9-12.9 12.9S64.1 52.3 64.1 45.2V12.9C64.1 5.8 69.9 0 77 0s12.9 5.8 12.9 12.9v32.3z"/>
+  <path fill="#ECB22E" d="M77 96.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V96.3H77zm0-6.4c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77z"/>
+</svg>`;
+
 function slackGroup(group, row, value) {
   const slack = store.overview?.slack;
   if (!slack) return "";
   const connect = (l, disabled) =>
-    `<button type="button" class="saction" data-act="slack-connect" ${disabled ? "disabled" : ""}>${esc(l)}</button>`;
+    `<button type="button" class="saction" data-act="slack-connect" ${disabled ? "disabled" : ""}>${SLACK_MARK}${esc(l)}</button>`;
+  const disconnect = (ws) =>
+    `<button type="button" class="saction is-quiet" data-act="slack-disconnect" data-arg="${attr({ team_id: ws.team_id, team_name: ws.team_name })}">Disconnect</button>`;
   const rows = slack.workspaces.map((ws) =>
     row(
       ws.team_name || ws.team_id,
       ws.can_post
         ? `Connected ${when(ws.connected_at)} · requests with nothing to infer from come in as ${ws.default_kind}.`
         : `Connected ${when(ws.connected_at)} without a bot token, so Quirna can’t post or update messages. Connect it again to repair it.`,
-      value(ws.team_id),
+      `<div class="srow-actions">${value(ws.team_id)}${disconnect(ws)}</div>`,
     ),
   );
   if (!slack.configured) {
@@ -1980,6 +1989,25 @@ const actions = {
         throw err;
       }
     });
+  },
+  "slack-disconnect"(arg) {
+    const { team_id, team_name } = JSON.parse(arg);
+    const name = team_name || team_id;
+    store.confirm = {
+      title: `Disconnect ${name}?`,
+      body: `/quirna and @quirna stop working in ${name} straight away, and requests already waiting there stop being updated in the channel — they keep running, and you decide them from the phone as usual. Reconnecting is the same button, but it needs a workspace owner to approve the install again.`,
+      cta: "Disconnect",
+      danger: true,
+      go: async () => {
+        await api(`/v1/dashboard/slack/${encodeURIComponent(team_id)}`, { method: "DELETE" });
+        store.confirm = null;
+        flash(`Disconnected ${name}`);
+        await reload();
+        renderConfirm();
+      },
+    };
+    renderContent();
+    renderConfirm();
   },
   async "setting-toggle"(arg) {
     const s = store.overview.settings;

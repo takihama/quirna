@@ -51,7 +51,7 @@ import {
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
-import { buildSlackInstallUrl, slackConnection } from "../slack";
+import { buildSlackInstallUrl, disconnectSlack, slackConnection } from "../slack";
 
 /** Evidence exports per org per hour (ADR-0017). Each one scans up to a year. */
 const EXPORTS_PER_HOUR = 10;
@@ -457,6 +457,14 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
     }
     const defaultKind = str("default_kind").trim() || "slack.request";
     return json({ url: buildSlackInstallUrl(orgId, defaultKind) });
+  }
+
+  /** Forget a workspace. Scoped by org, so one org cannot disconnect another's. */
+  const slackWorkspace = url.pathname.match(/^\/v1\/dashboard\/slack\/([^/]+)$/);
+  if (req.method === "DELETE" && slackWorkspace) {
+    const result = await disconnectSlack(orgId, slackWorkspace[1]!);
+    if ("error" in result) return error(result.error, result.status);
+    return json({ ok: true, team_name: result.team_name });
   }
 
   if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {

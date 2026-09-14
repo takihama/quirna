@@ -747,6 +747,36 @@ function consumeInstallState(stateId: string): { org_id: string; default_kind: s
 }
 
 /**
+ * Forgets a workspace: revokes the bot token with Slack, drops the
+ * integration row and any half-filled drafts from that workspace.
+ *
+ * `slack_messages` rows are deliberately kept. They map an Approval Request
+ * to the channel message that announced it, and that is part of the record of
+ * what happened — a disconnect is not a reason to lose it. Nothing reads them
+ * without an integration anyway (`updateSlackMessage` is a no-op once the row
+ * is gone), and reconnecting the same workspace makes them useful again.
+ */
+export async function disconnectSlack(
+  orgId: string,
+  teamId: string,
+): Promise<{ team_name: string } | { error: string; status: number }> {
+  const row = db
+    .query(`SELECT team_name, bot_token FROM slack_integrations WHERE org_id = ? AND team_id = ?`)
+    .get(orgId, teamId) as { team_name: string; bot_token: string } | undefined;
+  if (!row) return { error: "not found", status: 404 };
+
+  // Revoking is courtesy to the workspace, not a precondition: a token Slack
+  // already invalidated (an uninstall from their side) must not strand the row
+  // here with no way to remove it.
+  if (row.bot_token) await callSlackApi(row.bot_token, "auth.revoke", {});
+
+  db.query(`DELETE FROM slack_drafts WHERE team_id = ?`).run(teamId);
+  db.query(`DELETE FROM slack_integrations WHERE org_id = ? AND team_id = ?`).run(orgId, teamId);
+  audit(orgId, "slack_disconnected", { team_id: teamId });
+  return { team_name: row.team_name };
+}
+
+/**
  * Builds the "Add to Slack" URL for an org. `defaultKind` is the Kind every
  * request created via this workspace's `/quirna` command will use —
  * the org must already have a policy for it (`createApproval` fails closed
