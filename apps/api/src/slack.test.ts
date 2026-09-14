@@ -978,3 +978,53 @@ test("overview: connected workspaces are listed for admins and hidden from every
   const viewer = (await viewerRes.json()) as { slack: unknown };
   expect(viewer.slack).toBeNull();
 });
+
+// --- Kind inference through the slash command (ZUR-41, ADR-0006) ---------
+
+/**
+ * Production's three kind policies, whose tiers differ on purpose: the Slack
+ * card never shows the `kind`, so the tier is the only witness of which
+ * policy actually resolved. The installation's `default_kind` is `deploy`,
+ * so three requests that all came out routine would mean inference never ran
+ * — the bug ADR-0006 fixed.
+ */
+function seedInferenceOrg() {
+  const org = createOrg("Inference Org");
+  const group = createGroup(org.id, "ops");
+  const approver = createInvite(org.id, "approver@inference.test");
+  addMember(group.id, approver.userId);
+  upsertKindPolicy(org.id, "deploy", group.id, 1, true, 3600, "Deploy", "routine");
+  upsertKindPolicy(org.id, "rotate", group.id, 1, true, 3600, "Rotate credentials", "critical");
+  upsertKindPolicy(org.id, "refund", group.id, 1, true, 3600, "Refund", "elevated");
+  registerSlackIntegration(org.id, "TINFER", SECRET, "deploy", "Inference WS");
+  return org;
+}
+
+test("command: the message picks the policy, not the installation's default kind", async () => {
+  const org = seedInferenceOrg();
+  const send = (text: string) =>
+    handleSlackCommand(
+      slackRequest({
+        team_id: "TINFER",
+        user_id: "U1",
+        user_name: "dani",
+        channel_id: "C1",
+        text,
+      }),
+    );
+
+  for (const text of [
+    "deploy the api to production",
+    "rotate the database credentials",
+    "refund order 124",
+  ]) {
+    const res = await send(text);
+    expect(res.status).toBe(200);
+  }
+
+  const rows = db
+    .query(`SELECT kind, tier, message FROM approval_requests WHERE org_id = ? ORDER BY created_at`)
+    .all(org.id) as { kind: string; tier: string; message: string }[];
+  expect(rows.map((r) => r.kind)).toEqual(["deploy", "rotate", "refund"]);
+  expect(rows.map((r) => r.tier)).toEqual(["routine", "critical", "elevated"]);
+});
