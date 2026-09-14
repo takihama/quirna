@@ -51,6 +51,7 @@ import {
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
+import { buildSlackInstallUrl, slackConnection } from "../slack";
 
 /** Evidence exports per org per hour (ADR-0017). Each one scans up to a year. */
 const EXPORTS_PER_HOUR = 10;
@@ -445,6 +446,19 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
     return json({ ok: true });
   }
 
+  /**
+   * The org admin's own "Add to Slack" link. Same builder as the operator
+   * endpoint, but the org comes from the session instead of the body, which is
+   * the whole reason connecting Slack can be self-serve (ADR-0015, ZUR-38).
+   */
+  if (req.method === "POST" && url.pathname === "/v1/dashboard/slack/install-link") {
+    if (!slackConnection(orgId).configured) {
+      return error("Slack is not configured on this Quirna instance", 503);
+    }
+    const defaultKind = str("default_kind").trim() || "slack.request";
+    return json({ url: buildSlackInstallUrl(orgId, defaultKind) });
+  }
+
   if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {
     if (body.sso_only === true) {
       const sso = requireFeature(orgId, "sso");
@@ -687,6 +701,8 @@ function overview(
       ),
     })),
     systems: perms.admin ? listSystems(orgId) : [],
+    // Only admins may connect a workspace, so only they are told about one.
+    slack: perms.admin ? slackConnection(orgId) : null,
     settings: getOrgSettings(orgId),
     allowlist,
     plan: getPlan(orgId),

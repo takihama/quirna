@@ -374,8 +374,9 @@ Agreement is ever signed.
       test (three entry points, kind inference vs. `default_kind`, one
       message rewritten per transition, approver DMs, and zero
       approve/reject buttons anywhere). Linear ZUR-35
-- [ ] Install the test workspace through a **Quirna-issued link**
-      (`POST /v1/admin/slack-install-link`) before smoke-testing. Slack's own
+- [ ] Install the test workspace through a **Quirna-issued link** — the
+      Console's Settings → Slack → "Connect Slack", or
+      `POST /v1/admin/slack-install-link` — before smoke-testing. Slack's own
       "Reinstall to Workspace" button does **not** work: the callback requires
       a `state` we issued (it carries the `org_id`), so Slack's button dead-ends
       at "Missing code or state" and writes no integration row — after which
@@ -383,10 +384,11 @@ Agreement is ever signed.
       Confirmed 2026-09-12. The same link repairs a workspace registered by
       hand through `POST /v1/admin/slack-integrations`, whose stale
       `signing_secret` makes every signature check 401
-- [ ] **Connecting Slack is operator-only, so it is not self-serve** — ZUR-38.
-      The install link can only be issued with the operator admin token; there
-      is no dashboard route and no Console UI. Contradicts ADR-0013; the fix is
-      the same builder exposed under `/v1/dashboard/` for an org Admin
+- [x] **Connecting Slack is self-serve since 2026-09-13** — ZUR-38. An org
+      Admin issues their own install link from the Console (Settings → Slack →
+      "Connect Slack", `POST /v1/dashboard/slack/install-link`, `org_id` taken
+      from the session). The operator endpoint stays for support and for
+      seeding the canvas org
 - [ ] **No app icon** — @Quirna shows Slack's grey placeholder in every channel
       card and approver DM. ZUR-39 (also covers site, Console and mobile)
 

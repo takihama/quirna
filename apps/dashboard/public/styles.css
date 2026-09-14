@@ -914,6 +914,22 @@ input {
   color: rgba(var(--ink-rgb), 0.6);
 }
 
+.saction {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.saction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .export-dates {
   flex: none;
   display: flex;

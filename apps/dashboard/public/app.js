@@ -993,6 +993,7 @@ function settingsHtml() {
         toggle("sso_only"),
       ),
     ])}
+    ${slackGroup(group, row, value)}
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
       row(
         "Default expiry",
@@ -1031,6 +1032,54 @@ function settingsHtml() {
       ),
     ])}
   </div>`;
+}
+
+/**
+ * Connecting a Slack workspace, from the Console (ADR-0015). The API sends
+ * `slack: null` to anyone who is not an admin, so this renders nothing for
+ * them. Quirna issues the install link, which is why there is no plain
+ * "Add to Slack" button here: the link carries this org in its OAuth state.
+ */
+function slackGroup(group, row, value) {
+  const slack = store.overview?.slack;
+  if (!slack) return "";
+  const connect = (l, disabled) =>
+    `<button type="button" class="saction" data-act="slack-connect" ${disabled ? "disabled" : ""}>${esc(l)}</button>`;
+  const rows = slack.workspaces.map((ws) =>
+    row(
+      ws.team_name || ws.team_id,
+      ws.can_post
+        ? `Connected ${when(ws.connected_at)} · requests with nothing to infer from come in as ${ws.default_kind}.`
+        : `Connected ${when(ws.connected_at)} without a bot token, so Quirna can’t post or update messages. Connect it again to repair it.`,
+      value(ws.team_id),
+    ),
+  );
+  if (!slack.configured) {
+    rows.push(
+      row(
+        "Connect a workspace",
+        "This Quirna instance has no Slack app credentials configured.",
+        connect("Connect Slack", true),
+      ),
+    );
+  } else if (slack.workspaces.length) {
+    rows.push(
+      row(
+        "Connect another workspace",
+        "Each workspace is installed through a link Quirna issues for this organization.",
+        connect("Connect Slack", false),
+      ),
+    );
+  } else {
+    rows.push(
+      row(
+        "Connect a workspace",
+        "Opens Slack to install Quirna. Afterwards /quirna and @quirna create requests from any channel.",
+        connect("Connect Slack", false),
+      ),
+    );
+  }
+  return group("Slack", "Where people ask for approval.", rows);
 }
 
 /** Last 30 days, as the date inputs want them. `to` is inclusive in the UI. */
@@ -1915,6 +1964,21 @@ const actions = {
     store.form.paths = store.form.paths.filter((_, i) => i !== pi);
     store.openField = null;
     renderModal();
+  },
+  async "slack-connect"() {
+    // Opened before the await: a popup blocked by the browser is the one
+    // failure this flow cannot recover from.
+    const tab = window.open("", "_blank");
+    await withBusy(async () => {
+      try {
+        const { url } = await api("/v1/dashboard/slack/install-link", { method: "POST" });
+        if (tab) tab.location = url;
+        else window.location.href = url;
+      } catch (err) {
+        if (tab) tab.close();
+        throw err;
+      }
+    });
   },
   async "setting-toggle"(arg) {
     const s = store.overview.settings;

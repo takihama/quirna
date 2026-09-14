@@ -188,6 +188,7 @@ finish() {
 TOTAL_STAGES=9
 
 API="https://api.quirna.com"
+CONSOLE="https://console.quirna.com"
 
 # _ok / _bad print one result line.
 _ok()  { printf '  %s✓%s %-34s %s%s%s  %s\n' "$GREEN" "$RESET" "$1" "$DIM" "$2" "$RESET" "$3"; }
@@ -310,8 +311,14 @@ say "URL with no state of ours, so the callback stops at 'Missing code or state'
 say "and the integration row is never written. That is also exactly why the app"
 say "cannot be listed in the App Directory as-is — see ADR-0015."
 printf '\n'
-say "You need a link from the API instead. In ${BOLD}another terminal${RESET}, so the admin"
-say "token stays out of this terminal:"
+say "You need a link Quirna issued. Since ${BOLD}ZUR-38${RESET} you can issue it yourself,"
+say "signed in as an admin of the org the workspace should attach to:"
+printf '\n'
+step "${BOLD}$CONSOLE${RESET} → Settings → Slack → ${BOLD}Connect Slack${RESET}"
+printf '\n'
+say "If that card is not there yet, the deploy predates ZUR-38. Fall back to the"
+say "operator endpoint, in ${BOLD}another terminal${RESET} so the admin token stays out of"
+say "this one:"
 printf '\n'
 note "  read -rs ADMIN_TOKEN        # paste it; not echoed, not in history"
 note "  curl -s $API/v1/admin/orgs \\"
@@ -321,7 +328,7 @@ note "    -H \"authorization: Bearer \$ADMIN_TOKEN\" \\"
 note "    -H 'content-type: application/json' \\"
 note "    -d '{\"org_id\":\"...\"}' | jq -r .url"
 printf '\n'
-step "Open that URL and approve"
+step "Approve the install in Slack"
 step "You must land on ${BOLD}\"Quirna is connected to <workspace>\"${RESET}"
 note "Install links are single-use: 'expired or already used' means issue another."
 printf '\n'
@@ -361,7 +368,10 @@ say "request owns exactly ${BOLD}one${RESET} channel message, rewritten via chat
 say "every transition — the per-change detail goes in that message's thread."
 printf '\n'
 step "Approvers get a ${BOLD}DM${RESET} (users.lookupByEmail per eligible approver)"
-step "Approve from the phone or the Console → channel message is ${BOLD}rewritten${RESET}"
+step "Approve one → channel message is ${BOLD}rewritten${RESET}"
+note "   Not from the Console: it is configuration only and never decides"
+note "   (ADR-0002). Run ${BOLD}scripts/decide.sh${RESET} in another terminal, or use the"
+note "   phone app. Deciding needs no enrolled device, only eligibility."
 step "Reject another one → rewritten again, thread gets the detail"
 step "Cancel one as the requester → a distinct outcome from a rejection"
 note "   POST $API/v1/approvals/:id/cancel"
