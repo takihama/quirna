@@ -368,7 +368,10 @@ say "request owns exactly ${BOLD}one${RESET} channel message, rewritten via chat
 say "every transition — the per-change detail goes in that message's thread."
 printf '\n'
 step "Approvers get a ${BOLD}DM${RESET} (users.lookupByEmail per eligible approver)"
-step "Approve from the phone or the Console → channel message is ${BOLD}rewritten${RESET}"
+step "Approve one → channel message is ${BOLD}rewritten${RESET}"
+note "   Not from the Console: it is configuration only and never decides"
+note "   (ADR-0002). Run ${BOLD}scripts/decide.sh${RESET} in another terminal, or use the"
+note "   phone app. Deciding needs no enrolled device, only eligibility."
 step "Reject another one → rewritten again, thread gets the detail"
 step "Cancel one as the requester → a distinct outcome from a rejection"
 note "   POST $API/v1/approvals/:id/cancel"
