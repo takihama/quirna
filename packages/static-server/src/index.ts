@@ -57,8 +57,16 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
     const target = resolveUnderRoot(root, url.pathname);
     if (!target || target === indexPath) return renderIndex();
     const file = Bun.file(target);
-    if (!(await file.exists())) return renderIndex();
-    return new Response(file, { headers: assetHeaders });
+    if (await file.exists()) return new Response(file, { headers: assetHeaders });
+    // Clean URLs for standalone pages: /terms serves terms.html. Served as-is,
+    // without the injected head — those pages are plain documents.
+    const page = Bun.file(`${target}.html`);
+    if (!/\.[a-z0-9]+$/i.test(url.pathname) && (await page.exists())) {
+      return new Response(page, {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+      });
+    }
+    return renderIndex();
   };
 }
 

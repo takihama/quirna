@@ -405,9 +405,13 @@ Agreement is ever signed.
 
 ## 7. Legal & billing
 
-- [ ] Terms of Service — not found anywhere in this repo; confirm it lives
-      in the landing repo, or write one
-- [ ] Privacy Policy — same
+- [x] Terms of Service — `quirna.com/terms` (`apps/site/public/terms.html`),
+      ADR-0019. Names no person and no jurisdiction until there is an entity
+- [x] Privacy Policy — `quirna.com/privacy`, linked from the site footer, the
+      phone's Settings and the Console's signup step. Update it in the same PR
+      whenever collected data, processors or retention change
+- [ ] Lawyer review of both pages, plus provider identity and governing law,
+      before incorporating or opening public signup (ADR-0019)
 - [x] **Pricing is decided and public** — Free (3 Approvers, 2 Kind
       Policies, 100 requests / rolling 30d) and Team (USD 18 per Approver
       per month, unlimited, signed export, `sso_only`). Ladder lives in

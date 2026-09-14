@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy — Quirna</title>
+    <meta name="description" content="What Quirna collects, why, who processes it and how long it is kept." />
+    <meta name="theme-color" content="#F6F4F0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="/" aria-label="Quirna home">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+        </div>
+      </header>
+
+      <main class="legal">
+        <p class="eyebrow">Legal</p>
+        <h1>Privacy Policy</h1>
+        <p class="legal-date">Effective September 14, 2026</p>
+
+        <p>
+          This policy explains what information Quirna collects when you use the API, the Console,
+          the mobile app, the Slack app and this website, why we collect it, who helps us process it,
+          and how long we keep it. Words like “Service”, “Organization” and “Approval Request” mean
+          what they mean in our <a href="/terms">Terms of Service</a>.
+        </p>
+
+        <h2>1. Two roles</h2>
+        <ul>
+          <li>
+            <strong>For your Organization’s content</strong> (Approval Requests, decisions, the audit
+            record, the users and Policies admins set up), your Organization decides what goes in and
+            who can see it. We process that data on its behalf. If you are an approver, questions
+            about why your data is there go first to your Organization’s admins.
+          </li>
+          <li>
+            <strong>For our own purposes</strong> (running accounts, sign-in, security, billing, the
+            website and waitlist), we decide how the data is used, as described below.
+          </li>
+        </ul>
+
+        <h2>2. What we collect</h2>
+
+        <h3>Account and sign-in</h3>
+        <ul>
+          <li>Email address, name and role in an Organization.</li>
+          <li>The Organization’s name and plan.</li>
+          <li>
+            One-time sign-in codes, invite links and session tokens. We store only hashes of these,
+            and they expire.
+          </li>
+          <li>
+            If you sign in with Google: the email and name in the identity token Google gives us. We
+            do not get your Google password or access to your Google account.
+          </li>
+        </ul>
+
+        <h3>Approvals and the audit record</h3>
+        <ul>
+          <li>
+            What your systems send in an Approval Request: its kind, message, identifiers,
+            environment, requester and the callback URL.
+          </li>
+          <li>Each decision: who made it, what it was and when, with Quirna’s signature over that record.</li>
+          <li>
+            Audit events describing what happened to each request (created, notified, reminded,
+            decided, expired, exported) and to integrations such as Slack and webhook deliveries.
+          </li>
+        </ul>
+
+        <h3>Mobile app</h3>
+        <ul>
+          <li>A device record with a name and a push notification token, so approvals reach your phone.</li>
+          <li>
+            Face ID, Touch ID or your device passcode are checked by your phone’s operating system.
+            Quirna never receives biometric data.
+          </li>
+        </ul>
+
+        <h3>Slack</h3>
+        <ul>
+          <li>
+            When an Organization connects Slack: the workspace’s id and name, and the bot token Slack
+            issues.
+          </li>
+          <li>
+            When someone requests approval from Slack: their Slack user id and display name, the
+            channel, and the message text used for the request.
+          </li>
+        </ul>
+
+        <h3>Systems and API keys</h3>
+        <ul>
+          <li>Names, environments and allowed kinds you give your systems, and when their keys were last used.</li>
+          <li>We store hashes of API keys, not the keys themselves.</li>
+        </ul>
+
+        <h3>Website and waitlist</h3>
+        <ul>
+          <li>If you join the waitlist: your email, and optionally your name and company.</li>
+          <li>
+            This website sets no cookies and uses no analytics or advertising trackers. Its fonts load
+            from Google Fonts, which receives your IP address when the page loads.
+          </li>
+        </ul>
+
+        <h3>Technical data</h3>
+        <ul>
+          <li>
+            IP addresses are used in memory to rate-limit sign-in and public endpoints, and pass
+            through our network provider. Our own request logs record the path, status and timing of a
+            request, not its body, query string or your IP address.
+          </li>
+          <li>
+            The Console keeps your session and preferences in your browser’s local storage; Quirna
+            sets no cookies. The Console’s sign-in page loads Google’s sign-in script, which Google
+            may use to set its own cookies.
+          </li>
+        </ul>
+
+        <h2>3. How we use it</h2>
+        <ul>
+          <li>To provide the Service: route requests, notify approvers, record decisions, call your webhooks.</li>
+          <li>To sign you in and keep accounts, keys and records secure, and to prevent abuse.</li>
+          <li>To send service email: sign-in codes, invites and plan limit notices.</li>
+          <li>To answer you when you write to us, and to follow up on waitlist signups.</li>
+          <li>To meet legal obligations.</li>
+        </ul>
+        <p>
+          We do not sell personal data, use it for advertising, or use your Organization’s content to
+          train machine learning models.
+        </p>
+
+        <h2>4. Who processes it for us</h2>
+        <p>We share data only with the providers needed to run the Service:</p>
+        <div class="legal-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>What for</th>
+                <th>Data involved</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>UpCloud</td>
+                <td>Servers and storage (United States)</td>
+                <td>All Service data</td>
+              </tr>
+              <tr>
+                <td>Cloudflare</td>
+                <td>DNS, TLS and network protection</td>
+                <td>Traffic to our domains, including IP addresses</td>
+              </tr>
+              <tr>
+                <td>Resend</td>
+                <td>Sending email</td>
+                <td>Recipient address and message content</td>
+              </tr>
+              <tr>
+                <td>Expo, Apple and Google</td>
+                <td>Delivering push notifications</td>
+                <td>Push token and notification text</td>
+              </tr>
+              <tr>
+                <td>Slack</td>
+                <td>The Slack integration, when an Organization connects it</td>
+                <td>Messages and user ids in that workspace</td>
+              </tr>
+              <tr>
+                <td>Google</td>
+                <td>Sign in with Google, when you choose it; website fonts</td>
+                <td>Identity token; IP address</td>
+              </tr>
+              <tr>
+                <td>Polar</td>
+                <td>Payments, when paid plans are offered</td>
+                <td>Billing details you give Polar</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Webhook callbacks go to the URLs your Organization configures; what happens to the data
+          there is up to that Organization. We may also disclose data when the law requires it, or to
+          protect the Service and its users.
+        </p>
+
+        <h2>5. International transfers</h2>
+        <p>
+          The Service is hosted in the United States and some providers operate in other countries.
+          By using the Service, your data will be processed outside the country where you live.
+        </p>
+
+        <h2>6. How long we keep it</h2>
+        <ul>
+          <li>
+            <strong>Approval Requests, decisions and audit events are kept for as long as the
+            Organization exists.</strong> They are a tamper-evident record, and removing parts of it
+            would break that. Removing a user deletes their account, devices and sessions, but the
+            decisions they made stay in the record with their identity.
+          </li>
+          <li>Sign-in codes expire after 10 minutes; invites and enroll links after 7 days.</li>
+          <li>Sessions are deleted on sign-out or when they expire.</li>
+          <li>Waitlist entries are kept until you ask us to remove them.</li>
+          <li>
+            When an Organization is closed, we delete its data from the live Service. Copies can remain
+            in backups for a limited period before they are overwritten.
+          </li>
+        </ul>
+
+        <h2>7. Your choices and rights</h2>
+        <p>
+          Depending on where you live, you may have the right to access, correct, delete or export
+          your personal data, or to object to or restrict how we use it. Write to
+          <a href="mailto:hello@quirna.com">hello@quirna.com</a> and we will respond within 30 days.
+        </p>
+        <p>
+          For data inside an Organization, we will usually involve its admins, since they control it.
+          Deletion requests are limited by section 6: we can remove your account, but not rewrite
+          decisions already in an Organization’s record. You can also complain to your local data
+          protection authority.
+        </p>
+
+        <h2>8. Security</h2>
+        <p>
+          Traffic is encrypted in transit. Codes, session tokens and API keys are stored as hashes.
+          Decisions are signed so changes can be detected. Access to production is limited to the
+          people who operate the Service. No system is perfectly secure; if a breach affects your
+          data, we will tell you as the law requires.
+        </p>
+
+        <h2>9. Children</h2>
+        <p>The Service is for work use and is not directed at anyone under 18.</p>
+
+        <h2>10. Changes</h2>
+        <p>
+          We will update the date at the top when this policy changes, and tell admins by email or in
+          the Console before material changes take effect.
+        </p>
+
+        <h2>11. Contact</h2>
+        <p>
+          Privacy questions and requests: <a href="mailto:hello@quirna.com">hello@quirna.com</a>.
+        </p>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          © 2026 Quirna · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

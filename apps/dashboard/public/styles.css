@@ -1799,6 +1799,19 @@ input {
   color: var(--bad);
 }
 
+.login-legal {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(var(--ink-rgb), 0.55);
+}
+.login-legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .login-back {
   margin-top: 22px;
   width: 100%;
