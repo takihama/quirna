@@ -1,0 +1,74 @@
+# ADR-0020: Releasing @quirna/sdk with one button
+
+- Status: accepted
+- Date: 2026-09-14
+- Extends: ADR-0012 (publishing and the public mirror)
+- Issues: ZUR-34 (publish to npm), ZUR-37 (sync to the mirror)
+
+## Context
+
+ADR-0012 made `@quirna/sdk` publishable but left the release manual: copy
+`packages/sdk` into `quirna/quirna-node` by hand, then `npm publish` from a
+laptop. That laptop's npm token had expired, and the mirror was already one
+feature behind (`verifyExport` never reached it).
+
+Two constraints shape where publishing can happen:
+
+- npm checks that the publishing workflow's repository equals `repository.url`
+  in `package.json`, both for trusted publishing (OIDC) and for provenance.
+  That URL is the public mirror, so a publish from the private monorepo would
+  be rejected.
+- Provenance is not generated for private repositories at all.
+
+## Decision
+
+**The monorepo syncs and tags; the mirror publishes.**
+
+- `.github/workflows/sdk.yml` (monorepo) runs on every push to `main` touching
+  `packages/sdk/**` and copies the directory into `quirna/quirna-node` as a
+  snapshot commit `sync: packages/sdk@<sha>`. Never `git subtree split`: the
+  monorepo's history carries internal references.
+- The same workflow, run manually (`workflow_dispatch`), is the release button.
+  After syncing it tags the mirror `v<version>`. It refuses first if that
+  version is already on npm, or if it is run from a branch other than `main`.
+- `packages/sdk/.github/workflows/publish.yml` lives in the monorepo, is inert
+  there (GitHub only reads the root `.github`), and becomes the mirror's
+  workflow through the sync. On a `v*` tag it checks that the tag matches
+  `package.json` and publishes with `--provenance`.
+- The monorepo pushes to the mirror with a **deploy key** (secret
+  `QUIRNA_NODE_DEPLOY_KEY`, write access on that repo only), not a personal
+  token. It doesn't expire, it can't reach any other repo, and unlike
+  `GITHUB_TOKEN` its pushes do trigger the mirror's workflows.
+- npm auth is **trusted publishing**: no long-lived npm token anywhere. npm
+  only lets you configure a trusted publisher on a package that already exists,
+  so the first release uses a short-lived `NPM_TOKEN` secret on the mirror,
+  which is deleted once trusted publishing is configured.
+
+**One release check, run on both sides.** `packages/sdk/scripts/release-check.sh`
+runs the tests, builds, packs the tarball, installs it into a bare Node project,
+imports it, and typechecks it with `moduleResolution: nodenext`. The monorepo
+runs it before tagging, the mirror before publishing. It also requires
+`VERSION` in `src/index.ts` to equal `package.json`, because `VERSION` is sent
+in the user-agent.
+
+## Consequences
+
+- Writing the check found a bug in 0.1.0 before it shipped. The emitted
+  `dist/index.d.ts` imported `"./types"` with no extension, which `nodenext`
+  can't resolve. A consumer got TS2834, or, with `skipLibCheck`, every wire
+  type silently became `any`. ADR-0012's consumer pass didn't catch it. The
+  fix isn't in `src/`: writing `"./types.js"` there would break Metro, which
+  reads the source through the `react-native` condition. Instead,
+  `scripts/fix-dts-extensions.ts` rewrites relative specifiers in `dist/*.d.ts`
+  after `tsc`. The check has a `@ts-expect-error` line that fails if the types
+  ever degrade to `any` again.
+- Editing the mirror directly is pointless: the next sync overwrites it.
+- A release is: bump `version` and `VERSION`, merge, press **Run workflow** on
+  *SDK* in Actions. Publishing itself shows up in the mirror's Actions tab.
+- One-time setup (first release only), outside the code:
+  1. The `quirna` organization on npmjs.com (free for public packages).
+  2. A granular npm token with publish rights, short expiry, as secret
+     `NPM_TOKEN` on `quirna/quirna-node`.
+  3. After the first publish: on npmjs.com, `@quirna/sdk` → Settings → Trusted
+     publisher → GitHub Actions, `quirna` / `quirna-node` / `publish.yml`.
+     Then delete the `NPM_TOKEN` secret and revoke the token.

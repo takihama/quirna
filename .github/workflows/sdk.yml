@@ -1,0 +1,113 @@
+name: SDK
+
+# Two jobs in one path, both ending at the public mirror quirna/quirna-node:
+#
+# - Every push to main that touches packages/sdk syncs the directory there, so
+#   the repo linked from npm never lags behind the source.
+# - "Run workflow" (workflow_dispatch) is the release button: it syncs, then
+#   tags the mirror v<package.json version>. That tag is what makes the
+#   mirror's own publish.yml publish to npm. See docs/adr/0020-sdk-release.md.
+#
+# To release: bump `version` in packages/sdk/package.json and `VERSION` in
+# src/index.ts, merge, then press the button on main.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/sdk/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A release and a sync racing each other would both commit to the mirror.
+concurrency:
+  group: sdk-mirror
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Release' || 'Sync' }} to quirna/quirna-node
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::releases are cut from main only (got $GITHUB_REF)"
+          exit 1
+
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Release check
+        run: packages/sdk/scripts/release-check.sh
+
+      - name: Resolve version
+        id: version
+        run: echo "version=$(node -p 'require("./packages/sdk/package.json").version')" >> "$GITHUB_OUTPUT"
+
+      # Fail before touching the mirror, with a message that says what to do.
+      - name: Version not yet published
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if npm view "@quirna/sdk@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::@quirna/sdk@$VERSION is already on npm. Bump version in packages/sdk/package.json and VERSION in src/index.ts, merge, and release again."
+            exit 1
+          fi
+
+      # Snapshot commits only, never `git subtree split`: monorepo history
+      # carries internal references (issue ids, session links).
+      - uses: actions/checkout@v5
+        with:
+          repository: quirna/quirna-node
+          ssh-key: ${{ secrets.QUIRNA_NODE_DEPLOY_KEY }}
+          path: mirror
+          fetch-depth: 0
+
+      - name: Copy packages/sdk into the mirror
+        run: |
+          rsync -a --delete \
+            --exclude .git --exclude node_modules --exclude dist --exclude '*.tgz' \
+            packages/sdk/ mirror/
+
+      - name: Commit and push
+        working-directory: mirror
+        env:
+          SHA: ${{ github.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "mirror already matches packages/sdk@${SHA::7}"
+          else
+            git commit -m "sync: packages/sdk@${SHA::7}"
+            git push origin HEAD:main
+          fi
+
+          if [ "$RELEASE" = "true" ]; then
+            if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+              echo "::error::tag v$VERSION already exists on quirna/quirna-node but the version is not on npm. Check that repo's Publish run; re-run it rather than re-tagging."
+              exit 1
+            fi
+            git tag -a "v$VERSION" -m "@quirna/sdk $VERSION"
+            # Pushed with the deploy key, not GITHUB_TOKEN, so it does
+            # trigger the mirror's publish workflow.
+            git push origin "v$VERSION"
+            echo "### Tagged v$VERSION — npm publish runs in https://github.com/quirna/quirna-node/actions" >> "$GITHUB_STEP_SUMMARY"
+          fi
