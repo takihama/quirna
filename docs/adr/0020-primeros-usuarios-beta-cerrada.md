@@ -118,6 +118,85 @@ sigue siendo un argumento válido, pero perdió la fecha límite que lo hacía
 urgente. **No se construye el pitch sobre compliance** — es la misma apuesta que
 ADR-0005 hizo y nunca cerró.
 
+### El otro eje: aprobaciones entre humanos
+
+Todo lo anterior mira agentes. La mitad del producto —y probablemente la mitad
+del mercado— es el flujo manual de siempre: alguien pide, otro autoriza. Pagos a
+proveedores, refunds, descuentos fuera de política, altas de permisos, cambios
+de límites, cambio de CBU/IBAN de un proveedor, publicación de algo. Es un
+mercado más viejo, más poblado y con presupuesto ya asignado.
+
+**Las cuatro familias que ya lo resuelven, y por dónde hacen agua:**
+
+| Familia | Ejemplos y precio | Dónde hace agua |
+| --- | --- | --- |
+| **Apps de aprobación en el chat** | Slack Workflow Builder (gratis), [Approveit](https://approveit.today/pricing) (~USD 850/mes Pro), [Kissflow](https://www.zite.com/blog/approval-workflow-software) (desde USD 1.500/mes), Zapier/Pipefy | La decisión ocurre **en la misma superficie que trae el pedido** — la más phishable — y el registro es un mensaje de chat, no evidencia |
+| **Accesos JIT / IAM** | [ConductorOne](https://www.conductorone.com/solutions/jit-access/) (~USD 30k/año), Opal, Lumos (~USD 36k/año), Teleport, StrongDM | Aprueban **acceso**, no acciones de negocio. Precio enterprise. Y casi todos terminan aprobando en Slack igual |
+| **Approvals embebidos en el sistema de registro** | [Modern Treasury approval rules](https://docs.moderntreasury.com/payments/docs/approval-rules-overview), Ramp/Brex, Coupa, Workday, core banking | Contexto perfecto, alcance nulo: solo funciona adentro de ese sistema. Una empresa con seis sistemas tiene seis flujos y ninguna evidencia unificada |
+| **Step-up / out-of-band auth** | [Duo Verified Push](https://duo.com/docs/authentication-methods-security-guide) (number matching), Okta Verify, Auth0 Guardian | Confirman **identidad** ("¿sos vos?"), no **contenido** ("¿qué estás autorizando?"). Ninguno deja evidencia firmada de la acción |
+
+**El hueco.** Ningún producto accesible combina las cuatro cosas a la vez:
+decisión fuera de la superficie que pide, en un dispositivo enrolado; quórum
+n-de-grupo con caminos alternativos (segregación de funciones de verdad); un
+registro firmado que un tercero verifica sin confiar en nosotros; y una API
+abierta a cualquier sistema en lugar de un vertical. Duo tiene el dispositivo y
+no el contenido. Approveit tiene el flujo y lo resuelve en el chat.
+ConductorOne tiene el quórum y cuesta treinta mil dólares. Modern Treasury tiene
+maker-checker y solo para sus propios pagos.
+
+**Las tres frases que ningún competidor puede decir** — y que son el pitch del
+caso humano:
+
+1. *La aprobación no ocurre donde ocurre el pedido.* Es la lección de Bybit y de
+   los fraudes BEC: si el atacante controla la superficie que te muestra qué
+   aprobar, tu aprobación es suya.
+2. *Tu auditor verifica el registro sin llamarnos.* Firma Ed25519, `kid` en cada
+   registro, JWKS público, manifiesto de completitud (ADR-0014, 0016, 0017).
+   Las familias 1 y 4 no tienen nada de esto.
+3. *Un solo registro para todos tus sistemas.* Es el argumento contra la familia
+   3, y es el único que crece con el cliente.
+
+**Y una que hay que decir con cuidado:** el pedido tiene que decir qué es.
+Citi/Revlon tuvo tres aprobadores mirando una pantalla que no mostraba el monto.
+El number matching de Duo resuelve la fatiga pero no el contenido: un número de
+seis dígitos no te dice qué estás autorizando.
+
+**Consecuencia sobre el precio, que corrige una conclusión anterior.** USD 18
+por Approver es **competitivo justamente en este eje**: diez aprobadores son USD
+180 al mes contra USD 850 de Approveit o USD 30.000 al año de ConductorOne. La
+escalera actual está diseñada, sin que lo hubiéramos dicho, **para el caso
+humano**. En el caso agente se rompe (uno o dos aprobadores, miles de requests).
+O sea: el modelo de precios que ya está en el código es una apuesta implícita
+por el segmento humano, y conviene saberlo antes de elegir el ICP.
+
+**Lo que este eje exige y el producto todavía no tiene**, y es la tensión más
+importante de todo este ADR: el comprador de ops/finanzas **no es técnico y no
+necesariamente va a instalar una app** para aprobar. También va a pedir
+delegación por ausencia y escalamiento por tiempo (`escalation` sigue siendo
+*stored only*). La primera parte choca de frente con la decisión de producto más
+fuerte que existe: **se decide solo en el teléfono, nunca en un botón de Slack**
+(ADR-0001, ADR-0006). Hay que decidirlo a conciencia —app obligatoria y se
+vende solo a quien la acepte, o una superficie de decisión firmada fuera del
+teléfono— y es un ADR nuevo, no un ajuste. Hasta que se decida, en el caso
+humano se vende a equipos que aceptan instalar la app.
+
+**Cómo se promociona este eje sin salir de stealth.** Este comprador no está en
+X. Tres caminos, ninguno público:
+
+- **Auditores y consultores de SOC 2 / ISO.** Ven el dolor veinte veces al año,
+  no venden software y ya están en la conversación donde alguien pregunta "¿cómo
+  pruebo esto?". Un solo partner que recomienda vale más que cualquier post.
+- **Fraude BEC y cambio de datos bancarios de proveedores.** Es el caso donde
+  una confirmación fuera de banda se paga sola (Arup, USD 25M) y no requiere
+  educar a nadie sobre agentes.
+- **Un documento, no un feed.** "Cómo probarle a tu auditor quién aprobó qué, sin
+  capturas de pantalla de Slack": se escribe una vez y se manda 1:1. Es el
+  equivalente honesto de contenido, sin divulgación.
+
+Este eje entra como **segmento B ampliado** (ya no solo fintech: cualquier
+equipo con plata o permisos en el medio) y compite por los mismos tres puestos
+de uso repetido que A y C.
+
 ## Decision
 
 ### 1. Los primeros diez usuarios se consiguen a mano, de a uno, sin publicar
@@ -263,6 +342,13 @@ Todas son de mensaje o de decisión, no de implementación.
    pérdida invalida todas las firmas emitidas, retroactivamente (ADR-0014)— sin
    copia. ZUR-20 existe; este ADR lo declara **bloqueante de la primera org que
    no sea nuestra**, no un pendiente de infra.
+
+## La bajada operativa
+
+El plan de distribución a doce meses —las cuatro capas, sus disparadores, el
+motion de expansión, las métricas de activación y el calendario de 90 días—
+vive en [`plan-distribucion.md`](../plan-distribucion.md). Este ADR decide; ese
+documento ejecuta y se actualiza sin necesidad de un ADR nuevo.
 
 ## Consequences
 
