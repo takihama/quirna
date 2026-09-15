@@ -178,6 +178,19 @@ demo se lleva la conversación y no queda dolor registrado.
 El guión de discovery, las búsquedas guardadas de X, las secuencias de DM y los
 criterios de descarte viven en el ticket de ejecución, no acá.
 
+**Lema de marca: _Nothing moves until someone says yes._** Elegido el
+2026-09-15. Funciona porque no es una promesa de marketing sino el
+comportamiento real del sistema: si nadie decide, la request expira — nunca se
+aprueba sola (ADR-0009 lo dejó como regla inviolable: un producto de seguridad
+que falla abierto es el titular que termina con la empresa). Es también la
+respuesta corta a Bybit y a Citi/Revlon, donde algo se movió sin que nadie
+mirara lo que estaba diciendo que sí.
+
+Matiz a cuidar al usarlo: una Condition puede auto-aprobar lo que no cruza el
+umbral, así que el lema habla de lo que importa, no de cada llamada. Cuando el
+interlocutor sea técnico, la frase que la sigue es "y vos decidís qué cuenta
+como que importa".
+
 ### 4. Beta cerrada con onboarding concierge
 
 TestFlight (iOS) y closed testing (Play). Los 12 testers que Play exige salen
