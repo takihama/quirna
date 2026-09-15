@@ -3,6 +3,10 @@
 ## Status
 
 accepted — 2026-09-12. **Supersedes [ADR-0005](./0005-gtm-strategy.md).**
+**Corregido por [ADR-0020](./0020-primeros-usuarios-beta-cerrada.md) — 2026-09-15:**
+self-serve sigue siendo la forma del producto, pero deja de ser el mecanismo de
+adquisición de los primeros usuarios, y el criterio de decisión de ICP ("30 orgs
+o 2026-12-31") se reemplaza por el de ADR-0020.
 
 ## Context
 
