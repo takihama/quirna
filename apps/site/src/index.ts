@@ -13,7 +13,10 @@ Bun.serve({
   hostname: "0.0.0.0",
   fetch: staticSite({
     root: join(import.meta.dir, "..", "public"),
-    injectHead: configScript({ QUIRNA_API_URL: config.apiUrl }),
+    injectHead: configScript({
+      QUIRNA_API_URL: config.apiUrl,
+      QUIRNA_CONSOLE_URL: config.consoleUrl,
+    }),
     cacheAssetsSeconds: 300,
   }),
 });

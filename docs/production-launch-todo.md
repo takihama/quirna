@@ -70,6 +70,9 @@ state of *this* provisioning run.
 - [x] `apps/site` deployed as `quirna-site` → `quirna.com` (root domain).
       `QUIRNA_PUBLIC_API_URL=https://api.quirna.com` set on it,
       `QUIRNA_SITE_ORIGINS=https://quirna.com` set on the API
+- [ ] `QUIRNA_CONSOLE_URL=https://console.quirna.com` on `quirna-site` — the
+      dark redesign (ADR-0022) links "Sign in" / "Start free" there; without
+      it the page falls back to `http://127.0.0.1:3001`
 - [x] DNS: A records for `api`, `console`, and root `quirna.com` created
       (DNS-only, not proxied — same as `coolify.quirna.com` was pre-cert)
 - [x] Real Let's Encrypt certs confirmed for all three domains (`api.`,

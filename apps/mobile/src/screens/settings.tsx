@@ -166,7 +166,7 @@ export function SettingsScreen() {
             borderRadius: 14,
             borderCurve: "continuous",
             borderWidth: 1,
-            borderColor: "rgba(142,43,28,.2)",
+            borderColor: "rgba(224,141,124,.3)",
             opacity: pressed ? 0.6 : 1,
           })}
         >

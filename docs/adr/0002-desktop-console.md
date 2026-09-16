@@ -9,7 +9,11 @@ forced onto `apps/api`. The phone (`apps/mobile`) was **not** changed — see
 
 ## Status
 
-accepted — 2026-09-06
+accepted — 2026-09-06. **Visuals revised 2026-09-16** by
+[ADR-0022](./0022-dark-redesign.md): the Console now follows
+`Quirna Desktop Dark New.dc.html` (dark palette, square corners, mono type,
+canvas copy). Everything below about models, endpoints and behaviour still
+stands; where the new canvas and this ADR disagreed, ADR-0022 says which won.
 
 ## Context
 

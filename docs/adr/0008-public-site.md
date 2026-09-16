@@ -2,7 +2,13 @@
 
 ## Status
 
-accepted — 2026-09-07
+accepted — 2026-09-07. **Revised 2026-09-16** by
+[ADR-0022](./0022-dark-redesign.md): the site now follows
+`Quirna Site Dark New.dc.html`. The waitlist form is gone from the page (both
+CTAs go to the Console, per ADR-0013); §3's endpoint stays in the API. §2
+still holds for the walkthrough, but the pricing table, the record note and
+two walkthrough facts now follow the code — see ADR-0022 §3. §4 ("light only")
+is superseded: the site is dark only.
 
 ## Context
 

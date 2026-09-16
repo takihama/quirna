@@ -22,7 +22,7 @@ export function pageMeta() {
     case "policies":
       return {
         title: "Policies",
-        sub: "Rules that decide when an action needs human approval, and who can give it.",
+        sub: "When an action needs a person, and who counts.",
         cta: "New policy",
         searchHint: "Search policies",
         tools: true,
@@ -30,7 +30,7 @@ export function pageMeta() {
     case "groups":
       return {
         title: "Groups",
-        sub: "Sets of people that policies resolve to when a request arrives.",
+        sub: "Who a policy can ask.",
         cta: "New group",
         searchHint: "Search groups",
         tools: true,
@@ -38,7 +38,7 @@ export function pageMeta() {
     case "users":
       return {
         title: "Users",
-        sub: "People who approve, and the systems allowed to ask them.",
+        sub: "People who sign, and the systems allowed to ask.",
         cta: people ? "Invite person" : "Register system",
         searchHint: people ? "Search people" : "Search systems",
         tools: true,
@@ -46,7 +46,7 @@ export function pageMeta() {
     default:
       return {
         title: "Settings",
-        sub: "Organization-wide configuration. Every change is written to the audit log.",
+        sub: "Every change here is logged.",
         cta: "",
         tools: false,
       };

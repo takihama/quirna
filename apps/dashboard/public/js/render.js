@@ -19,7 +19,8 @@ export function renderContent() {
 
 export function renderMain() {
   const el = document.getElementById("main");
-  if (el) el.innerHTML = `${headerHtml()}<div class="content" id="content"></div>`;
+  if (el)
+    el.innerHTML = `${headerHtml()}<div class="content" id="content"></div><div class="frame-note">Approvals are signed on the approver’s phone, never here.</div>`;
   renderContent();
 }
 

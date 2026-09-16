@@ -18,6 +18,8 @@ export function loginCopy() {
     return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
   if (l.step === "signup")
     return { headline: "Create your organization", sub: "You will be its first admin.", cta };
+  if (l.signup)
+    return { headline: "Create your Quirna account", sub: "Free for 3 approvers. No card.", cta };
   return { headline: "Sign in to Quirna", sub: "", cta };
 }
 
@@ -60,7 +62,7 @@ export function renderLogin() {
       </form>
     </div>
     <div class="login-right">
-      <div class="pitch">Nothing sensitive runs until a person says yes.</div>
+      <div class="pitch">Nothing moves until someone says yes.</div>
       <div class="sample">
         <div class="sample-top"><span class="d"></span><span class="t">Critical</span><span class="x">expires in 27m</span></div>
         <div class="sample-title">Withdraw 250,000 USDC</div>
@@ -69,7 +71,6 @@ export function renderLogin() {
         <div class="sample-row"><span class="ring done">✓</span>Alice Nakamura signed on her iPhone</div>
         <div class="sample-row"><span class="ring"></span>Waiting on one more approver</div>
       </div>
-      <div class="pitch-sub">You write the rules here. The decision is signed on someone's own device — and stays provable long after.</div>
     </div>
   </div>`;
 }

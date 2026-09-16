@@ -19,7 +19,7 @@ export function renderConfirm() {
         </div>
         <div class="confirm-actions">
           <button type="button" class="btn-ghost" data-act="copy" data-arg="${esc(s.token)}">Copy</button>
-          <button type="button" class="btn-solid" data-act="secret-close">I stored it</button>
+          <button type="button" class="btn-fill" data-act="secret-close">I stored it</button>
         </div>
       </div>
     </div>`;
@@ -39,7 +39,7 @@ export function renderConfirm() {
       </div>
       <div class="confirm-actions">
         <button type="button" class="btn-ghost" data-act="confirm-cancel">Cancel</button>
-        <button type="button" class="btn-solid ${c.danger ? "btn-danger" : ""}" data-act="confirm-go" ${store.busy ? "disabled" : ""}>${esc(c.cta)}</button>
+        <button type="button" class="btn-fill ${c.danger ? "btn-danger" : ""}" data-act="confirm-go" ${store.busy ? "disabled" : ""}>${esc(c.cta)}</button>
       </div>
     </div>
   </div>`;

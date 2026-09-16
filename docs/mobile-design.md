@@ -9,7 +9,12 @@ the approval payload. Domain words are in [`CONTEXT.md`](../CONTEXT.md).
 
 ## Status
 
-accepted — 2026-09-05
+accepted — 2026-09-05. **Visuals revised 2026-09-16** by
+[`adr/0022-dark-redesign.md`](./adr/0022-dark-redesign.md): the phone now
+follows `Approvals Dark New.dc.html`. The decide flow, data model and
+endpoints below are unchanged; the Launch screen is hold-to-unlock, the
+detail screen lost the "Identity verified" chip and the Approvals / Policy
+rows, and the dark palette changed. Deviations listed at the end still apply.
 
 ## Screens on the canvas → routes
 

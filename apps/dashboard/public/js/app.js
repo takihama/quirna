@@ -1,5 +1,5 @@
 /* Quirna console. Implements the Claude Design canvas
-   "Quirna Desktop.dc.html" against the real API. No build step and no
+   "Quirna Desktop Dark New.dc.html" against the real API (ADR-0022). No build step and no
    framework: state + render functions, event delegation on #root, ES modules
    the browser loads directly. See docs/adr/0002-desktop-console.md.
 

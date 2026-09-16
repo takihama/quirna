@@ -16,7 +16,8 @@ export function defaultExportRange() {
 export const store = {
   token: localStorage.getItem(KEYS.token) ?? "",
   email: localStorage.getItem(KEYS.email) ?? "",
-  theme: localStorage.getItem(KEYS.theme) ?? "system",
+  // The canvas is dark; "Match system" and "Light" stay available in Settings.
+  theme: localStorage.getItem(KEYS.theme) ?? "dark",
   overview: null,
   area: "policies",
   tab: "People",
@@ -36,6 +37,8 @@ export const store = {
   login: {
     step: "email",
     method: "otp",
+    // quirna.com's "Start free" lands here with ?signup=1: same flow, signup copy.
+    signup: /[?&]signup=1/.test(window.location.search),
     email: localStorage.getItem(KEYS.email) ?? "",
     orgs: [],
     orgId: "",

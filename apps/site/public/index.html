@@ -6,7 +6,7 @@
     <title>Quirna — Put a person in front of anything that matters.</title>
     <meta
       name="description"
-      content="Your system asks before it acts. Quirna reaches the right people on their own devices, captures the decision, and hands back a record you can prove."
+      content="Your system asks before it acts. The right people sign on their own phones. You get a record you can prove."
     />
     <meta property="og:title" content="Quirna" />
     <meta
@@ -14,165 +14,292 @@
       content="Put a person in front of anything that matters. Your system asks before it acts."
     />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#F6F4F0" />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="site" id="top">
-      <header class="top">
-        <div class="top-in">
-          <a class="brand" href="#top" data-action="home" aria-label="Quirna">
-            <span class="mark"><i></i></span>
-            <b>Quirna</b>
-          </a>
-          <div class="spacer"></div>
-          <button class="btn-solid" type="button" data-action="access">Join waitlist</button>
-        </div>
+    <div class="board" id="top">
+      <!-- The request's timeline, drawn as a rail down the left of the page. -->
+      <div class="rail" aria-hidden="true">
+        <div class="rail-fill" id="rail-fill"></div>
+        <div class="rail-ticks"></div>
+        <div class="rail-note" style="top: 144px">received</div>
+        <div class="rail-note" style="top: 444px">policy matched</div>
+        <div class="rail-glow"></div>
+        <div class="rail-mark"></div>
+        <div class="rail-note on" style="top: 594px">waiting · 1 of 2</div>
+        <div class="rail-note" style="top: 744px">signed</div>
+      </div>
+
+      <header class="nav">
+        <a class="brand" href="#top" data-action="home" aria-label="Quirna">
+          <span class="mark"><i></i></span>
+          <b>Quirna</b>
+        </a>
+        <nav class="nav-links">
+          <a href="#walkthrough">How it works</a>
+          <a href="#surfaces">Product</a>
+          <a href="#why">Why it matters</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <a class="nav-pricing" href="#pricing">Pricing</a>
+        <a class="btn-outline nav-signin" data-console href="#">Sign in</a>
       </header>
 
-      <main>
-        <section class="hero">
+      <section class="row hero" id="hero">
+        <div class="hero-side">
+          <div class="pending">
+            <span class="pending-dot" id="pending-dot"></span>
+            <span class="pending-label"
+              >Pending<span class="pending-id"> · req_4471</span></span
+            >
+          </div>
+          <div class="hero-count-wrap">
+            <div class="hero-count"><span class="amber">1</span><span class="dim"> of </span>2</div>
+            <div class="hero-count-sub">signatures ·<br />one still missing</div>
+          </div>
+        </div>
+
+        <div class="hero-main">
           <div class="hero-copy">
             <h1>Put a person in front of anything that matters.</h1>
             <p class="hero-sub">
-              Your system asks before it acts. Quirna reaches the right people on their own devices,
-              captures the decision, and hands back a record you can prove.
+              Your system asks before it acts. The right people sign on their own phones. You get a
+              record you can prove.
             </p>
-            <a class="hero-link" href="#walkthrough">See it end to end ↓</a>
+            <div class="hero-ctas">
+              <a class="btn-solid" data-console data-signup href="#">Start free</a>
+              <a class="hero-link" href="#walkthrough">How it works ↓</a>
+            </div>
           </div>
 
           <div class="hero-demo">
-            <div class="hero-stack">
-              <div class="slack-card">
-                <div class="avatar">DK</div>
-                <div class="slack-body">
-                  <div class="slack-head">
-                    <span class="slack-name">Dana Kessler</span>
-                    <span class="slack-time">9:41</span>
-                  </div>
-                  <div class="slack-text">
-                    <b>@quirna</b> request approval for a $2,500 refund on order #124
-                  </div>
-                </div>
+            <div class="slack">
+              <div class="slack-head"><span>#support</span><span class="spacer"></span><span>Dana Kessler · 9:41</span></div>
+              <div class="slack-text">
+                <span class="amber">@quirna</span> request approval for a $2,500 refund on order #124
               </div>
-
-              <div class="arrow-note">↓ reaches an enrolled device</div>
-
+            </div>
+            <div class="arrow-note">↓ reaches an enrolled device</div>
+            <div class="phone-wrap">
+              <div class="halo" id="hero-halo"></div>
               <div class="phone">
                 <div class="phone-screen">
                   <div class="tier">
-                    <span class="dot" style="background: #9a6816"></span>
-                    <span class="name" style="color: #9a6816">Elevated</span>
+                    <span class="dot glow"></span>
+                    <span class="name">Elevated</span>
                     <span class="exp">expires 10:24</span>
                   </div>
                   <div class="phone-title">Refund 2,500.00 USD</div>
                   <div class="phone-sub">Ledger · order #124</div>
                   <div class="rule"></div>
                   <div class="rows">
-                    <div class="row"><span class="k">order</span><span class="v">#124</span></div>
-                    <div class="row"><span class="k">requires</span><span class="v">2 signatures</span></div>
+                    <div class="row-kv"><span class="k">requester</span><span class="v">Dana Kessler</span></div>
+                    <div class="row-kv"><span class="k">requires</span><span class="v">2 signatures</span></div>
+                    <div class="row-kv"><span class="k">collected</span><span class="v amber">1 of 2</span></div>
+                    <div class="row-kv"><span class="k">device</span><span class="v ok"><i class="dot-ok"></i>attested · Face ID</span></div>
                   </div>
-                  <button class="hold" type="button" id="hero-hold" aria-label="Hold to approve">
-                    <span class="fill" id="hero-hold-fill"></span>
-                    <span class="label" id="hero-hold-label">Hold to approve</span>
-                  </button>
-                  <div class="hold-foot" id="hero-hold-foot">Face ID required</div>
+                  <div class="decide">
+                    <div class="btn-reject">Reject</div>
+                    <button class="btn-approve hold" type="button" id="hero-hold" aria-label="Hold to approve">
+                      <span class="fill" id="hero-hold-fill"></span>
+                      <span class="label" id="hero-hold-label">Approve</span>
+                    </button>
+                  </div>
+                  <div class="hold-foot" id="hero-hold-foot">Hold to sign · Face ID</div>
+                  <div class="phone-note">If nobody signs, nothing runs.</div>
                 </div>
               </div>
             </div>
           </div>
-        </section>
-
-        <section class="walk" id="walkthrough">
-          <div class="walk-head">
-            <div class="eyebrow">Live walkthrough · pick an origin</div>
-            <div class="chips" id="origins"></div>
-          </div>
-          <div class="demo">
-            <div class="stages" id="stages"></div>
-            <div class="demo-body">
-              <div class="pane-left">
-                <div class="pane-scroll" id="pane-left"></div>
-                <div class="pane-foot">
-                  <button class="btn-back" type="button" data-action="prev">Back</button>
-                  <button class="btn-next" type="button" data-action="next" id="next-label">Evaluate policy</button>
-                  <div class="counter" id="counter">step 1 of 5</div>
-                </div>
-              </div>
-              <div class="pane-right" id="pane-right"></div>
-            </div>
-          </div>
-        </section>
-
-        <section class="why">
-          <div class="why-intro">
-            <div class="eyebrow">Why it matters</div>
-            <h2>Four things change the day you wire it up.</h2>
-          </div>
-          <div class="table">
-            <div class="table-grid" id="gets">
-              <div class="th">Without Quirna</div>
-              <div class="th with">With Quirna</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="waitlist" id="waitlist">
-          <div class="wl-card">
-            <div class="wl">
-              <div class="wl-eyebrow">Early access</div>
-              <h2>Join the waitlist.</h2>
-              <p class="wl-sub">Leave your details and we'll reach out as we open access.</p>
-            </div>
-            <div class="wl-form">
-              <div class="joined" id="joined" hidden>
-                <div class="check">✓</div>
-                <div class="joined-title">You're on the list.</div>
-                <div class="joined-body">We'll reach out as we open access.</div>
-                <button class="btn-link" type="button" data-action="reset">Use another address</button>
-              </div>
-              <form class="form" id="join-form" novalidate>
-                <div class="field">
-                  <label for="wl-name">Name</label>
-                  <input id="wl-name" name="name" type="text" placeholder="Dana Kessler" autocomplete="name" />
-                </div>
-                <div class="field">
-                  <label for="wl-email">Email</label>
-                  <input id="wl-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" />
-                </div>
-                <div class="field">
-                  <label for="wl-company">Company (optional)</label>
-                  <input id="wl-company" name="company" type="text" placeholder="Acme Payments" autocomplete="organization" />
-                </div>
-                <button class="btn-join" type="submit" id="join-btn">Count me in</button>
-              </form>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <section class="contact">
-        <a class="contact-card" href="mailto:hello@quirna.com">
-          <div class="eyebrow">Questions, early access, anything</div>
-          <div class="contact-mail">hello@quirna.com</div>
-          <div class="contact-note">A person reads it, usually the same day.</div>
-        </a>
+        </div>
       </section>
 
+      <section class="row section" id="walkthrough" data-node="walkthrough">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">01 · End to end</span></div>
+        <div class="body">
+          <h2>One request, end to end.</h2>
+
+          <div class="controls">
+            <div class="control-group">
+              <div class="control-label">Origin</div>
+              <div class="chips" id="origins"></div>
+            </div>
+            <div class="control-group wait">
+              <div class="control-label">Wait</div>
+              <div class="chips" id="waits"></div>
+            </div>
+          </div>
+
+          <div class="stages" id="stages"></div>
+          <div class="stage-now"><span class="stage-name" id="stage-name"></span><span class="counter" id="counter-m"></span></div>
+
+          <div class="demo">
+            <div class="pane-left">
+              <div id="pane-left"></div>
+              <div class="pane-foot">
+                <button class="btn-back" type="button" data-action="prev">← Back</button>
+                <button class="btn-next" type="button" data-action="next" id="next-label"></button>
+                <div class="counter" id="counter"></div>
+              </div>
+            </div>
+            <div class="pane-right" id="pane-right"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="row section" id="surfaces" data-node="surfaces">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">02 · The product</span></div>
+        <div class="body">
+          <h2>Three surfaces. Only one of them can say yes.</h2>
+          <div class="surfaces">
+            <div class="surface">
+              <div class="surface-copy">
+                <div class="eyebrow">Console · write the rules</div>
+                <h3>Policies, groups and thresholds in one place.</h3>
+                <p>Decide what needs a person, who counts, and how many. The console never runs anything.</p>
+              </div>
+              <div class="console-card">
+                <div class="console-tabs"><span class="on">Policies</span><span>Groups</span><span>Users</span><span class="count">4 active</span></div>
+                <div id="console-rows"></div>
+              </div>
+            </div>
+
+            <div class="surface">
+              <div class="surface-copy">
+                <div class="eyebrow">Phone · sign the decision</div>
+                <h3>The only place a request can be approved.</h3>
+                <p>One enrolled phone. Hold, Face ID, done. Approvers see the exact parameters — never who else was asked.</p>
+              </div>
+              <div class="surface-phone">
+                <div class="phone-wrap">
+                  <div class="halo"></div>
+                  <div class="phone">
+                    <div class="phone-screen compact">
+                      <div class="tier crit">
+                        <span class="dot"></span>
+                        <span class="name">Critical</span>
+                        <span class="exp">expires 10:08</span>
+                      </div>
+                      <div class="phone-title">Withdraw 250,000 USDC</div>
+                      <div class="phone-sub">Treasury Agent · Treasury Vault</div>
+                      <div class="rule"></div>
+                      <div class="rows">
+                        <div class="row-kv"><span class="k">to</span><span class="v">0x71F4…792A</span></div>
+                        <div class="row-kv"><span class="k">signed</span><span class="v amber">1 of 2</span></div>
+                        <div class="row-kv"><span class="k">device</span><span class="v ok"><i class="dot-ok"></i>attested · Face ID</span></div>
+                      </div>
+                      <div class="decide">
+                        <div class="btn-reject">Reject</div>
+                        <div class="btn-approve">Approve</div>
+                      </div>
+                      <div class="hold-foot">Hold to sign · Face ID</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="surface">
+              <div class="surface-copy">
+                <div class="eyebrow">Slack · watch it happen</div>
+                <h3>A message that updates, with no buttons on it.</h3>
+                <p>The channel watches the request open, collect signatures and close. Slack can open a request. It never decides one.</p>
+              </div>
+              <div class="slack post">
+                <div class="slack-head"><span>#treasury-ops</span><span class="spacer"></span><span>Quirna · 9:44</span></div>
+                <div class="slack-title">Withdraw 250,000 USDC</div>
+                <div class="slack-meta">Requested by Treasury Agent · policy Large Withdrawal</div>
+                <div class="slack-lines">
+                  <div><i class="dot-ok"></i>Alice Nakamura signed · iPhone · 9:44</div>
+                  <div><i class="dot-amber"></i>Waiting on one more Treasury Admin</div>
+                </div>
+                <div class="slack-foot">No buttons. It updates as people sign.</div>
+              </div>
+            </div>
+            <div class="hr"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="row section" id="why" data-node="why">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">03 · Why it matters</span></div>
+        <div class="body">
+          <h2>What changes.</h2>
+          <div class="gets-head"><div class="dim">Without Quirna</div><div></div><div class="amber">With Quirna</div></div>
+          <div id="gets"></div>
+          <div class="hr"></div>
+        </div>
+      </section>
+
+      <section class="row section" id="record" data-node="record">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">04 · The record</span></div>
+        <div class="body">
+          <h2>Every request ends the same way: written down.</h2>
+          <div class="ledger-head"><div>time</div><div>action</div><div>signed by</div><div>device</div><div class="right">outcome</div></div>
+          <div id="ledger"></div>
+          <div class="hr soft"></div>
+          <p class="ledger-note">
+            Kept for as long as your organization exists. Signed export as JSON Lines you can verify
+            against Quirna’s public keys.
+          </p>
+        </div>
+      </section>
+
+      <section class="row section" id="pricing" data-node="pricing">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">05 · Pricing</span></div>
+        <div class="body">
+          <h2>Free to start. Pay per approver when you grow.</h2>
+          <div class="plans">
+            <div class="plan free">
+              <div class="plan-name dim">Free</div>
+              <div class="price"><span class="amount">$0</span></div>
+              <div class="plan-pitch">One team, one action. See it work.</div>
+              <a class="btn-outline wide" data-console data-signup href="#">Start free</a>
+              <div class="features" id="free-features"></div>
+            </div>
+            <div class="plan-sep"></div>
+            <div class="plan team">
+              <div class="plan-glow"></div>
+              <div class="plan-name-row"><span class="plan-name amber">Team</span><span class="plan-tag">Everything, for the people who sign</span></div>
+              <div class="price"><span class="amount">$18</span><span class="per">per approver / month</span></div>
+              <div class="plan-pitch">You pay for the people who sign. Requesters and systems are free.</div>
+              <a class="btn-amber wide" data-console data-signup href="#">Start with Team</a>
+              <div class="plan-cancel">Cancel anytime</div>
+              <div class="features" id="team-features"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="row section" id="contact" data-node="contact">
+        <div class="node"><span class="node-halo"></span><span class="node-dot"></span><span class="node-label">06 · Contact</span></div>
+        <div class="body contact">
+          <div class="control-label">Questions?</div>
+          <a class="contact-mail" href="mailto:hello@quirna.com">hello@quirna.com</a>
+          <div class="contact-note">A person reads it. Same day.</div>
+        </div>
+      </section>
+
+      <a class="to-top" id="to-top" href="#top" data-action="home"><span class="to-top-full">↑ Top</span><span class="to-top-short">↑</span></a>
+
       <footer class="foot">
+        <div class="hr"></div>
         <div class="foot-in">
-          © 2026 Quirna · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+          <div class="foot-copy">© 2026 Quirna</div>
+          <div class="foot-line">Nothing moves until someone says yes.</div>
+          <div class="foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
         </div>
       </footer>
-
-      <div class="toast" id="toast" hidden></div>
     </div>
 
     <script src="/app.js" type="module"></script>

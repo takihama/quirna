@@ -26,12 +26,8 @@ export function settingsHtml() {
     `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
 
   return `<div class="settings">
-    ${group("Organization", "How your org identifies itself to approvers.", [
-      row(
-        "Name",
-        "Shown on approval requests and on approvers’ devices.",
-        value(o.org?.name ?? ""),
-      ),
+    ${group("Organization", "How approvers see your org.", [
+      row("Name", "Shown on every request.", value(o.org?.name ?? "")),
       row(
         "Organization ID",
         "Systems pass this as QUIRNA_ORG_ID next to their signing key.",
@@ -47,14 +43,10 @@ export function settingsHtml() {
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
       row(
         "Default expiry",
-        "Applied to new policies that don’t set their own window.",
+        "For policies without their own window.",
         choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds),
       ),
-      row(
-        "Remind outstanding approvers",
-        "One reminder at half of the expiry window.",
-        toggle("remind_half"),
-      ),
+      row("Remind outstanding approvers", "One reminder, halfway through.", toggle("remind_half")),
     ])}
     ${group("Notifications", "When people get reached.", [
       row(
@@ -63,14 +55,10 @@ export function settingsHtml() {
         toggle("critical_ignore_quiet"),
       ),
     ])}
-    ${exportGroupHtml(group, row)}
     ${group("Appearance", "Your account on this console.", [
-      row(
-        "Theme",
-        "Applies to your account on this console only.",
-        choice("theme", THEMES, store.theme, "theme"),
-      ),
+      row("Theme", "Only affects your account.", choice("theme", THEMES, store.theme, "theme")),
     ])}
+    ${exportGroupHtml(group, row)}
   </div>`;
 }
 

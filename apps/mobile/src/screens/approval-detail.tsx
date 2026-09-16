@@ -8,9 +8,10 @@ import { ConfirmPin } from "@/components/confirm-pin";
 import { HoldButton } from "@/components/hold-button";
 import { BackButton, Card, SectionLabel, SolidButton, TierChip } from "@/components/ui";
 import { useNow } from "@/hooks/use-now";
-import { mono, sans, tierBg } from "@/theme";
+import { Halo } from "@/screens/lock";
+import { mono, sans } from "@/theme";
 import { type Approval, api } from "@/utils/api";
-import { humanKind, initials, parameterRows, receiptStamp } from "@/utils/approval-copy";
+import { initials, parameterRows, receiptStamp } from "@/utils/approval-copy";
 import { authenticate, hasBiometrics } from "@/utils/biometrics";
 import { pin } from "@/utils/pin";
 import { usePrefs, useTokens } from "@/utils/prefs";
@@ -140,7 +141,6 @@ export function ApprovalDetailScreen() {
         }}
       >
         <BackButton onPress={goBack} />
-        <Text style={[sans(600, 13.5, 1), { color: t.ink(0.6) }]}>{s.authorizationRequest}</Text>
         {approval ? (
           <View style={{ marginLeft: "auto" }}>
             <TierChip tier={approval.tier} filled />
@@ -192,23 +192,12 @@ export function ApprovalDetailScreen() {
                   numberOfLines={1}
                   style={[sans(400, 12.5, 1.3), { color: t.ink(0.5), marginTop: 3 }]}
                 >
-                  {humanKind(approval.kind)} · {approval.requester_id}
+                  {approval.requester_id}
                 </Text>
-              </View>
-              <View
-                style={{
-                  paddingVertical: 5,
-                  paddingHorizontal: 8,
-                  borderRadius: 8,
-                  borderCurve: "continuous",
-                  backgroundColor: tierBg(t, "routine"),
-                }}
-              >
-                <Text style={[sans(500, 11, 1), { color: t.ok }]}>{s.identityVerified}</Text>
               </View>
             </Card>
 
-            <SectionLabel style={{ marginTop: 22 }}>{s.exactParameters}</SectionLabel>
+            <SectionLabel style={{ marginTop: 22 }}>{s.parameters}</SectionLabel>
             <Card style={{ marginTop: 8, paddingTop: 4, paddingHorizontal: 14, paddingBottom: 6 }}>
               {rows.map((row, index) => (
                 <View
@@ -270,7 +259,9 @@ export function ApprovalDetailScreen() {
         >
           <View style={{ flexDirection: "row", gap: 10 }}>
             <HoldButton
-              color={t.bad}
+              tone={t.bad}
+              border="rgba(224,141,124,.55)"
+              fill="rgba(224,141,124,.18)"
               label={s.reject}
               holdingLabel={s.rejecting}
               verifyingLabel={s.verifying}
@@ -287,7 +278,10 @@ export function ApprovalDetailScreen() {
               onComplete={() => void verify("rejected")}
             />
             <HoldButton
-              color={t.ok}
+              tone={t.ok}
+              border="rgba(127,191,158,.7)"
+              fill="rgba(127,191,158,.2)"
+              background="rgba(127,191,158,.06)"
               label={s.approve}
               holdingLabel={s.approving}
               verifyingLabel={s.verifying}
@@ -367,20 +361,29 @@ function Receipt({
           paddingHorizontal: 8,
         }}
       >
-        <View
-          style={{
-            width: 74,
-            height: 74,
-            borderRadius: 26,
-            borderCurve: "continuous",
-            backgroundColor: approved ? t.okBg2 : t.badBg,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text style={[sans(400, 30, 1), { color: approved ? t.ok : t.bad }]}>
-            {approved ? "✓" : "✕"}
-          </Text>
+        <View style={{ alignItems: "center", justifyContent: "center" }}>
+          <Halo
+            color={approved ? t.haloOk : t.haloBad}
+            soft={approved ? t.haloOkSoft : t.haloBad}
+            size={300}
+          />
+          <View
+            style={{
+              width: 74,
+              height: 74,
+              borderRadius: 26,
+              borderCurve: "continuous",
+              borderWidth: 1,
+              borderColor: approved ? t.ok : t.bad,
+              backgroundColor: t.paper,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={[sans(400, 30, 1), { color: approved ? t.ok : t.bad }]}>
+              {approved ? "✓" : "✕"}
+            </Text>
+          </View>
         </View>
         <View style={{ alignItems: "center" }}>
           <Text style={[sans(600, 26, 1.15, -0.03), { color: t.inkHex }]}>
@@ -397,7 +400,7 @@ function Receipt({
           <Text style={[mono(500, 12, 1), { color: t.ink(0.38), marginTop: 8 }]}>{stamp}</Text>
         </View>
       </View>
-      <SolidButton title={s.backToRequests} onPress={onDone} style={{ marginTop: 16 }} />
+      <SolidButton title={s.done} onPress={onDone} style={{ marginTop: 16 }} />
     </View>
   );
 }
