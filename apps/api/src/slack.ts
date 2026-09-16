@@ -429,7 +429,7 @@ function buildRequestCard(approval: Approval): { text: string; attachments: Slac
 function transitionText(approval: Approval): string {
   switch (approval.status) {
     case "approved":
-      return `✅ Approved — released to \`${approval.kind}\`. Signed by ${approval.approved_count} approver${approval.approved_count === 1 ? "" : "s"} on attested devices.`;
+      return `✅ Approved — released to \`${approval.kind}\`. Signed by ${approval.approved_count} approver${approval.approved_count === 1 ? "" : "s"} in the Quirna app.`;
     case "rejected":
       return "❌ Rejected. Nothing was executed.";
     case "cancelled":
@@ -473,7 +473,7 @@ function buildApproverDm(approval: Approval): { text: string; blocks: SlackBlock
         elements: [
           {
             type: "mrkdwn",
-            text: "No approve or reject button, here or anywhere else in Slack. A decision has to be signed by a device we can attest.",
+            text: "No approve or reject button, here or anywhere else in Slack. A decision is made in the Quirna app, where it is confirmed and signed into the record.",
           },
         ],
       },

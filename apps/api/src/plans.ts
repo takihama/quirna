@@ -31,7 +31,6 @@ export type PlanLimits = {
   policies: number | null;
   requests_per_month: number | null;
   signed_export: boolean;
-  sso: boolean;
 };
 
 export type PlanDefinition = {
@@ -54,7 +53,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       policies: 2,
       requests_per_month: 100,
       signed_export: false,
-      sso: false,
     },
   },
   team: {
@@ -66,7 +64,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       policies: null,
       requests_per_month: null,
       signed_export: true,
-      sso: true,
     },
   },
 };
@@ -188,7 +185,7 @@ export function setOrgPlan(
 
 /* ------------------------------------------------------------ features */
 
-export type Feature = "signed_export" | "sso";
+export type Feature = "signed_export";
 
 export function hasFeature(orgId: string, feature: Feature): boolean {
   return getPlan(orgId).limits[feature];
@@ -208,7 +205,6 @@ export function requireFeature(
 
 const FEATURE_LABEL: Record<Feature, string> = {
   signed_export: "signed evidence export",
-  sso: "single sign-on only",
 };
 
 /* -------------------------------------------------------------- meters */
@@ -398,7 +394,7 @@ async function emailRequestLimit(
     `Your organization has used ${used} of the ${planName} plan's ${limit} approval requests per month (rolling 30 days).`,
     "",
     "Nothing is blocked: requests keep being created and routed to your approvers.",
-    "Upgrade to Team for unlimited requests, unlimited approvers and Kind Policies, signed evidence export and SSO.",
+    "Upgrade to Team for unlimited requests, unlimited approvers and Kind Policies, and signed evidence export.",
     "",
     consoleUrl ? `Open the Console: ${consoleUrl}` : "",
   ]
