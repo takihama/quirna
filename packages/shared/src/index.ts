@@ -79,21 +79,15 @@ export type PolicyCondition = {
 /** Org-wide console settings. Stored as one JSON document per Organization. */
 export type OrgSettings = {
   environments: string[];
-  sso_only: boolean;
   default_expiry_seconds: number;
-  escalation: "nothing" | "group_owner" | "security_channel";
   remind_half: boolean;
-  require_attested: boolean;
   critical_ignore_quiet: boolean;
 };
 
 export const DEFAULT_ORG_SETTINGS: OrgSettings = {
   environments: ["Production", "Staging", "Sandbox"],
-  sso_only: false,
   default_expiry_seconds: 45 * 60,
-  escalation: "nothing",
   remind_half: true,
-  require_attested: false,
   critical_ignore_quiet: true,
 };
 

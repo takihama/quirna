@@ -428,7 +428,7 @@ Agreement is ever signed.
       before incorporating or opening public signup (ADR-0019)
 - [x] **Pricing is decided and public** — Free (3 Approvers, 2 Kind
       Policies, 100 requests / rolling 30d) and Team (USD 18 per Approver
-      per month, unlimited, signed export, `sso_only`). Ladder lives in
+      per month, unlimited, signed export). Ladder lives in
       `apps/api/src/plans.ts`; rationale in
       [`docs/adr/0009-monetizacion-y-cuenta-apple.md`](./adr/0009-monetizacion-y-cuenta-apple.md).
       Public pricing is required by self-serve

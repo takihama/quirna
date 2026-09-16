@@ -50,11 +50,6 @@ const SETTING_EXPIRIES = [
   [7200, "2 h"],
   [0, "No expiry"],
 ];
-const ESCALATIONS = [
-  ["nothing", "Nothing"],
-  ["group_owner", "Group owner"],
-  ["security_channel", "Security channel"],
-];
 const THEMES = [
   ["system", "Match system"],
   ["light", "Light"],
@@ -988,11 +983,6 @@ function settingsHtml() {
         "Requests are tagged with the environment they affect.",
         value((s.environments ?? []).map((e) => e.toLowerCase()).join(" · ")),
       ),
-      row(
-        "Single sign-on only",
-        "People can only reach Quirna through your identity provider.",
-        toggle("sso_only"),
-      ),
     ])}
     ${slackGroup(group, row, value)}
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
@@ -1002,22 +992,12 @@ function settingsHtml() {
         choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds),
       ),
       row(
-        "When nobody responds",
-        "What happens once a request passes half of its window.",
-        choice("escalation", ESCALATIONS, s.escalation),
-      ),
-      row(
         "Remind outstanding approvers",
         "One reminder at half of the expiry window.",
         toggle("remind_half"),
       ),
     ])}
-    ${group("Devices and notifications", "What a device must prove, and when people get reached.", [
-      row(
-        "Require attested devices",
-        "Only hardware-backed, biometric-enrolled devices may sign approvals.",
-        toggle("require_attested"),
-      ),
+    ${group("Notifications", "When people get reached.", [
       row(
         "Critical requests ignore quiet hours",
         "Critical-tier requests always notify, even at night.",

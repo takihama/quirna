@@ -40,14 +40,7 @@ import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-
 import { error, json } from "../http/respond";
 import { nowIso } from "../ids";
 import { orgsForEmail } from "../orgs";
-import {
-  checkLimit,
-  getPlan,
-  hasFeature,
-  planNotice,
-  requireFeature,
-  usageSummary,
-} from "../plans";
+import { checkLimit, getPlan, hasFeature, planNotice, usageSummary } from "../plans";
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
@@ -468,10 +461,6 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
   }
 
   if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {
-    if (body.sso_only === true) {
-      const sso = requireFeature(orgId, "sso");
-      if ("error" in sso) return error(sso.error, sso.status);
-    }
     return json({ settings: updateOrgSettings(orgId, body) });
   }
 

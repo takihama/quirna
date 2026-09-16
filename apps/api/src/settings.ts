@@ -1,15 +1,8 @@
 import { DEFAULT_ORG_SETTINGS, type OrgSettings } from "@quirna/shared";
 import { db } from "./db";
 import { nowIso } from "./ids";
-import { hasFeature } from "./plans";
 
-const ESCALATIONS: OrgSettings["escalation"][] = ["nothing", "group_owner", "security_channel"];
-
-/**
- * Stored document merged over the defaults so new keys always have a value.
- * Paid-tier settings read as off when the plan no longer includes them, so
- * an org that cancels does not keep a toggle it can no longer switch on.
- */
+/** Stored document merged over the defaults so new keys always have a value. */
 export function getOrgSettings(orgId: string): OrgSettings {
   const row = db.query(`SELECT settings FROM org_settings WHERE org_id = ?`).get(orgId) as
     | { settings: string }
@@ -18,9 +11,7 @@ export function getOrgSettings(orgId: string): OrgSettings {
     return { ...DEFAULT_ORG_SETTINGS, environments: [...DEFAULT_ORG_SETTINGS.environments] };
   try {
     const parsed = JSON.parse(row.settings) as Partial<OrgSettings>;
-    const settings = sanitize({ ...DEFAULT_ORG_SETTINGS, ...parsed });
-    if (settings.sso_only && !hasFeature(orgId, "sso")) settings.sso_only = false;
-    return settings;
+    return sanitize({ ...DEFAULT_ORG_SETTINGS, ...parsed });
   } catch {
     return { ...DEFAULT_ORG_SETTINGS };
   }
@@ -53,16 +44,11 @@ function sanitize(value: OrgSettings): OrgSettings {
   const expiry = Number(value.default_expiry_seconds);
   return {
     environments: environments.length ? environments : [...DEFAULT_ORG_SETTINGS.environments],
-    sso_only: bool(value.sso_only, DEFAULT_ORG_SETTINGS.sso_only),
     default_expiry_seconds:
       Number.isFinite(expiry) && expiry >= 0
         ? Math.floor(expiry)
         : DEFAULT_ORG_SETTINGS.default_expiry_seconds,
-    escalation: ESCALATIONS.includes(value.escalation)
-      ? value.escalation
-      : DEFAULT_ORG_SETTINGS.escalation,
     remind_half: bool(value.remind_half, DEFAULT_ORG_SETTINGS.remind_half),
-    require_attested: bool(value.require_attested, DEFAULT_ORG_SETTINGS.require_attested),
     critical_ignore_quiet: bool(
       value.critical_ignore_quiet,
       DEFAULT_ORG_SETTINGS.critical_ignore_quiet,
