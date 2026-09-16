@@ -209,6 +209,7 @@ export async function handleSlackCommand(req: Request): Promise<SlackResponse> {
     integration.team_id,
     config.slackRateLimit,
     config.slackRateWindowMs,
+    integration.org_id,
   );
   if (!limited.allowed) {
     return ephemeral("Too many requests from this workspace — try again shortly.", 429);

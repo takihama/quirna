@@ -413,9 +413,11 @@ Agreement is ever signed.
       ~3h45m) driven by the 10s poll loop, same `event_id` on every attempt,
       10s per-attempt timeout. Migration `013_callback_retry`. See
       `docs/approval-flow.md` "Delivery and retries"
-- [ ] No rate-limit alerting/dashboarding — limits exist
-      (`QUIRNA_API_KEY_RATE_LIMIT`, `QUIRNA_SLACK_RATE_LIMIT`) but nothing
-      surfaces when an org is getting throttled
+- [x] **Nothing surfaced when an org was being throttled.** Done 2026-09-16
+      (ZUR-10): `rate-limit.ts` writes one `rate_limited` warn line per window
+      with the bucket, the limit and `org_id` where the caller has one. A log
+      line and not a feature, per ADR-0018 — no dashboard and no alerting
+      vendor before GTM, and nothing is shown to the Organization
 
 ## 7. Legal & billing
 

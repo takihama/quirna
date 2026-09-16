@@ -120,7 +120,7 @@ async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): P
     }
     const range = parseExportRange(url.searchParams.get("from"), url.searchParams.get("to"));
     if ("error" in range) return error(range.error, range.status);
-    const limited = rateLimitOrError("export", orgId, EXPORTS_PER_HOUR, 3600_000);
+    const limited = rateLimitOrError("export", orgId, EXPORTS_PER_HOUR, 3600_000, orgId);
     if (limited) return limited;
 
     const signed = format === "jsonl" && hasFeature(orgId, "signed_export");
