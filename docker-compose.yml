@@ -1,7 +1,7 @@
 # Local/dev orchestration for the three server apps (api, dashboard, site),
 # and a stand-in for how they'll run in prod: one persistent volume for
-# data/quirna.sqlite, browser-facing ports published, everything else via
-# env vars from .env (see .env.example).
+# data/quirna.sqlite and a second one for its backups, browser-facing ports
+# published, everything else via env vars from .env (see .env.example).
 #
 #   cp .env.example .env   # then edit QUIRNA_DEV, tokens, etc.
 #   docker compose up --build
@@ -22,8 +22,13 @@ services:
       - .env
     environment:
       QUIRNA_DB_PATH: /app/data/quirna.sqlite
+      QUIRNA_BACKUP_DIR: /app/backups
     volumes:
       - quirna-data:/app/data
+      # Deliberately a second volume, not a subdirectory of quirna-data: a
+      # snapshot that shares a volume with the database it copies dies in the
+      # same accident it exists to survive (ADR-0021).
+      - quirna-backups:/app/backups
     restart: unless-stopped
 
   dashboard:
@@ -52,3 +57,4 @@ services:
 
 volumes:
   quirna-data:
+  quirna-backups:

@@ -20,6 +20,9 @@ data/
 *.sqlite
 *.sqlite-journal
 
+# local snapshots from scripts/backup.ts (ADR-0021)
+backups/
+
 # dotenv environment variable files
 .env
 .env.*

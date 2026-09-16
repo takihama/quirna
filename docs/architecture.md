@@ -123,6 +123,18 @@ another domain module; nothing below `routes/` imports `http/` or reads a `Reque
   where earlier rows exist (`addColumn` with a default, backfill in the same migration).
   Never edit an applied migration.
 - Prepared statements inline with `db.query(...)`. No ORM, no query builder.
+- Indexes are explicit. `PRIMARY KEY` and `UNIQUE` give implicit ones, and a
+  `UNIQUE (org_id, ...)` already serves a filter on `org_id` alone via its
+  leading column — but anything else you filter on at volume needs its own
+  `CREATE INDEX` in a migration. Check with `EXPLAIN QUERY PLAN`: `SEARCH ...
+  USING INDEX` is fine, a bare `SCAN` on a growing table is not, because
+  `bun:sqlite` is synchronous and one slow scan blocks the event loop for
+  every other in-flight request.
+- Staying on SQLite is a decision, not inertia — ADR-0021 records why Postgres
+  was rejected and the three things that would reopen it.
+- Backups: `scripts/backup.ts`, hourly via a Coolify scheduled task.
+  `VACUUM INTO` (never `cp` on a live database) onto a volume separate from
+  the data one, integrity-checked before it counts.
 
 ### 3.4 Wire format
 

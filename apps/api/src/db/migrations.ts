@@ -450,6 +450,33 @@ CREATE TABLE IF NOT EXISTS waitlist (
       addColumn(database, "decisions", "kid", "TEXT");
     },
   },
+  {
+    // Indexes for the two access patterns the code actually uses at volume
+    // (ADR-0021). Until now the only indexes were the implicit ones behind
+    // PRIMARY KEY and UNIQUE, so both of these were full table scans.
+    //
+    // `token_hash` is looked up by value on every authenticated request
+    // (sessions), every SDK call (api_keys, system_keys) and every login
+    // (invites, magic_links). Since bun:sqlite is synchronous, one of those
+    // scans blocks the event loop for every other in-flight request.
+    //
+    // `org_id` is already covered on the tables that declare UNIQUE (org_id,
+    // ...) — the composite index has org_id as its leading column, so a
+    // filter on org_id alone uses it. Only approval_requests and audit_events
+    // lack that, and they are the two tables that grow without bound.
+    id: "017_hot_path_indexes",
+    up(database) {
+      database.exec(`
+CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions (token_hash);
+CREATE INDEX IF NOT EXISTS idx_api_keys_token_hash ON api_keys (token_hash);
+CREATE INDEX IF NOT EXISTS idx_system_keys_token_hash ON system_keys (token_hash);
+CREATE INDEX IF NOT EXISTS idx_invites_token_hash ON invites (token_hash);
+CREATE INDEX IF NOT EXISTS idx_magic_links_token_hash ON magic_links (token_hash);
+CREATE INDEX IF NOT EXISTS idx_approval_requests_org_id ON approval_requests (org_id);
+CREATE INDEX IF NOT EXISTS idx_audit_events_org_id ON audit_events (org_id);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
