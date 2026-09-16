@@ -59,6 +59,8 @@ export function openModal(kind, editId = null) {
           : [[]],
     };
   }
+  // A fresh dialog always mounts from scratch (title, width, entrance animation).
+  document.getElementById("modal-host")?.replaceChildren();
   renderModal();
 }
 
@@ -299,13 +301,28 @@ export function renderModal() {
     return;
   }
   const spec = modalSpec();
+  const bodyHtml = `${spec.fields.join("")}
+        ${spec.preview !== undefined ? `<div class="preview"><div class="l">Reads as</div><div class="t" id="preview">${esc(spec.preview)}</div></div>` : ""}`;
+  // A field change (select, picker, stepper) re-renders only the body, in
+  // place: replacing the whole overlay replays its entrance animation and
+  // resets the scroll, which reads as the page refreshing.
+  const existing = host.querySelector(".modal");
+  const body = document.getElementById("modal-body");
+  if (existing && body) {
+    const scrollTop = body.scrollTop;
+    body.innerHTML = bodyHtml;
+    body.scrollTop = scrollTop;
+    const submit = host.querySelector('[data-act="modal-submit"]');
+    if (submit) submit.disabled = store.busy;
+    host.querySelector("[data-picker-search]")?.focus();
+    return;
+  }
   host.innerHTML = `<div class="overlay">
     <div class="overlay-bg" data-act="modal-close"></div>
     <div class="modal ${spec.width}">
       <div class="modal-head"><div class="modal-title">${esc(spec.title)}</div></div>
       <div class="modal-body" id="modal-body">
-        ${spec.fields.join("")}
-        ${spec.preview !== undefined ? `<div class="preview"><div class="l">Reads as</div><div class="t" id="preview">${esc(spec.preview)}</div></div>` : ""}
+        ${bodyHtml}
       </div>
       <div class="modal-foot">
         <div class="modal-note">${esc(spec.note)}</div>
