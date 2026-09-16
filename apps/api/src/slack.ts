@@ -7,7 +7,7 @@ import { config } from "./config";
 import { db } from "./db";
 import { id, nowIso } from "./ids";
 import { inferKind } from "./kind-inference";
-import { pathGroupIds, resolvePolicy } from "./policy";
+import { isUnknownKind, pathGroupIds, resolvePolicy } from "./policy";
 import { checkRateLimit } from "./rate-limit";
 
 export type SlackIntegration = {
@@ -984,8 +984,10 @@ function deleteDraft(draftId: string): void {
 /**
  * The confirmation modal (canvas: "confirmation, not data entry"). Prefilled
  * fields from a mention or a message shortcut are shown but stay editable;
- * a blank /quirna request leaves them empty. Reason is required only
- * when the draft came in short that one field.
+ * a blank /quirna request leaves them empty. Kind is optional on purpose: a
+ * required field would force the one entry point where the user has typed
+ * nothing yet to guess a kind, and a typed kind always beats inference.
+ * Reason is required only when the draft came in short that one field.
  */
 function buildRequestModal(
   draftId: string,
@@ -996,8 +998,9 @@ function buildRequestModal(
     {
       type: "input",
       block_id: "kind",
-      optional: false,
+      optional: true,
       label: { type: "plain_text", text: "Kind" },
+      hint: { type: "plain_text", text: "Leave it blank and Quirna reads it from the message." },
       element: {
         type: "plain_text_input",
         action_id: "value",
@@ -1385,7 +1388,7 @@ export async function handleSlackInteractive(req: Request): Promise<Response> {
     const draftId = payload.view.private_metadata;
     const draft = getDraft(draftId);
     const values = payload.view.state.values;
-    const kind = textInputValue(values, "kind") || draft?.kind || "";
+    const typedKind = textInputValue(values, "kind");
     const message = textInputValue(values, "message") || draft?.message || "";
     const environment = textInputValue(values, "environment") || draft?.environment || "";
     const reason = textInputValue(values, "reason");
@@ -1396,6 +1399,19 @@ export async function handleSlackInteractive(req: Request): Promise<Response> {
         errors: { message: "What do you need approved?" },
       });
     }
+    if (isUnknownKind(integration.org_id, typedKind, environment)) {
+      return Response.json({
+        response_action: "errors",
+        errors: { kind: "No policy for that kind — leave it blank to read it from the message." },
+      });
+    }
+    // The kind this request will actually be created with, so the reason check
+    // below asks the policy that really applies — not an empty field.
+    const kind =
+      typedKind ||
+      draft?.kind ||
+      inferKind(integration.org_id, message) ||
+      integration.default_kind;
     if (reasonRequired(integration.org_id, kind, environment, !!reason)) {
       return Response.json({
         response_action: "errors",
