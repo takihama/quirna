@@ -142,6 +142,19 @@ you.
 Callbacks can be delivered more than once. `event_id` is stable per decision —
 use it to make your handler idempotent.
 
+**If your endpoint is down, Quirna keeps trying.** A non-2xx answer, a network
+error, or an attempt that hangs longer than 10 seconds counts as a failure and
+is retried with growing backoff — 30s, 2m, 10m, 30m, 1h, 2h — seven attempts
+over roughly 3h45m. That rides out a deploy or a short outage on your side; a
+decision is not lost because your service restarted. Answer `2xx` as soon as
+you have stored the event and do the slow work afterwards, or a handler that
+takes its time will be counted as failed and delivered again.
+
+After the last attempt the callback is given up on, and **Quirna will not tell
+you that it happened** — the org's audit log is the record. So if you must be
+certain, treat the webhook as the fast path and reconcile with
+`approvals.get(id)` for anything you never heard back about.
+
 ## Handling the other outcomes
 
 `status` is not a boolean. A request can come back `rejected` (someone said
