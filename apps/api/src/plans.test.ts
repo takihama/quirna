@@ -299,6 +299,24 @@ test("ten times the plan limit is an abuse guard: refused, and says it is not bi
   expect("error" in requestNow(org.id, ceiling + 2)).toBe(false);
 });
 
+test("the first approver and policy refusals are written down, once each (ADR-0013 signal 3)", () => {
+  const { org, group } = seed();
+  for (const email of ["a@l.test", "b@l.test", "c@l.test"]) {
+    addMember(group.id, createInvite(org.id, email).userId);
+  }
+  expect(checkLimit(org.id, "approvers").allowed).toBe(false);
+  // Retrying the invite is not a second data point: the question ADR-0013
+  // asks is which ceiling bit first, not how many times someone pushed on it.
+  expect(checkLimit(org.id, "approvers").allowed).toBe(false);
+  expect(limitEvents(org.id)).toHaveLength(1);
+
+  upsertKindPolicy(org.id, "refund", group.id, 1, false, 60, "Refund");
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 60, "Wire");
+  expect(checkLimit(org.id, "policies").allowed).toBe(false);
+  const meters = limitEvents(org.id).map((e) => (JSON.parse(e.payload) as { meter: string }).meter);
+  expect(meters).toEqual(["approvers", "policies"]);
+});
+
 /* ------------------------------------------------------------ features */
 
 test("signed export and SSO are Team-only", () => {
