@@ -4,13 +4,15 @@ import { config } from "./config";
 
 // The console (console.quirna.com): static files from ./public. index.html
 // gets the Google OAuth client id and the API origin injected as globals —
-// the only server config the page needs. app.js still lets a devtools
+// the only server config the page needs. `js/config.js` still lets a devtools
 // localStorage override win over this for dev/testing.
 //
-// Assets go out `no-cache` (the staticSite default): app.js and styles.css
-// carry no content hash, so a cached pair can skew — new CSS against old JS,
-// a combination that never shipped. The Console has few users and changes
-// often, so revalidating every load is the cheap side of that trade.
+// Assets go out `no-cache` (the staticSite default): the modules under js/ and
+// styles.css carry no content hash, so a cached set can skew — new CSS against
+// old JS, or two modules from different deploys, a combination that never
+// shipped. The Console has few users and changes often, so revalidating every
+// load is the cheap side of that trade, and it is what keeps a module graph
+// safe to serve without a bundler.
 
 const port = config.port;
 

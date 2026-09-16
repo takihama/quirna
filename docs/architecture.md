@@ -148,18 +148,22 @@ another domain module; nothing below `routes/` imports `http/` or reads a `Reque
 
 ## 4. Console and site (`apps/dashboard`, `apps/site`)
 
-- No build step: `public/index.html`, one `app.js`, one `styles.css`. The server injects
-  runtime config as `window.QUIRNA_*` globals through `configScript()`; nothing else is
-  server-rendered.
-- `app.js` is *state + render functions + event delegation on `#root`*. New UI follows that
-  pattern: a state slice in `store`, a `render<Section>()` returning HTML from template
-  strings, clicks dispatched by `data-act` / `data-arg` attributes. Escape every dynamic value
-  with the file's `esc()` helper.
+- No build step and no bundler: `public/index.html`, `public/styles.css`, and ES modules
+  under `public/js/` that the browser loads directly (`<script type="module">`). The server
+  injects runtime config as `window.QUIRNA_*` globals through `configScript()`; nothing else
+  is server-rendered.
+- The console is *state + render functions + event delegation on `#root`*. New UI follows
+  that pattern: a state slice in `store.js`, a `render<Section>()` returning HTML from
+  template strings, clicks dispatched by `data-act` / `data-arg` attributes. Escape every
+  dynamic value with `esc()` from `ui.js`.
+- Where things live (ZUR-32): `config.js` constants, `ui.js` formatters (pure — never reads
+  the store), `store.js` state and permission reads, `api.js` the fetch wrapper, `session.js`
+  sign-in and polling, `render-*.js` one per area, `modal.js` the create/edit dialog,
+  `actions.js` every `data-act` plus the delegated listeners, `app.js` the entry point.
+  Imports point one way — actions → render → store/ui — so there are no cycles; keep it that
+  way when adding a module.
 - The console is configuration only; it never decides an Approval Request (ADR-0002). The
-  site never has a session (ADR-0008).
-- Known debt: `apps/dashboard/public/app.js` is one long file. When it needs to grow
-  substantially, split it into ES modules (`<script type="module">`), still with no bundler.
-  Do not introduce a framework for it without an ADR.
+  site never has a session (ADR-0008). Do not introduce a framework for either without an ADR.
 
 ## 5. Mobile (`apps/mobile`)
 
