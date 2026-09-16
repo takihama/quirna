@@ -3,8 +3,14 @@
 // no shared store needed unless we ever go multi-instance.
 
 import { error } from "./http/respond";
+import { log } from "./log";
 
-type Window = { count: number; resetAt: number };
+type Window = {
+  count: number;
+  resetAt: number;
+  /** Whether this window already wrote its `rate_limited` line — see `note`. */
+  noted?: boolean;
+};
 
 const windows = new Map<string, Window>();
 
@@ -19,12 +25,17 @@ export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSe
  * Fixed-window limiter: `limit` requests per `windowMs` per `key`. Buckets
  * are namespaced by `bucket` so callers can't collide keys across endpoints
  * (an API key id and a Slack team id are both plain strings).
+ *
+ * `orgId` is only for the log line: pass it wherever the caller is known to
+ * belong to an Organization, so a throttled customer can be found by org and
+ * not by guessing which key id was theirs.
  */
 export function checkRateLimit(
   bucket: string,
   key: string,
   limit: number,
   windowMs: number,
+  orgId?: string,
 ): RateLimitResult {
   const now = Date.now();
   const mapKey = `${bucket}:${key}`;
@@ -37,11 +48,48 @@ export function checkRateLimit(
   }
 
   if (existing.count >= limit) {
-    return { allowed: false, retryAfterSeconds: Math.ceil((existing.resetAt - now) / 1000) };
+    const retryAfterSeconds = Math.ceil((existing.resetAt - now) / 1000);
+    note(existing, bucket, limit, windowMs, retryAfterSeconds, orgId);
+    return { allowed: false, retryAfterSeconds };
   }
 
   existing.count += 1;
   return { allowed: true };
+}
+
+/**
+ * Being throttled is invisible today: the caller gets a 429 and nobody here
+ * ever finds out (ZUR-10). One `warn` line per window says who hit which
+ * limit, which is what an operator needs to tell "a customer's pipeline is
+ * stuck" apart from "someone is scraping us".
+ *
+ * Once per window, not once per refused request: a script that keeps calling
+ * would otherwise write a line per attempt and drown the log it exists to
+ * make readable. The window object is the natural place to remember that —
+ * a new window is a new object, so the flag resets with it.
+ *
+ * The key itself is never logged. For the org-scoped buckets `org_id` is the
+ * useful identifier anyway, and the rest are keyed by client address, which
+ * is not something to write to stdout for every bot that finds the waitlist
+ * form (ADR-0018: ids and counts only).
+ */
+function note(
+  window: Window,
+  bucket: string,
+  limit: number,
+  windowMs: number,
+  retryAfterSeconds: number,
+  orgId?: string,
+): void {
+  if (window.noted) return;
+  window.noted = true;
+  log.warn("rate_limited", {
+    bucket,
+    org_id: orgId,
+    limit,
+    window_seconds: Math.round(windowMs / 1000),
+    retry_after_seconds: retryAfterSeconds,
+  });
 }
 
 /**
@@ -56,8 +104,9 @@ export function rateLimitOrError(
   key: string,
   limit: number,
   windowMs: number,
+  orgId?: string,
 ): Response | null {
-  const limited = checkRateLimit(bucket, key, limit, windowMs);
+  const limited = checkRateLimit(bucket, key, limit, windowMs, orgId);
   if (limited.allowed) return null;
   return error("rate limit exceeded", 429, {
     "retry-after": String(limited.retryAfterSeconds),

@@ -45,6 +45,7 @@ async function create(req: Request): Promise<Response> {
     auth.apiKeyId,
     config.apiKeyRateLimit,
     config.apiKeyRateWindowMs,
+    auth.orgId,
   );
   if (limited) return limited;
   const body = (await readJson(req)) as CreateApprovalInput | null;

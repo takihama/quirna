@@ -47,6 +47,15 @@ stdout, and that is the whole observability stack for now.**
   failing tick is logged, not fatal.
 - `/health` runs `SELECT 1`. A process that is up with its SQLite volume gone
   returns 503.
+- `rate-limit.ts` writes one `rate_limited` warn line per window when a caller
+  is refused (ZUR-10): `bucket`, `limit`, `window_seconds`, `retry_after_seconds`
+  and `org_id` where the caller belongs to one (`approvals:create`, `export`,
+  `slack:command`; the auth and waitlist buckets are keyed by client address
+  and have no org yet). Once per window, not per refused request — a script
+  that keeps calling would otherwise write a line per attempt and drown the
+  log it exists to make readable. The rate-limit key itself is never logged:
+  for the org-scoped buckets `org_id` is the useful identifier anyway, and the
+  rest are client addresses, which the rule below keeps out of stdout.
 
 ### What never goes in a log line
 
