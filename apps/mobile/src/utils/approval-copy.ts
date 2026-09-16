@@ -63,7 +63,7 @@ export function looksMono(key: string, value: string): boolean {
 
 export type ParamRow = { label: string; value: string; mono: boolean };
 
-/** Identifiers plus the policy/environment/expiry rows the design appends. */
+/** Identifiers plus the Environment and "Expires in" rows the design appends. */
 export function parameterRows(approval: Approval, t: Strings, now = Date.now()): ParamRow[] {
   const rows: ParamRow[] = Object.entries(approval.identifiers)
     .filter(([, value]) => value.trim().length > 0)
@@ -75,12 +75,6 @@ export function parameterRows(approval: Approval, t: Strings, now = Date.now()):
   if (approval.environment) {
     rows.push({ label: t.environment, value: approval.environment, mono: false });
   }
-  rows.push({
-    label: t.approvals,
-    value: `${approval.approved_count} / ${approval.policy.required_approvals}`,
-    mono: false,
-  });
-  rows.push({ label: t.policy, value: approval.policy.name, mono: false });
   rows.push({
     label: t.expiresIn,
     value: formatCountdown(msLeft(approval, now), t),

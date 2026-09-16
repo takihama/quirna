@@ -2,19 +2,25 @@ import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View } from "react-native";
 import { sans } from "@/theme";
-import { useTokens } from "@/utils/prefs";
 
 export const HOLD_MS = 900;
 
 type Phase = "idle" | "holding" | "verifying";
 
 /**
- * Press-and-hold button from the design: a translucent white fill sweeps
- * left→right over HOLD_MS; releasing early cancels. When the sweep completes
- * the caller starts verification and the label reads "Verifying…".
+ * Press-and-hold button from the design: an outlined pill whose tinted fill
+ * sweeps left→right over HOLD_MS; releasing early cancels. When the sweep
+ * completes the caller starts verification and the label reads "Verifying…".
+ *
+ * `tone` is the text/border color, `border`/`fill`/`background` the canvas's
+ * rgba tints for that button (approve: green at .7/.2/.06; reject: red at
+ * .55/.18/transparent).
  */
 export function HoldButton({
-  color,
+  tone,
+  border,
+  fill,
+  background = "transparent",
   label,
   holdingLabel,
   verifyingLabel,
@@ -24,7 +30,10 @@ export function HoldButton({
   onHoldStart,
   onHoldCancel,
 }: {
-  color: string;
+  tone: string;
+  border: string;
+  fill: string;
+  background?: string;
   label: string;
   holdingLabel: string;
   verifyingLabel: string;
@@ -34,17 +43,16 @@ export function HoldButton({
   onHoldStart: () => void;
   onHoldCancel: () => void;
 }) {
-  const t = useTokens();
-  const fill = useRef(new Animated.Value(0)).current;
+  const sweep = useRef(new Animated.Value(0)).current;
   const [width, setWidth] = useState(0);
   const completed = useRef(false);
 
   useEffect(() => {
     if (phase === "idle") {
-      fill.stopAnimation();
-      fill.setValue(0);
+      sweep.stopAnimation();
+      sweep.setValue(0);
     }
-  }, [phase, fill]);
+  }, [phase, sweep]);
 
   function start() {
     if (disabled || phase !== "idle") return;
@@ -53,8 +61,8 @@ export function HoldButton({
     if (process.env.EXPO_OS === "ios") {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    fill.setValue(0);
-    Animated.timing(fill, {
+    sweep.setValue(0);
+    Animated.timing(sweep, {
       toValue: 1,
       duration: HOLD_MS,
       easing: Easing.linear,
@@ -71,8 +79,8 @@ export function HoldButton({
 
   function end() {
     if (completed.current) return;
-    fill.stopAnimation();
-    fill.setValue(0);
+    sweep.stopAnimation();
+    sweep.setValue(0);
     onHoldCancel();
   }
 
@@ -93,7 +101,9 @@ export function HoldButton({
         borderRadius: 15,
         borderCurve: "continuous",
         overflow: "hidden",
-        backgroundColor: color,
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: background,
         opacity: disabled ? 0.55 : 1,
       }}
     >
@@ -104,12 +114,12 @@ export function HoldButton({
           left: 0,
           top: 0,
           bottom: 0,
-          width: fill.interpolate({ inputRange: [0, 1], outputRange: [0, width || 1] }),
-          backgroundColor: "rgba(255,255,255,.26)",
+          width: sweep.interpolate({ inputRange: [0, 1], outputRange: [0, width || 1] }),
+          backgroundColor: fill,
         }}
       />
       <View style={{ paddingVertical: 15, alignItems: "center" }}>
-        <Text style={[sans(600, 15, 1), { color: t.onColor }]}>{text}</Text>
+        <Text style={[sans(600, 15, 1), { color: tone }]}>{text}</Text>
       </View>
     </Pressable>
   );

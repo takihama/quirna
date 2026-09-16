@@ -1,6 +1,7 @@
 /* Quirna console. Implements the Claude Design canvas
-   "Quirna Desktop.dc.html" against the real API. No build step: state +
-   render functions, event delegation on #root. See docs/adr/0002-desktop-console.md. */
+   "Quirna Desktop Dark New.dc.html" against the real API. No build step:
+   state + render functions, event delegation on #root. See
+   docs/adr/0002-desktop-console.md and docs/adr/0022-dark-redesign.md. */
 
 // localStorage wins first so a manual override (devtools) still lets you
 // point this dashboard at a different API during dev/testing; otherwise use
@@ -66,7 +67,8 @@ const root = document.getElementById("root");
 const store = {
   token: localStorage.getItem(KEYS.token) ?? "",
   email: localStorage.getItem(KEYS.email) ?? "",
-  theme: localStorage.getItem(KEYS.theme) ?? "system",
+  // The canvas is dark; "Match system" and "Light" stay available in Settings.
+  theme: localStorage.getItem(KEYS.theme) ?? "dark",
   overview: null,
   area: "policies",
   tab: "People",
@@ -86,6 +88,8 @@ const store = {
   login: {
     step: "email",
     method: "otp",
+    // quirna.com's "Start free" lands here with ?signup=1: same flow, signup copy.
+    signup: /[?&]signup=1/.test(window.location.search),
     email: localStorage.getItem(KEYS.email) ?? "",
     orgs: [],
     orgId: "",
@@ -343,6 +347,8 @@ function loginCopy() {
     return { headline: "Choose an organization", sub: `${l.email} belongs to more than one.`, cta };
   if (l.step === "signup")
     return { headline: "Create your organization", sub: "You will be its first admin.", cta };
+  if (l.signup)
+    return { headline: "Create your Quirna account", sub: "Free for 3 approvers. No card.", cta };
   return { headline: "Sign in to Quirna", sub: "", cta };
 }
 
@@ -385,7 +391,7 @@ function renderLogin() {
       </form>
     </div>
     <div class="login-right">
-      <div class="pitch">Nothing sensitive runs until a person says yes.</div>
+      <div class="pitch">Nothing moves until someone says yes.</div>
       <div class="sample">
         <div class="sample-top"><span class="d"></span><span class="t">Critical</span><span class="x">expires in 27m</span></div>
         <div class="sample-title">Withdraw 250,000 USDC</div>
@@ -394,7 +400,6 @@ function renderLogin() {
         <div class="sample-row"><span class="ring done">✓</span>Alice Nakamura signed on her iPhone</div>
         <div class="sample-row"><span class="ring"></span>Waiting on one more approver</div>
       </div>
-      <div class="pitch-sub">You write the rules here. The decision is signed on someone's own device — and stays provable long after.</div>
     </div>
   </div>`;
 }
@@ -634,7 +639,7 @@ function pageMeta() {
     case "policies":
       return {
         title: "Policies",
-        sub: "Rules that decide when an action needs human approval, and who can give it.",
+        sub: "When an action needs a person, and who counts.",
         cta: "New policy",
         searchHint: "Search policies",
         tools: true,
@@ -642,7 +647,7 @@ function pageMeta() {
     case "groups":
       return {
         title: "Groups",
-        sub: "Sets of people that policies resolve to when a request arrives.",
+        sub: "Who a policy can ask.",
         cta: "New group",
         searchHint: "Search groups",
         tools: true,
@@ -650,7 +655,7 @@ function pageMeta() {
     case "users":
       return {
         title: "Users",
-        sub: "People who approve, and the systems allowed to ask them.",
+        sub: "People who sign, and the systems allowed to ask.",
         cta: people ? "Invite person" : "Register system",
         searchHint: people ? "Search people" : "Search systems",
         tools: true,
@@ -658,7 +663,7 @@ function pageMeta() {
     default:
       return {
         title: "Settings",
-        sub: "Organization-wide configuration. Every change is written to the audit log.",
+        sub: "Every change here is logged.",
         cta: "",
         tools: false,
       };
@@ -972,12 +977,8 @@ function settingsHtml() {
     `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
 
   return `<div class="settings">
-    ${group("Organization", "How your org identifies itself to approvers.", [
-      row(
-        "Name",
-        "Shown on approval requests and on approvers’ devices.",
-        value(o.org?.name ?? ""),
-      ),
+    ${group("Organization", "How approvers see your org.", [
+      row("Name", "Shown on every request.", value(o.org?.name ?? "")),
       row(
         "Organization ID",
         "Systems pass this as QUIRNA_ORG_ID next to their signing key.",
@@ -998,24 +999,20 @@ function settingsHtml() {
     ${group("Approval defaults", "Fallbacks for policies that don’t say otherwise.", [
       row(
         "Default expiry",
-        "Applied to new policies that don’t set their own window.",
+        "For policies without their own window.",
         choice("default_expiry_seconds", SETTING_EXPIRIES, s.default_expiry_seconds),
       ),
       row(
         "When nobody responds",
-        "What happens once a request passes half of its window.",
+        "Who gets notified halfway through the window.",
         choice("escalation", ESCALATIONS, s.escalation),
       ),
-      row(
-        "Remind outstanding approvers",
-        "One reminder at half of the expiry window.",
-        toggle("remind_half"),
-      ),
+      row("Remind outstanding approvers", "One reminder, halfway through.", toggle("remind_half")),
     ])}
-    ${group("Devices and notifications", "What a device must prove, and when people get reached.", [
+    ${group("Devices and notifications", "What a phone must prove, and when people get notified.", [
       row(
         "Require attested devices",
-        "Only hardware-backed, biometric-enrolled devices may sign approvals.",
+        "Only hardware-backed, biometric devices can sign.",
         toggle("require_attested"),
       ),
       row(
@@ -1024,14 +1021,10 @@ function settingsHtml() {
         toggle("critical_ignore_quiet"),
       ),
     ])}
-    ${exportGroupHtml(group, row)}
     ${group("Appearance", "Your account on this console.", [
-      row(
-        "Theme",
-        "Applies to your account on this console only.",
-        choice("theme", THEMES, store.theme, "theme"),
-      ),
+      row("Theme", "Only affects your account.", choice("theme", THEMES, store.theme, "theme")),
     ])}
+    ${exportGroupHtml(group, row)}
   </div>`;
 }
 
@@ -1436,7 +1429,7 @@ function renderModal() {
       <div class="modal-foot">
         <div class="modal-note">${esc(spec.note)}</div>
         <button type="button" class="btn-ghost" data-act="modal-close">Cancel</button>
-        <button type="button" class="btn-solid" data-act="modal-submit" ${store.busy ? "disabled" : ""}>${esc(spec.submit)}</button>
+        <button type="button" class="btn-fill" data-act="modal-submit" ${store.busy ? "disabled" : ""}>${esc(spec.submit)}</button>
       </div>
     </div>
   </div>`;
@@ -1556,7 +1549,7 @@ function renderConfirm() {
         </div>
         <div class="confirm-actions">
           <button type="button" class="btn-ghost" data-act="copy" data-arg="${esc(s.token)}">Copy</button>
-          <button type="button" class="btn-solid" data-act="secret-close">I stored it</button>
+          <button type="button" class="btn-fill" data-act="secret-close">I stored it</button>
         </div>
       </div>
     </div>`;
@@ -1576,7 +1569,7 @@ function renderConfirm() {
       </div>
       <div class="confirm-actions">
         <button type="button" class="btn-ghost" data-act="confirm-cancel">Cancel</button>
-        <button type="button" class="btn-solid ${c.danger ? "btn-danger" : ""}" data-act="confirm-go" ${store.busy ? "disabled" : ""}>${esc(c.cta)}</button>
+        <button type="button" class="btn-fill ${c.danger ? "btn-danger" : ""}" data-act="confirm-go" ${store.busy ? "disabled" : ""}>${esc(c.cta)}</button>
       </div>
     </div>
   </div>`;
@@ -1615,7 +1608,8 @@ function renderContent() {
 
 function renderMain() {
   const el = document.getElementById("main");
-  if (el) el.innerHTML = `${headerHtml()}<div class="content" id="content"></div>`;
+  if (el)
+    el.innerHTML = `${headerHtml()}<div class="content" id="content"></div><div class="frame-note">Approvals are signed on the approver’s phone, never here.</div>`;
   renderContent();
 }
 

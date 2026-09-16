@@ -97,7 +97,7 @@ export function PendingScreen() {
                 >
                   <Text style={[sans(400, 22, 1), { color: t.ink(0.3) }]}>✓</Text>
                 </View>
-                <Text style={[sans(600, 17, 1.3), { color: t.inkHex }]}>{s.nothingAwaiting}</Text>
+                <Text style={[sans(600, 17, 1.3), { color: t.inkHex }]}>{s.nothingPending}</Text>
               </>
             )}
           </View>

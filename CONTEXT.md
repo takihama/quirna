@@ -49,11 +49,11 @@ The desktop web app (`apps/dashboard`) where admins configure Policies, Groups, 
 _Avoid_: Dashboard (in new prose; the code path is still `apps/dashboard`), admin panel
 
 **Site**:
-The public marketing page at quirna.com (`apps/site`): the product story, the walkthrough and the Waitlist form. Never signed in, never touches an Organization.
+The public marketing page at quirna.com (`apps/site`): the product story, the walkthrough, pricing and the "Start free" / "Sign in" links into the Console. Never signed in, never touches an Organization.
 _Avoid_: Landing (informal only), homepage, website
 
 **Waitlist**:
-A prospect's name, email and company left on the Site to be contacted for early access. Not a User and not scoped to any Organization.
+A prospect's name, email and company left to be contacted for early access (`POST /v1/waitlist`). Not a User and not scoped to any Organization. The Site no longer has a form for it (ADR-0022); the endpoint remains.
 _Avoid_: Lead, signup (that is creating an Organization), subscriber
 
 **System**:

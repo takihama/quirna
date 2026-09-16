@@ -9,6 +9,7 @@ const en = {
   // Launch / lock
   appName: "Quirna",
   unlock: "Unlock",
+  unlocked: "Unlocked",
   verifying: "Verifying…",
   unlockPrompt: "Unlock Quirna",
   enterPasscode: "Enter your passcode",
@@ -17,7 +18,7 @@ const en = {
 
   // Pending
   pending: "Pending",
-  nothingAwaiting: "Nothing awaiting you",
+  nothingPending: "Nothing pending",
   noExpiry: "No expiry",
   expired: "expired",
   loading: "Loading…",
@@ -25,13 +26,9 @@ const en = {
   settings: "Settings",
 
   // Detail
-  authorizationRequest: "Authorization request",
   requestedBy: "Requested by",
-  identityVerified: "Identity verified",
-  exactParameters: "Exact parameters",
+  parameters: "Parameters",
   environment: "Environment",
-  approvals: "Approvals",
-  policy: "Policy",
   expiresIn: "Expires in",
   approve: "Approve",
   reject: "Reject",
@@ -46,7 +43,7 @@ const en = {
   noLongerPending: "This request is no longer pending.",
   approved: "Approved",
   rejected: "Rejected",
-  backToRequests: "Back to requests",
+  done: "Done",
   cancel: "Cancel",
 
   // Activity
@@ -108,6 +105,7 @@ export type Strings = { [K in keyof typeof en]: string };
 const es: Strings = {
   appName: "Quirna",
   unlock: "Desbloquear",
+  unlocked: "Desbloqueado",
   verifying: "Verificando…",
   unlockPrompt: "Desbloquear Quirna",
   enterPasscode: "Ingresá tu código",
@@ -115,20 +113,16 @@ const es: Strings = {
   wrongPasscode: "Código incorrecto",
 
   pending: "Pendientes",
-  nothingAwaiting: "Nada pendiente para vos",
+  nothingPending: "Nada pendiente",
   noExpiry: "Sin vencimiento",
   expired: "vencido",
   loading: "Cargando…",
   activity: "Actividad",
   settings: "Ajustes",
 
-  authorizationRequest: "Solicitud de autorización",
   requestedBy: "Solicitado por",
-  identityVerified: "Identidad verificada",
-  exactParameters: "Parámetros exactos",
+  parameters: "Parámetros",
   environment: "Entorno",
-  approvals: "Aprobaciones",
-  policy: "Política",
   expiresIn: "Vence en",
   approve: "Aprobar",
   reject: "Rechazar",
@@ -143,7 +137,7 @@ const es: Strings = {
   noLongerPending: "Esta solicitud ya no está pendiente.",
   approved: "Aprobado",
   rejected: "Rechazado",
-  backToRequests: "Volver a solicitudes",
+  done: "Listo",
   cancel: "Cancelar",
 
   all: "Todas",
@@ -199,6 +193,7 @@ const es: Strings = {
 const pt: Strings = {
   appName: "Quirna",
   unlock: "Desbloquear",
+  unlocked: "Desbloqueado",
   verifying: "Verificando…",
   unlockPrompt: "Desbloquear o Quirna",
   enterPasscode: "Digite seu código",
@@ -206,20 +201,16 @@ const pt: Strings = {
   wrongPasscode: "Código incorreto",
 
   pending: "Pendentes",
-  nothingAwaiting: "Nada aguardando você",
+  nothingPending: "Nada pendente",
   noExpiry: "Sem prazo",
   expired: "expirado",
   loading: "Carregando…",
   activity: "Atividade",
   settings: "Configurações",
 
-  authorizationRequest: "Pedido de autorização",
   requestedBy: "Solicitado por",
-  identityVerified: "Identidade verificada",
-  exactParameters: "Parâmetros exatos",
+  parameters: "Parâmetros",
   environment: "Ambiente",
-  approvals: "Aprovações",
-  policy: "Política",
   expiresIn: "Expira em",
   approve: "Aprovar",
   reject: "Rejeitar",
@@ -234,7 +225,7 @@ const pt: Strings = {
   noLongerPending: "Este pedido não está mais pendente.",
   approved: "Aprovado",
   rejected: "Rejeitado",
-  backToRequests: "Voltar aos pedidos",
+  done: "Concluído",
   cancel: "Cancelar",
 
   all: "Todos",
