@@ -9,7 +9,8 @@ on their real domains.** `api.quirna.com`, `console.quirna.com` and
 `quirna.com` all answer over HTTPS through Cloudflare (proxied since
 2026-09-11, Let's Encrypt at the origin behind it), built from Dockerfiles by
 Coolify off the `production` promotion branch (ADR-0011). The API still runs
-on SQLite on the VPS disk — backups are the open item, see §2. The mobile app
+on SQLite on the VPS disk, deliberately (ADR-0021); hourly local snapshots
+are in place and the off-site copy is the open item, see §2. The mobile app
 is the piece that is genuinely not shipped: an EAS project id exists, no
 build/submit does (§4).
 
@@ -101,10 +102,10 @@ state of *this* provisioning run.
       origin IP from casual discovery, but the IP itself is still reachable
       directly on 443 until this firewall restriction lands, which would
       let something bypass all the Cloudflare-side protections below
-- [ ] Decide backup strategy for `data/quirna.sqlite` (see §2) — UpCloud
-      offers automated disk-snapshot backups as a paid add-on (10-60% on
-      top of the plan depending on retention) but that's whole-disk
-      snapshots, not a substitute for an app-level SQLite backup story
+- [x] Backup strategy for `data/quirna.sqlite` decided and implemented
+      (ADR-0021, see §2): app-level `VACUUM INTO` snapshots, which is the
+      SQLite-aware story that UpCloud's whole-disk add-on was never a
+      substitute for. Off-site copy remains open, see §2
 
 ### Coolify panel access control (applied and verified, 2026-09-10)
 
@@ -233,10 +234,23 @@ trial mode (see above).
 
 ## 2. Database
 
-- [ ] SQLite-on-disk has no story for backup/durability on ephemeral
-      compute — decide: (a) persistent volume + periodic backup/litestream,
-      or (b) migrate to Postgres/Turso before real customer data lands
-- [ ] Set up automated backups regardless of choice
+- [x] **Decided: stay on SQLite (ADR-0021), 2026-09-16.** Postgres was
+      weighed and rejected — `bun:sqlite` is synchronous, so migrating means
+      `await`-ing 138 call sites and losing `:memory:` in 19 test files, and
+      the measured bottleneck was missing indexes, not the engine. The ADR
+      records the three triggers that would reopen it (a second API
+      instance being the real one).
+- [x] **Automated backups: `scripts/backup.ts`**, hourly via a Coolify
+      scheduled task, `VACUUM INTO` + `integrity_check`, 168 snapshots on a
+      second volume. Restore drill executed, including signature validity
+      after restore (ADR-0021 §Restore drill).
+- [ ] **Off-site copy — still open, and dated.** Snapshots currently stay on
+      the same VPS, which covers operator error but not losing the host.
+      Must land before the closed-beta cohort (ADR-0020) generates real
+      approvals. Destination: Cloudflare R2, encrypted with `age` first.
+- [ ] Coolify panel: create the scheduled task (`bun run scripts/backup.ts`,
+      hourly) and add the `quirna-backups` volume at `/app/backups` on the
+      api service — see the panel debt in ADR-0011
 - [x] **`data/` does survive redeploys on Coolify.** Confirmed 2026-09-12
       without shell access, from public evidence: `/v1/.well-known/jwks.json`
       serves `kid: k_2026-09-10`, and that `k_<date>` format is only produced

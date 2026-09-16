@@ -55,9 +55,11 @@ of re-deriving decisions.
   compliance requirement already in hand; adds I/O overhead, not needed to
   get started.
 - **Backups (provider-level disk snapshots)**: skip at server-creation
-  time. This is whole-disk snapshotting, not app-level backup — decide
-  your actual data backup story separately (e.g. SQLite: litestream vs.
-  migrating to a managed DB) before paying for generic snapshots.
+  time. This is whole-disk snapshotting, not app-level backup. The app-level
+  story is settled: `scripts/backup.ts` takes hourly `VACUUM INTO` snapshots
+  onto a separate volume (ADR-0021). Provider snapshots would be a third
+  layer, not a substitute — and the gap ADR-0021 leaves open is off-site,
+  which a same-host disk snapshot does not close either.
 - **Private/SDN network**: skip with a single server. Only relevant once
   you split services (e.g. DB) across multiple boxes that need to talk
   privately.
