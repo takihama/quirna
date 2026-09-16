@@ -154,7 +154,7 @@ Two ways to hear about it — they can be used together:
 
 | Path | How | When to use |
 | --- | --- | --- |
-| **Webhook** | Create with `callback_url`. On terminal, API POSTs a signed `WebhookBody` once. | Event-driven callers that expose an HTTPS endpoint on the org allowlist. |
+| **Webhook** | Create with `callback_url`. On terminal, API POSTs a signed `WebhookBody`, retried with backoff until a 2xx (7 attempts over ~3h45m) — see "Delivery and retries" below. | Event-driven callers that expose an HTTPS endpoint on the org allowlist. |
 | **Polling** | `quirna.approvals.wait(id)` loops `GET /v1/approvals/:id` every 2s (15 min default). | Scripts, demos, or when you do not want a public callback. `get(id)` is the one-shot version. |
 
 Webhook body (timeouts are mapped to `decision: "rejected"`):

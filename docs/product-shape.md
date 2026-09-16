@@ -63,7 +63,7 @@ The phone follows the Claude Design canvas, not the dashboard palette. Paper/ink
 
 - Passcode and biometric are device-local; the server still only sees a consumed challenge nonce.
 - Bootstrap CLI remains a **dev seed**, not the required path to a working org.
-- Webhook delivery is a single attempt (no retry loop) — see approval-flow doc.
+- Webhook delivery retries with backoff (7 attempts over ~3h45m) and then stops; an exhausted webhook is deliberately not surfaced to the Organization — the audit log is the record. See approval-flow doc.
 - Biometric and Passcode are enforced on device only; server trusts the consumed challenge nonce.
 
 ## Consequences
