@@ -2,7 +2,7 @@
 
 Cómo Quirna llega a la gente, en qué orden y con qué disparadores. La decisión
 de fondo —cómo se consiguen los primeros usuarios— vive en
-[ADR-0020](./adr/0020-primeros-usuarios-beta-cerrada.md); esto es la bajada
+[ADR-0022](./adr/0022-primeros-usuarios-beta-cerrada.md); esto es la bajada
 operativa a doce meses. La táctica de las primeras treinta conversaciones vive
 en el ticket ZUR-52, no acá.
 
