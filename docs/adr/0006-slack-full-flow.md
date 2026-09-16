@@ -44,6 +44,18 @@ All three converge on the same short-lived `slack_drafts` row (10-minute TTL, sa
 
 Expanded from `commands` alone to `commands app_mentions:read chat:write chat:write.public users:read users:read.email im:write`. The bot token and bot user id from `oauth.v2.access` are now stored on `slack_integrations` (migration `011_slack_flow`) — needed for everything beyond replying to the slash command itself. An integration registered before this (or one added manually via `POST /v1/admin/slack-integrations`, which never went through OAuth) has an empty `bot_token`; every function that needs it (`notifySlack`, `updateSlackMessage`, the events/interactive endpoints) checks for that and no-ops or falls back to the old static `in_channel` text, so nothing already deployed breaks.
 
+## The modal's Kind field (2026-09-16)
+
+ZUR-48. The modal shipped with **Kind** as a required free-text field, which quietly undid the kind inference this same ADR introduced: the field always arrived filled, and `createFromDraftFields` only infers when the kind is empty. In the blank `/quirna` modal — the one entry point where the user has typed nothing yet, so inference matters most — Slack made them guess a kind before letting them submit. A guess that matched no policy did not fail either: `resolvePolicy` falls back to the org default, so a typo silently downgraded the tier, and the reason requirement went with it (`reasonRequired` asks the *resolved* tier).
+
+Three changes, all in the modal path:
+
+- **Kind is optional**, with a hint that says blank lets Quirna read the kind from the message. A prefilled kind (mention, message shortcut) is still shown and still wins if left alone.
+- **The effective kind is resolved before the reason check**, not after: `view_submission` now computes `typed || draft || inferKind(message) || default_kind` and asks `reasonRequired` about *that*, so an inferred `critical` policy demands its reason instead of being asked about an empty field.
+- **A typed kind matching no Kind Policy of the org is an inline `response_action: "errors"`** on the Kind field (`isUnknownKind`, `policy.ts`) rather than a silent fall-through to the default. Only this path asks: `resolvePolicy`'s fallback stays as it is for the API, where a System legitimately sends arbitrary kinds. An org that has defined no Kind Policies at all has nothing to mistype against, so nothing is unknown there and the modal stays usable on day one.
+
+The canvas's own description of this screen — *"confirmation, not data entry"* — is what the required field contradicted.
+
 ## Consequences
 
 - Four new endpoints under `/v1/slack/`: `events` and `interactive`, alongside the existing `command` and `oauth/callback`. Both verify Slack's request signature the same way the slash command already did.

@@ -146,6 +146,35 @@ export type ResolvedPolicy = PolicySnapshot & {
 };
 
 /**
+ * Whether a typed `kind` matches no Kind Policy the org actually defines.
+ *
+ * `resolvePolicy` falls back to the org default for a kind it doesn't know,
+ * which is right for the API — a System sends whatever kind it wants — and
+ * wrong for a person typing into the Slack modal, where a typo would silently
+ * resolve to the default tier and take the reason requirement with it. Only
+ * that path asks.
+ *
+ * An org with no Kind Policies at all has nothing to mistype against: every
+ * kind legitimately resolves to the default, so nothing is unknown there.
+ */
+export function isUnknownKind(orgId: string, kind: string, environment = ""): boolean {
+  if (!kind.trim()) return false;
+  const defined = db
+    .query(`SELECT 1 FROM kind_policies WHERE org_id = ? LIMIT 1`)
+    .get(orgId) as unknown;
+  if (!defined) return false;
+  const env = environment.trim().toLowerCase();
+  const match = db
+    .query(
+      `SELECT 1 FROM kind_policies
+       WHERE org_id = ? AND kind = ? AND (lower(environment) = ? OR environment = '')
+       LIMIT 1`,
+    )
+    .get(orgId, kind, env) as unknown;
+  return !match;
+}
+
+/**
  * Kind Policy for (kind, environment) → Kind Policy for (kind, any
  * environment) → org default. Environment match is case-insensitive.
  */
