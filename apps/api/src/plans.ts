@@ -275,6 +275,7 @@ export function checkLimit(orgId: string, meter: Meter, count = 1): LimitCheck {
   const { used, limit } = usage(orgId, meter);
   if (limit === null || used + count <= limit) return { allowed: true, used, limit };
   const plan = getPlan(orgId);
+  recordLimitRefused(orgId, meter, used, limit, plan.id);
   const [singular, plural] = METER_LABEL[meter];
   return {
     allowed: false,
@@ -283,6 +284,37 @@ export function checkLimit(orgId: string, meter: Meter, count = 1): LimitCheck {
     error: `the ${plan.name} plan allows ${limit} ${limit === 1 ? singular : plural}; upgrade to Team for unlimited`,
     status: 402,
   };
+}
+
+/**
+ * ADR-0013's third signal is *which* of the three ceilings an org hits first,
+ * and until ZUR-55 only the requests meter left a trace — the other two
+ * refused with a 402 and were never written down, so the question had no
+ * answer in the data.
+ *
+ * Only the first refusal per meter is recorded. The question is which limit
+ * bit, not how many times someone retried the invite, and this event shows on
+ * the org's Activity feed. The requests meter keeps its own rule (once per
+ * rolling window, in `recordRequestOverLimit`) because that one also drives
+ * the admin email; `scripts/gtm-signals.ts` reads the earliest event per meter
+ * either way.
+ */
+function recordLimitRefused(
+  orgId: string,
+  meter: Meter,
+  used: number,
+  limit: number,
+  planId: PlanId,
+): void {
+  const seen = db
+    .query(
+      `SELECT 1 FROM audit_events
+       WHERE org_id = ? AND type = 'plan_limit_reached' AND json_extract(payload, '$.meter') = ?
+       LIMIT 1`,
+    )
+    .get(orgId, meter);
+  if (seen) return;
+  audit(orgId, "plan_limit_reached", { meter, used, limit, plan: planId });
 }
 
 /* ------------------------------------------------------ request soft cap */

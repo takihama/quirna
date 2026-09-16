@@ -104,6 +104,38 @@ alcanzable en el horizonte en que el copy todavía se puede reescribir barato.
   adquisición difusa y probablemente lenta. Se elige eso por encima de seguir
   optimizando un mensaje cuyo destinatario nunca confirmamos.
 
+## Cómo se leen las cuatro señales (2026-09-16, ZUR-55)
+
+`bun run scripts/gtm-signals.ts [--db data/quirna.sqlite] [--exclude <org_ids>] [--json]`
+
+Abre la SQLite en `readonly` y devuelve las cuatro respuestas por org más el
+resumen. Se corre a mano, contra el archivo vivo o contra un snapshot de
+`scripts/backup.ts`. No hay dashboard ni proveedor: ADR-0018 los difirió hasta
+después de GTM, y esta es una decisión que se toma una vez.
+
+Detalles que importan al leer la salida:
+
+- Los Approvers se cuentan como los cuenta el meter de `plans.ts` (roles que
+  pueden decidir), así que la señal y el límite del plan nunca discrepan.
+- Un `*` en el primer `kind` significa que no tenía Kind Policy propia y cayó
+  a la default: es cómo *llamaron* a la request, no un camino que configuraron.
+- El tercer techo tenía un agujero: `plan_limit_reached` solo se escribía para
+  el meter `requests`; approvers y policies se negaban con un 402 que no
+  dejaba rastro, así que la pregunta "cuál se toca primero" no tenía respuesta
+  en los datos. `checkLimit` ahora registra la **primera** negativa de cada
+  meter (la segunda no es un dato nuevo, y el evento aparece en el Activity de
+  la org). El meter `requests` conserva su regla propia —una vez por ventana
+  móvil, porque también dispara el mail a los Admins— y el script toma el
+  evento más viejo de cada meter en cualquier caso.
+- El resumen imprime cuántas orgs tienen al menos una request real, que es el
+  gatillo declarado arriba (30 orgs o 2026-12-31), no una métrica de vanidad.
+
+Lo que el script **no** contesta es el riesgo de negocio de ADR-0020 §5: si el
+segmento que aparece son equipos corriendo agentes, 1-2 aprobadores con miles
+de requests nunca salen del Free y cobrar por Approver se rompe. Eso se ve
+cruzando `APPR 7d` bajo con `REQS` alto en la misma fila, y si aparece va a un
+ADR nuevo sobre la unidad de cobro.
+
 ## Lo que ADR-0005 dejó y sigue valiendo
 
 - No fabricar logos ni testimonios falsos. Si todavía no hay clientes, "hecho
