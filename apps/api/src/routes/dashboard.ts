@@ -6,7 +6,13 @@ import {
   deleteGroup,
   deleteKindPolicy,
   deleteUser,
+  findGroup,
+  findGroupByName,
   findKindPolicy,
+  findKindPolicyByKind,
+  findUser,
+  findUserByEmail,
+  hasDefaultPolicy,
   listKindPolicies,
   renameGroup,
   setDefaultPolicy,
@@ -38,16 +44,10 @@ import {
 import { type ApiKeyRow, db } from "../db";
 import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-export";
 import { error, json } from "../http/respond";
+import type { RouteHandler, Router } from "../http/router";
 import { nowIso } from "../ids";
 import { orgsForEmail } from "../orgs";
-import {
-  checkLimit,
-  getPlan,
-  hasFeature,
-  planNotice,
-  requireFeature,
-  usageSummary,
-} from "../plans";
+import { checkLimit, getPlan, hasFeature, planNotice, usageSummary } from "../plans";
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
@@ -59,11 +59,50 @@ const EXPORTS_PER_HOUR = 10;
 /** Credentials older than this are flagged "rotate soon" in the console. */
 const ROTATE_AFTER_DAYS = 90;
 
-export function handleDashboard(req: Request, url: URL): Promise<Response> | null {
-  if (!url.pathname.startsWith("/v1/dashboard/")) return null;
-  const session = requireSession(req);
-  if (!session) return Promise.resolve(error("unauthorized", 401));
-  return dispatchDashboard(req, url, session);
+/**
+ * The Console's own API (`/v1/dashboard/*`): everything the desktop console
+ * reads and writes, always scoped to the session's Organization.
+ *
+ * Literal paths are registered before their `:id` siblings, the way every
+ * route module here does it.
+ */
+export function registerDashboardRoutes(router: Router): void {
+  /* -------------------------------------------------------------- reads */
+  router.get("/v1/dashboard/overview", route(overviewRoute));
+  router.get("/v1/dashboard/approvals", route(approvalsRoute));
+  router.get("/v1/dashboard/api-keys", route(apiKeysRoute, "admin"));
+  router.get("/v1/dashboard/systems", route(systemsRoute, "admin"));
+  router.get("/v1/dashboard/export", route(exportRoute));
+  router.get("/v1/dashboard/settings", route(readSettings));
+  router.get("/v1/dashboard/plan", route(planRoute));
+  router.get("/v1/dashboard/orgs", route(orgsRoute));
+
+  /* ----------------------------------------------------- policy-admin */
+  router.post("/v1/dashboard/policies/default", route(saveDefaultPolicy, "policyAdmin"));
+  router.post("/v1/dashboard/policies/kind", route(createKindPolicy, "policyAdmin"));
+  router.patch("/v1/dashboard/policies/:id", route(patchKindPolicy, "policyAdmin"));
+  router.delete("/v1/dashboard/policies/:id", route(removeKindPolicy, "policyAdmin"));
+  router.post("/v1/dashboard/groups/members", route(addGroupMember, "policyAdmin"));
+  router.post("/v1/dashboard/groups", route(createGroupRoute, "policyAdmin"));
+  router.patch("/v1/dashboard/groups/:id", route(patchGroup, "policyAdmin"));
+  router.delete("/v1/dashboard/groups/:id", route(removeGroup, "policyAdmin"));
+
+  /* ----------------------------------------------------------- admin */
+  router.post("/v1/dashboard/invites", route(inviteRoute, "admin"));
+  router.post("/v1/dashboard/users/:id/reenroll", route(reenrollRoute, "admin"));
+  router.patch("/v1/dashboard/users/:id", route(patchUser, "admin"));
+  router.delete("/v1/dashboard/users/:id", route(removeUser, "admin"));
+  router.post("/v1/dashboard/allowlist", route(allowlistRoute, "admin"));
+  router.post("/v1/dashboard/api-keys", route(mintApiKey, "admin"));
+  router.post("/v1/dashboard/systems", route(createSystem, "admin"));
+  router.post("/v1/dashboard/systems/:id/rotate", route(rotateSystemRoute, "admin"));
+  router.post("/v1/dashboard/systems/:id/keys/:keyId/deprecate", route(deprecateKeyRoute, "admin"));
+  router.delete("/v1/dashboard/systems/:id/keys/:keyId", route(deleteKeyRoute, "admin"));
+  router.patch("/v1/dashboard/systems/:id", route(patchSystem, "admin"));
+  router.delete("/v1/dashboard/systems/:id", route(removeSystem, "admin"));
+  router.post("/v1/dashboard/slack/install-link", route(slackInstallLink, "admin"));
+  router.delete("/v1/dashboard/slack/:teamId", route(slackDisconnect, "admin"));
+  router.patch("/v1/dashboard/settings", route(patchSettings, "admin"));
 }
 
 /**
@@ -77,405 +116,410 @@ function permissions(role: string | undefined) {
   return { admin, policyAdmin };
 }
 
-async function dispatchDashboard(req: Request, url: URL, session: AuthedUser): Promise<Response> {
-  const orgId = session.user.org_id;
-  const body =
-    req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
-  const str = (key: string) => String(body[key] ?? "");
-  const perms = permissions(session.user.role);
-  const forbidden = () => error("only admins can do that", 403);
+type DashboardContext = {
+  req: Request;
+  url: URL;
+  session: AuthedUser;
+  orgId: string;
+  body: Record<string, unknown>;
+  /** `body[key]` as a string, the shape almost every field is read as. */
+  str: (key: string) => string;
+  perms: ReturnType<typeof permissions>;
+};
 
-  /* ------------------------------------------------------------- reads */
+type DashboardHandler = (
+  ctx: DashboardContext,
+  params: Record<string, string>,
+) => Response | Promise<Response>;
 
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/overview") {
-    return json(overview(orgId, session, perms));
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/approvals") {
-    return json({ approvals: listForOrg(orgId) });
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/api-keys") {
-    if (!perms.admin) return forbidden();
-    return json({ org_id: orgId, keys: listApiKeys(orgId) });
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/systems") {
-    if (!perms.admin) return forbidden();
-    return json({ systems: listSystems(orgId) });
-  }
-
-  /**
-   * Evidence export (ADR-0017). Admins and auditors only — it is the whole
-   * record in one file. Every plan gets it; only Team gets signatures.
-   */
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/export") {
-    const role = session.user.role;
-    if (role !== "admin" && role !== "auditor") {
-      return error("only admins and auditors can export evidence", 403);
-    }
-    const format = url.searchParams.get("format") ?? "jsonl";
-    if (format !== "jsonl" && format !== "csv") {
-      return error("format must be jsonl or csv", 400);
-    }
-    const range = parseExportRange(url.searchParams.get("from"), url.searchParams.get("to"));
-    if ("error" in range) return error(range.error, range.status);
-    const limited = rateLimitOrError("export", orgId, EXPORTS_PER_HOUR, 3600_000);
-    if (limited) return limited;
-
-    const signed = format === "jsonl" && hasFeature(orgId, "signed_export");
-    const content =
-      format === "jsonl" ? buildJsonlExport(orgId, range, signed) : buildCsvExport(orgId, range);
-    audit(orgId, "exported", {
-      user_id: session.user.id,
-      format,
-      from: range.from,
-      to: range.to,
-      signed,
-    });
-    const day = (iso: string) => iso.slice(0, 10);
-    // `to` is exclusive; name the file by the last day it actually covers.
-    const lastDay = new Date(Date.parse(range.to) - 1).toISOString();
-    const filename = `quirna-evidence-${day(range.from)}-to-${day(lastDay)}.${format}`;
-    return new Response(content, {
-      headers: {
-        "content-type":
-          format === "jsonl" ? "application/x-ndjson; charset=utf-8" : "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="${filename}"`,
-        "x-quirna-export-signed": String(signed),
-        "cache-control": "no-store",
-      },
-    });
-  }
-
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/settings") {
-    return json({ settings: getOrgSettings(orgId) });
-  }
-
-  /** What the org is on and how much of it is used — the Billing tab's data. */
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/plan") {
-    return json({ plan: getPlan(orgId), usage: usageSummary(orgId), notice: planNotice(orgId) });
-  }
-
-  /** Organizations this email belongs to — powers "Switch organization". */
-  if (req.method === "GET" && url.pathname === "/v1/dashboard/orgs") {
-    return json({ orgs: orgsForEmail(session.user.email) });
-  }
-
-  /* ------------------------------------------------- policy-admin writes */
-
-  const policyPath = url.pathname.match(/^\/v1\/dashboard\/policies\/([^/]+)$/);
-  const groupPath = url.pathname.match(/^\/v1\/dashboard\/groups\/([^/]+)$/);
-  const policyWrite =
-    url.pathname.startsWith("/v1/dashboard/policies") ||
-    url.pathname.startsWith("/v1/dashboard/groups");
-  if (policyWrite && !perms.policyAdmin) return forbidden();
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/default") {
-    const groupId = requireGroupId(orgId, str("group_id"));
-    if (!groupId) return error("group is required", 400);
-    setDefaultPolicy(
-      orgId,
-      groupId,
-      Number(body.required_approvals ?? 1),
-      body.requester_can_approve === true,
-      Number(body.timeout_seconds ?? 14400),
-      tierOf(body.tier),
-    );
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/policies/kind") {
-    const kind = str("kind").trim();
-    const name = str("name").trim();
-    if (!kind) return error("kind is required", 400);
-    if (!name) return error("name is required", 400);
-    const paths = normalizePaths(body.paths);
-    const groupId = paths.length ? null : requireGroupId(orgId, str("group_id"));
-    if (!paths.length && !groupId) return error("group is required", 400);
-    for (const line of paths.flat()) {
-      if (!requireGroupId(orgId, line.group_id)) return error("group not found", 404);
-    }
-    // Replacing the Policy for an existing (kind, environment) is an edit;
-    // only a new pair takes a slot on the ladder.
-    const environment = str("environment").trim();
-    const replacing = db
-      .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ?`)
-      .get(orgId, kind, environment);
-    if (!replacing) {
-      const slot = checkLimit(orgId, "policies");
-      if (!slot.allowed) return error(slot.error, slot.status);
-    }
-    const created = upsertKindPolicy(
-      orgId,
-      kind,
-      groupId ?? paths[0]![0]!.group_id,
-      Number(body.required_approvals ?? 1),
-      body.requester_can_approve === true,
-      Number(body.timeout_seconds ?? getOrgSettings(orgId).default_expiry_seconds),
-      name,
-      tierOf(body.tier),
+/**
+ * The preamble every route under this prefix shares — session, parsed body,
+ * permissions — plus the one role check that route needs. A helper each route
+ * calls rather than a middleware layer: there is exactly one thing to share,
+ * and a route's own guard stays visible where the route is registered.
+ */
+function route(handler: DashboardHandler, guard?: "admin" | "policyAdmin"): RouteHandler {
+  return async ({ req, url, params }) => {
+    const session = requireSession(req);
+    if (!session) return error("unauthorized", 401);
+    const perms = permissions(session.user.role);
+    if (guard && !perms[guard]) return error("only admins can do that", 403);
+    const body =
+      req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
+    return handler(
       {
-        environment: str("environment"),
-        paths,
-        condition: conditionFrom(body),
+        req,
+        url,
+        session,
+        orgId: session.user.org_id,
+        body,
+        str: (key: string) => String(body[key] ?? ""),
+        perms,
       },
+      params,
     );
-    return json({ ok: true, id: created.id, policy: findKindPolicy(orgId, created.id) });
+  };
+}
+
+/* -------------------------------------------------------------- reads */
+
+function overviewRoute({ orgId, session, perms }: DashboardContext): Response {
+  return json(overview(orgId, session, perms));
+}
+
+function approvalsRoute({ orgId }: DashboardContext): Response {
+  return json({ approvals: listForOrg(orgId) });
+}
+
+function apiKeysRoute({ orgId }: DashboardContext): Response {
+  return json({ org_id: orgId, keys: listApiKeys(orgId) });
+}
+
+function systemsRoute({ orgId }: DashboardContext): Response {
+  return json({ systems: listSystems(orgId) });
+}
+
+/**
+ * Evidence export (ADR-0017). Admins and auditors only — it is the whole
+ * record in one file. Every plan gets it; only Team gets signatures.
+ */
+function exportRoute({ orgId, url, session }: DashboardContext): Response {
+  const role = session.user.role;
+  if (role !== "admin" && role !== "auditor") {
+    return error("only admins and auditors can export evidence", 403);
   }
-
-  if (req.method === "PATCH" && policyPath) {
-    const result = updateKindPolicy(orgId, policyPath[1]!, {
-      kind: body.kind !== undefined ? str("kind") : undefined,
-      name: body.name !== undefined ? str("name") : undefined,
-      environment: body.environment !== undefined ? str("environment") : undefined,
-      tier: body.tier,
-      requester_can_approve:
-        typeof body.requester_can_approve === "boolean" ? body.requester_can_approve : undefined,
-      timeout_seconds:
-        body.timeout_seconds !== undefined ? Number(body.timeout_seconds) : undefined,
-      paths: body.paths,
-      condition:
-        body.condition !== undefined || body.condition_op !== undefined
-          ? conditionFrom(body)
-          : undefined,
-    });
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true, policy: findKindPolicy(orgId, policyPath[1]!) });
+  const format = url.searchParams.get("format") ?? "jsonl";
+  if (format !== "jsonl" && format !== "csv") {
+    return error("format must be jsonl or csv", 400);
   }
+  const range = parseExportRange(url.searchParams.get("from"), url.searchParams.get("to"));
+  if ("error" in range) return error(range.error, range.status);
+  const limited = rateLimitOrError("export", orgId, EXPORTS_PER_HOUR, 3600_000, orgId);
+  if (limited) return limited;
 
-  if (req.method === "DELETE" && policyPath) {
-    const result = deleteKindPolicy(orgId, policyPath[1]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
+  const signed = format === "jsonl" && hasFeature(orgId, "signed_export");
+  const content =
+    format === "jsonl" ? buildJsonlExport(orgId, range, signed) : buildCsvExport(orgId, range);
+  audit(orgId, "exported", {
+    user_id: session.user.id,
+    format,
+    from: range.from,
+    to: range.to,
+    signed,
+  });
+  const day = (iso: string) => iso.slice(0, 10);
+  // `to` is exclusive; name the file by the last day it actually covers.
+  const lastDay = new Date(Date.parse(range.to) - 1).toISOString();
+  const filename = `quirna-evidence-${day(range.from)}-to-${day(lastDay)}.${format}`;
+  return new Response(content, {
+    headers: {
+      "content-type":
+        format === "jsonl" ? "application/x-ndjson; charset=utf-8" : "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${filename}"`,
+      "x-quirna-export-signed": String(signed),
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function readSettings({ orgId }: DashboardContext): Response {
+  return json({ settings: getOrgSettings(orgId) });
+}
+
+/** What the org is on and how much of it is used — the Billing tab's data. */
+function planRoute({ orgId }: DashboardContext): Response {
+  return json({ plan: getPlan(orgId), usage: usageSummary(orgId), notice: planNotice(orgId) });
+}
+
+/** Organizations this email belongs to — powers "Switch organization". */
+function orgsRoute({ session }: DashboardContext): Response {
+  return json({ orgs: orgsForEmail(session.user.email) });
+}
+
+/* ------------------------------------------------- policy-admin writes */
+
+function saveDefaultPolicy({ orgId, body, str }: DashboardContext): Response {
+  const group = findGroup(orgId, str("group_id"));
+  if (!group) return error("group is required", 400);
+  setDefaultPolicy(
+    orgId,
+    group.id,
+    Number(body.required_approvals ?? 1),
+    body.requester_can_approve === true,
+    Number(body.timeout_seconds ?? 14400),
+    tierOf(body.tier),
+  );
+  return json({ ok: true });
+}
+
+function createKindPolicy({ orgId, body, str }: DashboardContext): Response {
+  const kind = str("kind").trim();
+  const name = str("name").trim();
+  if (!kind) return error("kind is required", 400);
+  if (!name) return error("name is required", 400);
+  const paths = normalizePaths(body.paths);
+  const group = paths.length ? null : findGroup(orgId, str("group_id"));
+  if (!paths.length && !group) return error("group is required", 400);
+  for (const line of paths.flat()) {
+    if (!findGroup(orgId, line.group_id)) return error("group not found", 404);
   }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups") {
-    const name = str("name").trim();
-    if (!name) return error("name is required", 400);
-    const existing = db
-      .query(
-        `SELECT id, org_id, name, purpose, created_at FROM groups WHERE org_id = ? AND name = ?`,
-      )
-      .get(orgId, name);
-    if (existing) return json(existing);
-    const group = createGroup(orgId, name, str("purpose"));
-    const hasDefault = db
-      .query(`SELECT org_id FROM org_default_policies WHERE org_id = ?`)
-      .get(orgId);
-    if (!hasDefault) {
-      setDefaultPolicy(orgId, group.id, 1, false, 14400);
-    }
-    return json(group);
+  // Replacing the Policy for an existing (kind, environment) is an edit;
+  // only a new pair takes a slot on the ladder.
+  const environment = str("environment").trim();
+  if (!findKindPolicyByKind(orgId, kind, environment)) {
+    const slot = checkLimit(orgId, "policies");
+    if (!slot.allowed) return error(slot.error, slot.status);
   }
+  const created = upsertKindPolicy(
+    orgId,
+    kind,
+    group?.id ?? paths[0]![0]!.group_id,
+    Number(body.required_approvals ?? 1),
+    body.requester_can_approve === true,
+    Number(body.timeout_seconds ?? getOrgSettings(orgId).default_expiry_seconds),
+    name,
+    tierOf(body.tier),
+    {
+      environment: str("environment"),
+      paths,
+      condition: conditionFrom(body),
+    },
+  );
+  return json({ ok: true, id: created.id, policy: findKindPolicy(orgId, created.id) });
+}
 
-  if (req.method === "PATCH" && groupPath) {
-    const current = db
-      .query(`SELECT name FROM groups WHERE id = ? AND org_id = ?`)
-      .get(groupPath[1]!, orgId) as { name: string } | undefined;
-    if (!current) return error("not found", 404);
-    const result = renameGroup(
-      orgId,
-      groupPath[1]!,
-      body.name !== undefined ? str("name") : current.name,
-      body.purpose !== undefined ? str("purpose") : undefined,
-    );
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
+function patchKindPolicy({ orgId, body, str }: DashboardContext, params: Record<string, string>) {
+  const policyId = params.id!;
+  const result = updateKindPolicy(orgId, policyId, {
+    kind: body.kind !== undefined ? str("kind") : undefined,
+    name: body.name !== undefined ? str("name") : undefined,
+    environment: body.environment !== undefined ? str("environment") : undefined,
+    tier: body.tier,
+    requester_can_approve:
+      typeof body.requester_can_approve === "boolean" ? body.requester_can_approve : undefined,
+    timeout_seconds: body.timeout_seconds !== undefined ? Number(body.timeout_seconds) : undefined,
+    paths: body.paths,
+    condition:
+      body.condition !== undefined || body.condition_op !== undefined
+        ? conditionFrom(body)
+        : undefined,
+  });
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true, policy: findKindPolicy(orgId, policyId) });
+}
+
+function removeKindPolicy({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const result = deleteKindPolicy(orgId, params.id!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function createGroupRoute({ orgId, str }: DashboardContext): Response {
+  const name = str("name").trim();
+  if (!name) return error("name is required", 400);
+  const existing = findGroupByName(orgId, name);
+  if (existing) return json(existing);
+  const group = createGroup(orgId, name, str("purpose"));
+  // An org's first group becomes the default Policy's group: without one,
+  // nothing can be routed anywhere.
+  if (!hasDefaultPolicy(orgId)) setDefaultPolicy(orgId, group.id, 1, false, 14400);
+  return json(group);
+}
+
+function patchGroup({ orgId, body, str }: DashboardContext, params: Record<string, string>) {
+  const current = findGroup(orgId, params.id!);
+  if (!current) return error("not found", 404);
+  const result = renameGroup(
+    orgId,
+    params.id!,
+    body.name !== undefined ? str("name") : current.name,
+    body.purpose !== undefined ? str("purpose") : undefined,
+  );
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function removeGroup({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const result = deleteGroup(orgId, params.id!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function addGroupMember({ orgId, str }: DashboardContext): Response {
+  const groupId = str("group_id");
+  const userId = str("user_id");
+  if (!groupId || !userId) return error("group_id and user_id are required", 400);
+  if (!findGroup(orgId, groupId) || !findUser(orgId, userId)) return error("not found", 404);
+  addMember(groupId, userId);
+  return json({ ok: true });
+}
+
+/* -------------------------------------------------------- admin writes */
+
+async function inviteRoute({ orgId, body, str }: DashboardContext): Promise<Response> {
+  const email = str("email").trim().toLowerCase();
+  if (!email) return error("email is required", 400);
+  const role = isUserRole(body.role) ? body.role : "approver";
+  const name = str("name").trim();
+  // A seat is taken by a new person who may decide, or by re-inviting a
+  // viewer/auditor into a deciding role. Re-inviting an approver is free.
+  const existing = findUserByEmail(orgId, email);
+  const takesSeat = canApprove(role) && (!existing || !canApprove(existing.role));
+  if (takesSeat) {
+    const seat = checkLimit(orgId, "approvers");
+    if (!seat.allowed) return error(seat.error, seat.status);
   }
-
-  if (req.method === "DELETE" && groupPath) {
-    const result = deleteGroup(orgId, groupPath[1]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
+  const result = createInvite(orgId, email, { role, name: name || undefined });
+  const groupIds = groupIdsFrom(orgId, body);
+  if ("error" in groupIds) return error(groupIds.error, 404);
+  if (groupIds.ids.length) setUserGroups(orgId, result.userId, groupIds.ids);
+  try {
+    const enroll = await deliverEnrollLink(result.userId, email);
+    return json({ userId: result.userId, ...enroll });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "failed to send email";
+    return error(message, 503);
   }
+}
 
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/groups/members") {
-    const groupId = str("group_id");
-    const userId = str("user_id");
-    if (!groupId || !userId) return error("group_id and user_id are required", 400);
-    const group = db.query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`).get(groupId, orgId);
-    const user = db.query(`SELECT id FROM users WHERE id = ? AND org_id = ?`).get(userId, orgId);
-    if (!group || !user) return error("not found", 404);
-    addMember(groupId, userId);
-    return json({ ok: true });
+async function reenrollRoute(
+  { orgId }: DashboardContext,
+  params: Record<string, string>,
+): Promise<Response> {
+  const user = findUser(orgId, params.id!);
+  if (!user) return error("not found", 404);
+  try {
+    const enroll = await deliverEnrollLink(user.id, user.email);
+    return json({ userId: user.id, ...enroll });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "failed to send email";
+    return error(message, 503);
   }
+}
 
-  /* -------------------------------------------------------- admin writes */
-
-  if (req.method !== "GET" && !perms.admin) return forbidden();
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/invites") {
-    const email = str("email").trim().toLowerCase();
-    if (!email) return error("email is required", 400);
-    const role = isUserRole(body.role) ? body.role : "approver";
-    const name = str("name").trim();
-    // A seat is taken by a new person who may decide, or by re-inviting a
-    // viewer/auditor into a deciding role. Re-inviting an approver is free.
-    const existing = db
-      .query(`SELECT role FROM users WHERE org_id = ? AND email = ?`)
-      .get(orgId, email) as { role: string | null } | undefined;
-    const takesSeat = canApprove(role) && (!existing || !canApprove(existing.role));
-    if (takesSeat) {
-      const seat = checkLimit(orgId, "approvers");
-      if (!seat.allowed) return error(seat.error, seat.status);
-    }
-    const result = createInvite(orgId, email, { role, name: name || undefined });
+function patchUser(
+  { orgId, session, body, str }: DashboardContext,
+  params: Record<string, string>,
+): Response {
+  const userId = params.id!;
+  if (body.name !== undefined) {
+    const renamed = updateUserName(orgId, userId, str("name"));
+    if ("error" in renamed) return error(renamed.error, renamed.status);
+  }
+  if (body.role !== undefined) {
+    const changed = updateUserRole(orgId, userId, body.role, session.user.id);
+    if ("error" in changed) return error(changed.error, changed.status);
+  }
+  if (body.group_ids !== undefined) {
     const groupIds = groupIdsFrom(orgId, body);
     if ("error" in groupIds) return error(groupIds.error, 404);
-    if (groupIds.ids.length) setUserGroups(orgId, result.userId, groupIds.ids);
-    try {
-      const enroll = await deliverEnrollLink(result.userId, email);
-      return json({ userId: result.userId, ...enroll });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "failed to send email";
-      return error(message, 503);
+    setUserGroups(orgId, userId, groupIds.ids);
+  } else if (body.group_id !== undefined) {
+    const requested = str("group_id");
+    if (!requested) {
+      setUserGroup(orgId, userId, null);
+    } else {
+      const group = findGroup(orgId, requested);
+      if (!group) return error("group not found", 404);
+      setUserGroup(orgId, userId, group.id);
     }
   }
+  return json({ ok: true });
+}
 
-  const reenroll = url.pathname.match(/^\/v1\/dashboard\/users\/([^/]+)\/reenroll$/);
-  if (req.method === "POST" && reenroll) {
-    const user = db
-      .query(`SELECT id, email FROM users WHERE id = ? AND org_id = ?`)
-      .get(reenroll[1]!, orgId) as { id: string; email: string } | undefined;
-    if (!user) return error("not found", 404);
-    try {
-      const enroll = await deliverEnrollLink(user.id, user.email);
-      return json({ userId: user.id, ...enroll });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "failed to send email";
-      return error(message, 503);
-    }
+function removeUser(
+  { orgId, session }: DashboardContext,
+  params: Record<string, string>,
+): Response {
+  const result = deleteUser(orgId, params.id!, session.user.id);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function allowlistRoute({ orgId, str }: DashboardContext): Response {
+  const prefix = str("url_prefix");
+  if (!prefix) return error("url_prefix is required", 400);
+  addAllowlist(orgId, prefix);
+  return json({ ok: true });
+}
+
+function mintApiKey({ orgId, str }: DashboardContext): Response {
+  const minted = mintSystem(orgId, str("name") || "dashboard");
+  return json({ token: minted.token, org_id: orgId, id: minted.id });
+}
+
+function createSystem({ orgId, body, str }: DashboardContext): Response {
+  const name = str("name").trim();
+  if (!name) return error("name is required", 400);
+  const minted = mintSystem(orgId, name, {
+    identifier: str("identifier"),
+    environment: str("environment"),
+    kinds: normalizeKinds(body.kinds),
+  });
+  return json({ id: minted.id, token: minted.token, org_id: orgId });
+}
+
+function rotateSystemRoute({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const rotated = rotateSystem(orgId, params.id!);
+  if (!rotated) return error("not found", 404);
+  if ("error" in rotated) return error(rotated.error, rotated.status);
+  return json({ id: params.id, token: rotated.token });
+}
+
+function deprecateKeyRoute({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const result = deprecateSystemKey(orgId, params.id!, params.keyId!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function deleteKeyRoute({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const result = deleteSystemKey(orgId, params.id!, params.keyId!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function patchSystem({ orgId, body, str }: DashboardContext, params: Record<string, string>) {
+  const result = updateSystem(orgId, params.id!, {
+    name: body.name !== undefined ? str("name") : undefined,
+    identifier: body.identifier !== undefined ? str("identifier") : undefined,
+    environment: body.environment !== undefined ? str("environment") : undefined,
+    kinds: body.kinds !== undefined ? normalizeKinds(body.kinds) : undefined,
+  });
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+function removeSystem({ orgId }: DashboardContext, params: Record<string, string>): Response {
+  const result = deleteSystem(orgId, params.id!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+/**
+ * The org admin's own "Add to Slack" link. Same builder as the operator
+ * endpoint, but the org comes from the session instead of the body, which is
+ * the whole reason connecting Slack can be self-serve (ADR-0015, ZUR-38).
+ */
+function slackInstallLink({ orgId, str }: DashboardContext): Response {
+  if (!slackConnection(orgId).configured) {
+    return error("Slack is not configured on this Quirna instance", 503);
   }
+  const defaultKind = str("default_kind").trim() || "slack.request";
+  return json({ url: buildSlackInstallUrl(orgId, defaultKind) });
+}
 
-  const userPath = url.pathname.match(/^\/v1\/dashboard\/users\/([^/]+)$/);
-  if (req.method === "PATCH" && userPath) {
-    if (body.name !== undefined) {
-      const renamed = updateUserName(orgId, userPath[1]!, str("name"));
-      if ("error" in renamed) return error(renamed.error, renamed.status);
-    }
-    if (body.role !== undefined) {
-      const changed = updateUserRole(orgId, userPath[1]!, body.role, session.user.id);
-      if ("error" in changed) return error(changed.error, changed.status);
-    }
-    if (body.group_ids !== undefined) {
-      const groupIds = groupIdsFrom(orgId, body);
-      if ("error" in groupIds) return error(groupIds.error, 404);
-      setUserGroups(orgId, userPath[1]!, groupIds.ids);
-    } else if (body.group_id !== undefined) {
-      const requested = str("group_id");
-      if (!requested) {
-        setUserGroup(orgId, userPath[1]!, null);
-      } else {
-        const groupId = requireGroupId(orgId, requested);
-        if (!groupId) return error("group not found", 404);
-        setUserGroup(orgId, userPath[1]!, groupId);
-      }
-    }
-    return json({ ok: true });
-  }
+/** Forget a workspace. Scoped by org, so one org cannot disconnect another's. */
+async function slackDisconnect(
+  { orgId }: DashboardContext,
+  params: Record<string, string>,
+): Promise<Response> {
+  const result = await disconnectSlack(orgId, params.teamId!);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true, team_name: result.team_name });
+}
 
-  if (req.method === "DELETE" && userPath) {
-    const result = deleteUser(orgId, userPath[1]!, session.user.id);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/allowlist") {
-    const prefix = str("url_prefix");
-    if (!prefix) return error("url_prefix is required", 400);
-    addAllowlist(orgId, prefix);
-    return json({ ok: true });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/api-keys") {
-    const minted = mintSystem(orgId, str("name") || "dashboard");
-    return json({ token: minted.token, org_id: orgId, id: minted.id });
-  }
-
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/systems") {
-    const name = str("name").trim();
-    if (!name) return error("name is required", 400);
-    const minted = mintSystem(orgId, name, {
-      identifier: str("identifier"),
-      environment: str("environment"),
-      kinds: normalizeKinds(body.kinds),
-    });
-    return json({ id: minted.id, token: minted.token, org_id: orgId });
-  }
-
-  const systemRotate = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)\/rotate$/);
-  if (req.method === "POST" && systemRotate) {
-    const rotated = rotateSystem(orgId, systemRotate[1]!);
-    if (!rotated) return error("not found", 404);
-    if ("error" in rotated) return error(rotated.error, rotated.status);
-    return json({ id: systemRotate[1], token: rotated.token });
-  }
-
-  const systemKeyDeprecate = url.pathname.match(
-    /^\/v1\/dashboard\/systems\/([^/]+)\/keys\/([^/]+)\/deprecate$/,
-  );
-  if (req.method === "POST" && systemKeyDeprecate) {
-    const result = deprecateSystemKey(orgId, systemKeyDeprecate[1]!, systemKeyDeprecate[2]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  const systemKeyPath = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)\/keys\/([^/]+)$/);
-  if (req.method === "DELETE" && systemKeyPath) {
-    const result = deleteSystemKey(orgId, systemKeyPath[1]!, systemKeyPath[2]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  const systemPath = url.pathname.match(/^\/v1\/dashboard\/systems\/([^/]+)$/);
-  if (req.method === "PATCH" && systemPath) {
-    const result = updateSystem(orgId, systemPath[1]!, {
-      name: body.name !== undefined ? str("name") : undefined,
-      identifier: body.identifier !== undefined ? str("identifier") : undefined,
-      environment: body.environment !== undefined ? str("environment") : undefined,
-      kinds: body.kinds !== undefined ? normalizeKinds(body.kinds) : undefined,
-    });
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  if (req.method === "DELETE" && systemPath) {
-    const result = deleteSystem(orgId, systemPath[1]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true });
-  }
-
-  /**
-   * The org admin's own "Add to Slack" link. Same builder as the operator
-   * endpoint, but the org comes from the session instead of the body, which is
-   * the whole reason connecting Slack can be self-serve (ADR-0015, ZUR-38).
-   */
-  if (req.method === "POST" && url.pathname === "/v1/dashboard/slack/install-link") {
-    if (!slackConnection(orgId).configured) {
-      return error("Slack is not configured on this Quirna instance", 503);
-    }
-    const defaultKind = str("default_kind").trim() || "slack.request";
-    return json({ url: buildSlackInstallUrl(orgId, defaultKind) });
-  }
-
-  /** Forget a workspace. Scoped by org, so one org cannot disconnect another's. */
-  const slackWorkspace = url.pathname.match(/^\/v1\/dashboard\/slack\/([^/]+)$/);
-  if (req.method === "DELETE" && slackWorkspace) {
-    const result = await disconnectSlack(orgId, slackWorkspace[1]!);
-    if ("error" in result) return error(result.error, result.status);
-    return json({ ok: true, team_name: result.team_name });
-  }
-
-  if (req.method === "PATCH" && url.pathname === "/v1/dashboard/settings") {
-    if (body.sso_only === true) {
-      const sso = requireFeature(orgId, "sso");
-      if ("error" in sso) return error(sso.error, sso.status);
-    }
-    return json({ settings: updateOrgSettings(orgId, body) });
-  }
-
-  return error("not found", 404);
+function patchSettings({ orgId, body }: DashboardContext): Response {
+  return json({ settings: updateOrgSettings(orgId, body) });
 }
 
 /* ------------------------------------------------------------ helpers */
@@ -498,19 +542,11 @@ function groupIdsFrom(
   for (const value of raw) {
     const requested = String(value ?? "").trim();
     if (!requested) continue;
-    const groupId = requireGroupId(orgId, requested);
-    if (!groupId) return { error: "group not found" };
-    ids.push(groupId);
+    const group = findGroup(orgId, requested);
+    if (!group) return { error: "group not found" };
+    ids.push(group.id);
   }
   return { ids };
-}
-
-function requireGroupId(orgId: string, requested: string): string | null {
-  if (!requested) return null;
-  const group = db
-    .query(`SELECT id FROM groups WHERE id = ? AND org_id = ?`)
-    .get(requested, orgId) as { id: string } | undefined;
-  return group?.id ?? null;
 }
 
 export type SystemKeyView = {

@@ -586,16 +586,24 @@ test("dashboard: invites carry a name, role and several groups; settings persist
       body: JSON.stringify({
         remind_half: false,
         retention_months: 84,
-        escalation: "bogus",
+        escalation: "group_owner",
+        sso_only: true,
+        require_attested: true,
         nope: 1,
       }),
     }),
   );
   const { settings } = (await saved.json()) as {
-    settings: { remind_half: boolean; retention_months?: number; escalation: string };
+    settings: Record<string, unknown>;
   };
   expect(settings.remind_half).toBe(false);
   // Retention is unlimited by design (ZUR-23); the old key is dropped, not stored.
   expect(settings.retention_months).toBeUndefined();
-  expect(settings.escalation).toBe("nothing");
+  // Settings that promised an IdP, attestation or an escalation channel we
+  // never had are gone (ZUR-54). An old client that still sends them is not
+  // an error — the keys are simply dropped, as `nope` always was.
+  expect(settings.escalation).toBeUndefined();
+  expect(settings.sso_only).toBeUndefined();
+  expect(settings.require_attested).toBeUndefined();
+  expect(settings.nope).toBeUndefined();
 });

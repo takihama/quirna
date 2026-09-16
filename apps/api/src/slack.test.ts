@@ -988,7 +988,7 @@ test("overview: connected workspaces are listed for admins and hidden from every
  * so three requests that all came out routine would mean inference never ran
  * — the bug ADR-0006 fixed.
  */
-function seedInferenceOrg() {
+function seedInferenceOrg(botToken = "") {
   const org = createOrg("Inference Org");
   const group = createGroup(org.id, "ops");
   const approver = createInvite(org.id, "approver@inference.test");
@@ -996,9 +996,114 @@ function seedInferenceOrg() {
   upsertKindPolicy(org.id, "deploy", group.id, 1, true, 3600, "Deploy", "routine");
   upsertKindPolicy(org.id, "rotate", group.id, 1, true, 3600, "Rotate credentials", "critical");
   upsertKindPolicy(org.id, "refund", group.id, 1, true, 3600, "Refund", "elevated");
-  registerSlackIntegration(org.id, "TINFER", SECRET, "deploy", "Inference WS");
+  registerSlackIntegration(org.id, "TINFER", SECRET, "deploy", "Inference WS", botToken);
   return org;
 }
+
+/** Opens the blank modal the way `/quirna` with no text does, and hands back the draft id. */
+async function openBlankModal(calls: SlackApiCall[]): Promise<Record<string, unknown>> {
+  const res = await handleSlackCommand(
+    slackRequest({
+      team_id: "TINFER",
+      user_id: "U1",
+      user_name: "dani",
+      channel_id: "C1",
+      trigger_id: "trig-blank",
+      text: "",
+    }),
+  );
+  expect(res.status).toBe(200);
+  const opened = calls.find((c) => c.method === "views.open");
+  expect(opened).toBeTruthy();
+  return opened?.body.view as Record<string, unknown>;
+}
+
+function submitModal(draftId: string, fields: Record<string, string>) {
+  return handleSlackInteractive(
+    interactiveRequest({
+      type: "view_submission",
+      team: { id: "TINFER" },
+      user: { id: "U1", name: "dani" },
+      view: {
+        private_metadata: draftId,
+        state: {
+          values: Object.fromEntries(
+            Object.entries(fields).map(([block, value]) => [block, { value: { value } }]),
+          ),
+        },
+      },
+    }),
+  );
+}
+
+test("modal: a blank Kind lets the message pick the policy, and that policy asks for a reason", async () => {
+  const org = seedInferenceOrg("xoxb-infer");
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const view = await openBlankModal(calls);
+    // The blank modal is the one entry point where the user has typed nothing
+    // yet — a required Kind would make them guess before inference ever runs.
+    const kindBlock = (view.blocks as { block_id: string; optional?: boolean }[]).find(
+      (b) => b.block_id === "kind",
+    );
+    expect(kindBlock?.optional).toBe(true);
+
+    const draftId = view.private_metadata as string;
+    const rejected = await submitModal(draftId, {
+      kind: "",
+      message: "rotate the database credentials",
+      environment: "",
+      reason: "",
+    });
+    const body = (await rejected.json()) as {
+      response_action: string;
+      errors: Record<string, string>;
+    };
+    expect(body.response_action).toBe("errors");
+    expect(body.errors.reason).toBeTruthy();
+    expect(db.query(`SELECT id FROM approval_requests WHERE org_id = ?`).get(org.id)).toBeFalsy();
+
+    const accepted = await submitModal(draftId, {
+      kind: "",
+      message: "rotate the database credentials",
+      environment: "",
+      reason: "quarterly rotation",
+    });
+    expect(accepted.status).toBe(200);
+  } finally {
+    restore();
+  }
+  const row = db.query(`SELECT kind, tier FROM approval_requests WHERE org_id = ?`).get(org.id) as
+    | { kind: string; tier: string }
+    | undefined;
+  // `deploy` is the installation's default kind: getting it here would mean
+  // the blank field fell through to the default instead of reading the message.
+  expect(row?.kind).toBe("rotate");
+  expect(row?.tier).toBe("critical");
+});
+
+test("modal: a Kind that matches no policy is an inline error, not a silent routine request", async () => {
+  const org = seedInferenceOrg("xoxb-infer");
+  const { calls, restore } = stubSlackWebApi();
+  try {
+    const view = await openBlankModal(calls);
+    const res = await submitModal(view.private_metadata as string, {
+      kind: "rotatte",
+      message: "rotate the database credentials",
+      environment: "",
+      reason: "",
+    });
+    const body = (await res.json()) as {
+      response_action: string;
+      errors: Record<string, string>;
+    };
+    expect(body.response_action).toBe("errors");
+    expect(body.errors.kind).toBeTruthy();
+  } finally {
+    restore();
+  }
+  expect(db.query(`SELECT id FROM approval_requests WHERE org_id = ?`).get(org.id)).toBeFalsy();
+});
 
 test("command: the message picks the policy, not the installation's default kind", async () => {
   const org = seedInferenceOrg();

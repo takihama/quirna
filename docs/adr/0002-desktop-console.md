@@ -160,7 +160,21 @@ What each setting does today:
 | `default_expiry_seconds` | Default "Expires after" for a new policy; API default when a policy is created without `timeout_seconds`. |
 | `remind_half` | The 10 s sweep in `apps/api/src/index.ts` re-pushes a pending request once it passes half of its window (`dueReminders()`, `reminded_at` column, audit `reminded`). |
 | `critical_ignore_quiet` | Stored. Critical pushes were already `priority: high`; quiet hours are a device-side notion. |
-| `sso_only`, `require_attested`, `escalation` | **Stored only.** There is no IdP, attestation or escalation channel yet. They render as the canvas draws them so the org's intent is captured; wiring them is future work and must not be assumed to be enforced. |
+
+**Removed (ZUR-54):** `sso_only`, `require_attested` and `escalation` were
+"stored only" — the org's intent captured against a day when there would be an
+IdP, device attestation or an escalation channel. ZUR-23's criterion applies to
+them too: a toggle that lies is worse than a missing feature, and these three
+lied to exactly the reader we are now showing the product to. "Require attested
+devices — only hardware-backed, biometric-enrolled devices may sign approvals"
+is the strongest security claim in the Console and nothing enforces it; the
+server trusts a consumed nonce, and biometrics are checked on the phone
+([`docs/product-shape.md`](../product-shape.md), "Explicit non-goals").
+`sso_only` was additionally sold as a Team-plan feature with no IdP behind it,
+so the `sso` entitlement goes with it (`plans.ts`, ADR-0009's ladder) — the
+price does not change. Old stored documents still carry the keys; `sanitize`
+drops them on read, so no migration. Bringing any of the three back means
+shipping the mechanism in the same PR as the toggle.
 
 **Removed (ZUR-23):** `audit_export`, `export_destination` and `retention_months`
 were drawn on the canvas but read by nothing, and their copy promised a

@@ -26,7 +26,7 @@ import {
   usage,
   usageSummary,
 } from "./plans";
-import { getOrgSettings, updateOrgSettings } from "./settings";
+import { getOrgSettings } from "./settings";
 import { resetDb } from "./test-support";
 
 afterEach(() => {
@@ -76,7 +76,7 @@ test("every org starts on the free tier, active", () => {
 
 test("an unknown org is treated as free (fail closed), not an exception", () => {
   expect(getPlan("org_nope").effective).toBe("free");
-  expect(hasFeature("org_nope", "sso")).toBe(false);
+  expect(hasFeature("org_nope", "signed_export")).toBe(false);
 });
 
 test("setOrgPlan moves the org to Team and back, validating input", () => {
@@ -299,24 +299,33 @@ test("ten times the plan limit is an abuse guard: refused, and says it is not bi
   expect("error" in requestNow(org.id, ceiling + 2)).toBe(false);
 });
 
-/* ------------------------------------------------------------ features */
+test("the first approver and policy refusals are written down, once each (ADR-0013 signal 3)", () => {
+  const { org, group } = seed();
+  for (const email of ["a@l.test", "b@l.test", "c@l.test"]) {
+    addMember(group.id, createInvite(org.id, email).userId);
+  }
+  expect(checkLimit(org.id, "approvers").allowed).toBe(false);
+  // Retrying the invite is not a second data point: the question ADR-0013
+  // asks is which ceiling bit first, not how many times someone pushed on it.
+  expect(checkLimit(org.id, "approvers").allowed).toBe(false);
+  expect(limitEvents(org.id)).toHaveLength(1);
 
-test("signed export and SSO are Team-only", () => {
-  const { org } = seed();
-  expect(hasFeature(org.id, "signed_export")).toBe(false);
-  expect(requireFeature(org.id, "sso")).toMatchObject({ status: 402 });
-  setOrgPlan(org.id, { plan: "team" });
-  expect(hasFeature(org.id, "signed_export")).toBe(true);
-  expect(requireFeature(org.id, "sso")).toEqual({ ok: true });
+  upsertKindPolicy(org.id, "refund", group.id, 1, false, 60, "Refund");
+  upsertKindPolicy(org.id, "wire", group.id, 1, false, 60, "Wire");
+  expect(checkLimit(org.id, "policies").allowed).toBe(false);
+  const meters = limitEvents(org.id).map((e) => (JSON.parse(e.payload) as { meter: string }).meter);
+  expect(meters).toEqual(["approvers", "policies"]);
 });
 
-test("sso_only reads as off once the plan no longer includes it", () => {
+/* ------------------------------------------------------------ features */
+
+test("signed export is Team-only", () => {
   const { org } = seed();
+  expect(hasFeature(org.id, "signed_export")).toBe(false);
+  expect(requireFeature(org.id, "signed_export")).toMatchObject({ status: 402 });
   setOrgPlan(org.id, { plan: "team" });
-  updateOrgSettings(org.id, { sso_only: true });
-  expect(getOrgSettings(org.id).sso_only).toBe(true);
-  setOrgPlan(org.id, { plan_status: "canceled" });
-  expect(getOrgSettings(org.id).sso_only).toBe(false);
+  expect(hasFeature(org.id, "signed_export")).toBe(true);
+  expect(requireFeature(org.id, "signed_export")).toEqual({ ok: true });
 });
 
 /* -------------------------------------------------- enforcement (HTTP) */
@@ -390,31 +399,15 @@ test("Console: a third Kind Policy is refused on free; replacing one is not", as
   expect((await policy("ban", "Bans")).status).toBe(200);
 });
 
-test("Console: switching sso_only on needs Team; other settings are untouched", async () => {
+test("Console: no setting is plan-gated, so a Free org can still save its settings", async () => {
   const { org } = seed();
   const token = sessionFor(org.id, "admin@l.test");
-  const refused = await dashboard(token, "/v1/dashboard/settings", {
+  const saved = await dashboard(token, "/v1/dashboard/settings", {
     method: "PATCH",
-    body: JSON.stringify({ sso_only: true }),
+    body: JSON.stringify({ remind_half: false }),
   });
-  expect(refused.status).toBe(402);
-  expect(getOrgSettings(org.id).sso_only).toBe(false);
-
-  const other = await dashboard(token, "/v1/dashboard/settings", {
-    method: "PATCH",
-    body: JSON.stringify({ remind_half: false, sso_only: false }),
-  });
-  expect(other.status).toBe(200);
-
-  setOrgPlan(org.id, { plan: "team" });
-  const allowed = await dashboard(token, "/v1/dashboard/settings", {
-    method: "PATCH",
-    body: JSON.stringify({ sso_only: true }),
-  });
-  expect(allowed.status).toBe(200);
-  expect(((await allowed.json()) as { settings: { sso_only: boolean } }).settings.sso_only).toBe(
-    true,
-  );
+  expect(saved.status).toBe(200);
+  expect(getOrgSettings(org.id).remind_half).toBe(false);
 });
 
 test("Console: GET /v1/dashboard/plan and the overview report plan + usage", async () => {

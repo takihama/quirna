@@ -2,10 +2,10 @@ import { error, withCors } from "./http/respond";
 import { Router } from "./http/router";
 import { id } from "./ids";
 import { log } from "./log";
-import { handleAdmin } from "./routes/admin";
+import { registerAdminRoutes } from "./routes/admin";
 import { registerApprovalRoutes } from "./routes/approvals";
 import { registerAuthRoutes } from "./routes/auth";
-import { handleDashboard } from "./routes/dashboard";
+import { registerDashboardRoutes } from "./routes/dashboard";
 import { registerPublicRoutes } from "./routes/public";
 import { registerSlackRoutes } from "./routes/slack";
 
@@ -13,18 +13,17 @@ import { registerSlackRoutes } from "./routes/slack";
  * Composition root for the HTTP API. Every endpoint is registered here and
  * nowhere else; `handle` is what Bun.serve (index.ts) and the tests call.
  *
- * Order matters only for the two prefix mounts, which run first, and for the
- * literal-vs-param overlap inside a route module (a module registers its
- * literal paths before its `:id` paths).
+ * Order matters only for the literal-vs-param overlap inside a route module
+ * (a module registers its literal paths before its `:id` paths).
  */
-export const router = new Router()
-  .mount("/v1/admin/", handleAdmin)
-  .mount("/v1/dashboard/", handleDashboard);
+export const router = new Router();
 
 registerPublicRoutes(router);
 registerAuthRoutes(router);
 registerApprovalRoutes(router);
 registerSlackRoutes(router);
+registerAdminRoutes(router);
+registerDashboardRoutes(router);
 
 /** Echo a caller-supplied id only when it is short and boring; otherwise mint one. */
 function requestIdFor(req: Request): string {

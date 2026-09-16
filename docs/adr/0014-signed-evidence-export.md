@@ -88,7 +88,7 @@ that statement — nobody edited the CSV afterwards.
 **It does not prove:**
 
 - **That Ana is Ana.** The signature attests to our record of the decision, not
-  to the identity behind it. That chain is Google sign-in / SSO
+  to the identity behind it. That chain is Google sign-in
   ([ADR-0003](./0003-google-sign-in.md)) and device registration, and it is only
   as strong as the org's own account hygiene.
 - **That the export is complete.** A signature per record says each record is

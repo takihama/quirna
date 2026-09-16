@@ -40,15 +40,3 @@ test("a more specific literal route wins over a param route when registered firs
   const [idReq, idUrl] = request("GET", "/v1/things/abc");
   expect(await (await router.dispatch(idReq, idUrl))?.json()).toEqual({ id: "abc" });
 });
-
-test("mounts own their prefix and run before pattern routes", async () => {
-  const router = new Router()
-    .mount("/v1/admin/", (_req, url) =>
-      url.pathname === "/v1/admin/skip" ? null : Response.json({ admin: url.pathname }),
-    )
-    .get("/v1/admin/skip", () => Response.json({ fallthrough: true }));
-  const [a, aUrl] = request("GET", "/v1/admin/orgs");
-  expect(await (await router.dispatch(a, aUrl))?.json()).toEqual({ admin: "/v1/admin/orgs" });
-  const [b, bUrl] = request("GET", "/v1/admin/skip");
-  expect(await (await router.dispatch(b, bUrl))?.json()).toEqual({ fallthrough: true });
-});

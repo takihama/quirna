@@ -123,7 +123,12 @@ entidad de EE.UU.
 | Kind Policies (además de la default) | 2 | ilimitadas |
 | Requests | 100 por ventana móvil de 30 días | ilimitadas |
 | Export firmado de evidencia | — | sí |
-| SSO obligatorio (`sso_only`) | — | sí |
+
+**`sso_only` salió de la escalera (ZUR-54, 2026-09-16).** Se vendía como
+feature del plan Team sin IdP que lo hiciera cumplir: el único sign-in que
+existe es Google (ADR-0003). El setting y la entitlement `sso` se sacaron del
+Console y de `plans.ts`; el precio no cambia. Vuelve a la tabla el día que
+haya un IdP de verdad detrás, en el mismo PR que lo implemente.
 
 Tres decisiones dentro de la escalera:
 

@@ -7,7 +7,7 @@ import {
   type Tier,
   type UserRole,
 } from "@quirna/shared";
-import { db, type GroupRow, type OrgRow, type PolicyRow } from "./db";
+import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { id, nowIso } from "./ids";
 import { checkLimit } from "./plans";
 import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
@@ -22,6 +22,94 @@ export function findGroupByName(orgId: string, name: string): GroupRow | undefin
   return db
     .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`)
     .get(orgId, name) as GroupRow | undefined;
+}
+
+/**
+ * Scoped lookups. Every one of these takes `orgId` first and filters on it:
+ * an id that belongs to another Organization must read as "not found", never
+ * as someone else's row, so routes ask here instead of querying by id alone.
+ */
+export function findGroup(orgId: string, groupId: string): GroupRow | undefined {
+  if (!groupId) return undefined;
+  return db
+    .query(`SELECT id, org_id, name, purpose, created_at FROM groups WHERE id = ? AND org_id = ?`)
+    .get(groupId, orgId) as GroupRow | undefined;
+}
+
+export function findUser(orgId: string, userId: string): UserRow | undefined {
+  if (!userId) return undefined;
+  return db
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ? AND org_id = ?`,
+    )
+    .get(userId, orgId) as UserRow | undefined;
+}
+
+export function findUserByEmail(orgId: string, email: string): UserRow | undefined {
+  if (!email) return undefined;
+  return db
+    .query(
+      `SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ? AND email = ?`,
+    )
+    .get(orgId, email) as UserRow | undefined;
+}
+
+/** The Kind Policy for an exact (kind, environment), which is what an upsert replaces. */
+export function findKindPolicyByKind(
+  orgId: string,
+  kind: string,
+  environment: string,
+): { id: string } | undefined {
+  return db
+    .query(`SELECT id FROM kind_policies WHERE org_id = ? AND kind = ? AND environment = ?`)
+    .get(orgId, kind, environment) as { id: string } | undefined;
+}
+
+/** Operator listings (`/v1/admin/*`): every org, or the ones with an exact name. */
+export function listOrgs(name?: string | null): OrgRow[] {
+  return (
+    name
+      ? db
+          .query(`SELECT id, name, created_at FROM orgs WHERE name = ? ORDER BY created_at ASC`)
+          .all(name)
+      : db.query(`SELECT id, name, created_at FROM orgs ORDER BY created_at ASC`).all()
+  ) as OrgRow[];
+}
+
+export function listGroups(orgId: string, name?: string | null): GroupRow[] {
+  return (
+    name
+      ? db
+          .query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ? AND name = ?`)
+          .all(orgId, name)
+      : db.query(`SELECT id, org_id, name, created_at FROM groups WHERE org_id = ?`).all(orgId)
+  ) as GroupRow[];
+}
+
+export function listUsers(orgId: string): UserRow[] {
+  return db
+    .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE org_id = ?`)
+    .all(orgId) as UserRow[];
+}
+
+/** Set a group's purpose, returning the value as stored. */
+export function setGroupPurpose(groupId: string, purpose: string): string {
+  const trimmed = purpose.trim();
+  db.query(`UPDATE groups SET purpose = ? WHERE id = ?`).run(trimmed, groupId);
+  return trimmed;
+}
+
+/** Whether the org has a default Policy at all — an org without one cannot route anything. */
+export function hasDefaultPolicy(orgId: string): boolean {
+  return !!db.query(`SELECT org_id FROM org_default_policies WHERE org_id = ?`).get(orgId);
+}
+
+/** The group the org's default Policy pages, used to seed a new user into it. */
+export function defaultPolicyGroupId(orgId: string): string | undefined {
+  const row = db.query(`SELECT group_id FROM org_default_policies WHERE org_id = ?`).get(orgId) as
+    | { group_id: string }
+    | undefined;
+  return row?.group_id;
 }
 
 export function createOrg(name: string): OrgRow {

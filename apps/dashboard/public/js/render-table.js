@@ -1,0 +1,338 @@
+/* The header (title, CTA, tabs, search) and the one table that renders all
+   four areas — which columns and rows it builds is the only thing that
+   changes between them. */
+
+import { ROLES, TIERS } from "./config.js";
+import { canWrite, isAdmin, store } from "./store.js";
+import {
+  esc,
+  expiryLabel,
+  initials,
+  label,
+  slug,
+  tagOf,
+  tierClass,
+  triggerText,
+  when,
+} from "./ui.js";
+
+export function pageMeta() {
+  const people = store.tab === "People";
+  switch (store.area) {
+    case "policies":
+      return {
+        title: "Policies",
+        sub: "When an action needs a person, and who counts.",
+        cta: "New policy",
+        searchHint: "Search policies",
+        tools: true,
+      };
+    case "groups":
+      return {
+        title: "Groups",
+        sub: "Who a policy can ask.",
+        cta: "New group",
+        searchHint: "Search groups",
+        tools: true,
+      };
+    case "users":
+      return {
+        title: "Users",
+        sub: "People who sign, and the systems allowed to ask.",
+        cta: people ? "Invite person" : "Register system",
+        searchHint: people ? "Search people" : "Search systems",
+        tools: true,
+      };
+    default:
+      return {
+        title: "Settings",
+        sub: "Every change here is logged.",
+        cta: "",
+        tools: false,
+      };
+  }
+}
+
+export function headerHtml() {
+  const meta = pageMeta();
+  const showCta = Boolean(meta.cta) && canWrite(store.area, store.tab);
+  const tabs = store.area === "users" ? ["People", "Systems"] : [];
+  const notice = store.overview?.planNotice;
+  return `<div class="head" id="head">
+    ${notice ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span></div>` : ""}
+    <div class="head-row">
+      <div><div class="title">${esc(meta.title)}</div><div class="sub">${esc(meta.sub)}</div></div>
+      ${showCta ? `<button type="button" class="btn-solid" data-act="cta">${esc(meta.cta)}</button>` : ""}
+    </div>
+    ${
+      meta.tools
+        ? `<div class="tools">
+            ${tabs.length ? `<div class="seg">${tabs.map((t) => `<button type="button" class="${store.tab === t ? "is-active" : ""}" data-act="tab" data-arg="${t}">${t}</button>`).join("")}</div>` : ""}
+            <label class="search"><input id="query" placeholder="${esc(meta.searchHint)}" value="${esc(store.query)}" /></label>
+            <div class="count" id="count"></div>
+          </div>`
+        : ""
+    }
+  </div>`;
+}
+
+/* ---------------------------------------------------------- tables */
+
+export function rowsFor() {
+  const o = store.overview ?? {};
+  const q = store.query.trim().toLowerCase();
+  const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
+  if (store.area === "policies") {
+    const all = o.kindPolicies ?? [];
+    const list = all.filter((p) =>
+      hit(
+        p.name,
+        p.kind,
+        p.environment,
+        p.paths
+          .flat()
+          .map((l) => l.group_name)
+          .join(" "),
+      ),
+    );
+    return {
+      list,
+      count: `${list.length} of ${all.length} policies`,
+      empty: `No policies match “${store.query}”`,
+      none: "No policies yet. Create one to decide who approves what.",
+    };
+  }
+  if (store.area === "groups") {
+    const all = o.groups ?? [];
+    const list = all.filter((g) => hit(g.name, g.purpose));
+    return {
+      list,
+      count: `${list.length} of ${all.length} groups`,
+      empty: `No groups match “${store.query}”`,
+      none: "No groups yet.",
+    };
+  }
+  if (store.tab === "People") {
+    const all = o.users ?? [];
+    const list = all.filter((u) => hit(u.name, u.email, label(ROLES, u.role)));
+    return {
+      list,
+      count: `${list.length} of ${all.length} people`,
+      empty: `No people match “${store.query}”`,
+      none: "No people yet.",
+    };
+  }
+  const all = o.systems ?? [];
+  const list = all.filter((s) => hit(s.name, s.identifier, s.environment));
+  return {
+    list,
+    count: `${list.length} of ${all.length} systems`,
+    empty: `No systems match “${store.query}”`,
+    none: isAdmin()
+      ? "No systems yet. Register one to get a signing key."
+      : "Only org admins can see systems.",
+  };
+}
+
+export function col(label, w, extra = "") {
+  const style = w === "auto" ? `flex:1;min-width:${extra || "0"}` : `width:${w};flex:none`;
+  return { label, style };
+}
+
+export function tableHtml() {
+  const { list, count, empty, none } = rowsFor();
+  const countEl = document.getElementById("count");
+  if (countEl) countEl.textContent = count;
+  let cols = [];
+  let rows = [];
+  const writable = canWrite(store.area, store.tab);
+
+  if (store.area === "policies") {
+    cols = [
+      col("Policy", "196px"),
+      col("Tier", "92px"),
+      col("Triggers when", "auto", "190px"),
+      col("Requires", "300px"),
+      col("Expires", "78px"),
+      col("", "44px"),
+    ];
+    rows = list.map((p, i) => {
+      const combos = p.paths
+        .filter((path) => path.length)
+        .map(
+          (path, pi) =>
+            `<div class="req-line"><div class="req-prefix">${pi === 0 ? "" : "or"}</div>${path
+              .map(
+                (l, li) =>
+                  `${li ? `<span class="req-plus">+</span>` : ""}<span class="req-part"><b>${esc(String(l.n))}</b><span>${esc(l.group_name)}</span></span>`,
+              )
+              .join("")}</div>`,
+        )
+        .join("");
+      return {
+        id: p.id,
+        cells: [
+          `<div class="name">${esc(p.name)}</div><div class="name-sub">${esc(p.kind)}</div>`,
+          `<div class="dot-cell ${tierClass(p.tier)}"><span class="dot"></span><span>${esc(label(TIERS, p.tier))}</span></div>`,
+          `<div class="text">${esc(triggerText(p))}</div>`,
+          `<div class="req">${combos}</div>`,
+          `<div class="text">${esc(expiryLabel(p.timeout_seconds))}</div>`,
+          actionsHtml(
+            p.id,
+            writable,
+            [
+              ["Edit policy", "edit"],
+              ["Delete policy", "delete", true],
+            ],
+            i,
+            list.length,
+          ),
+        ],
+      };
+    });
+  } else if (store.area === "groups") {
+    cols = [
+      col("Group", "270px"),
+      col("Purpose", "auto"),
+      col("Members", "110px"),
+      col("", "44px"),
+    ];
+    rows = list.map((g, i) => ({
+      id: g.id,
+      cells: [
+        `<div class="name-cell"><span class="tag">${esc(tagOf(g.name))}</span><div style="min-width:0"><div class="name">${esc(g.name)}</div><div class="name-sub">${esc(slug(g.name))}</div></div></div>`,
+        `<div class="text">${esc(g.purpose || "—")}</div>`,
+        `<div class="mono-cell right">${esc(`${g.member_count} member${g.member_count === 1 ? "" : "s"}`)}</div>`,
+        actionsHtml(
+          g.id,
+          writable,
+          [
+            ["Edit group", "edit"],
+            ["Delete group", "delete", true],
+          ],
+          i,
+          list.length,
+        ),
+      ],
+    }));
+    cols[2].style += ";text-align:right";
+  } else if (store.tab === "People") {
+    cols = [
+      col("Person", "230px"),
+      col("Role", "150px"),
+      col("Groups", "auto"),
+      col("Approval device", "200px"),
+      col("Last decision", "104px"),
+      col("", "44px"),
+    ];
+    cols[4].style += ";text-align:right";
+    rows = list.map((u, i) => {
+      const chips = u.groups?.length
+        ? u.groups.map((g) => `<span class="chip">${esc(g.name)}</span>`).join("")
+        : `<span class="chip">No groups</span>`;
+      const dev = u.device ?? { label: "—", state: "missing" };
+      const devClass =
+        dev.state === "enrolled" ? "c-body" : dev.state === "missing" ? "c-warn" : "c-muted";
+      const last = u.can_approve ? when(u.last_decision_at) : "—";
+      return {
+        id: u.id,
+        cells: [
+          `<div class="name-cell"><span class="tag round">${esc(initials(u.name || u.email))}</span><div style="min-width:0"><div class="name">${esc(u.name || u.email)}</div><div class="name-sub">${esc(u.email)}</div></div></div>`,
+          `<div class="text">${esc(label(ROLES, u.role, u.role))}</div>`,
+          `<div class="chips">${chips}</div>`,
+          `<div class="dot-cell ${devClass}"><span class="dot"></span><span>${esc(dev.label)}</span></div>`,
+          `<div class="mono-cell right">${esc(last)}</div>`,
+          actionsHtml(
+            u.id,
+            writable,
+            [
+              ["Edit person", "edit"],
+              ["Re-enroll device", "reenroll"],
+              ["Delete person", "delete", true],
+            ],
+            i,
+            list.length,
+          ),
+        ],
+      };
+    });
+  } else {
+    cols = [
+      col("System", "236px"),
+      col("Environment", "130px"),
+      col("May request", "auto"),
+      col("Credential", "170px"),
+      col("Requests 30d", "104px"),
+      col("", "44px"),
+    ];
+    cols[4].style += ";text-align:right";
+    rows = list.map((s, i) => {
+      const activeKeys = s.keys.filter((k) => k.status === "active");
+      const firstPrefix = activeKeys[0]?.token_prefix ?? s.keys[0]?.token_prefix ?? "";
+      const items = [["Edit system", "edit"]];
+      if (s.can_rotate) items.push(["Rotate signing key", "rotate"]);
+      items.push(["Delete system", "delete", true]);
+      return {
+        id: s.id,
+        cells: [
+          `<div class="name-cell"><span class="tag">${esc(initials(s.name) || tagOf(s.name))}</span><div style="min-width:0"><div class="name">${esc(s.name)}</div><div class="name-sub">${esc(s.identifier || firstPrefix)}</div></div></div>`,
+          `<div class="text">${esc(s.environment || "All")}</div>`,
+          `<div class="chips">${s.kinds.length ? s.kinds.map((k) => `<span class="chip">${esc(k)}</span>`).join("") : `<span class="chip">Any action</span>`}</div>`,
+          `<div class="key-stack">${s.keys
+            .map((k) => {
+              const status =
+                k.status === "deprecated" ? "deprecated" : k.rotate_soon ? "rotate soon" : "active";
+              const tone =
+                k.status === "deprecated" ? "c-muted" : k.rotate_soon ? "c-warn" : "c-body";
+              let action = "";
+              if (writable && k.status === "active" && activeKeys.length > 1) {
+                action = `<button type="button" class="key-action" data-act="key-deprecate" data-arg="${esc(s.id)}:${esc(k.id)}">Deprecate</button>`;
+              } else if (writable && k.status === "deprecated") {
+                action = `<button type="button" class="key-action" data-act="key-delete" data-arg="${esc(s.id)}:${esc(k.id)}">Delete</button>`;
+              }
+              return `<div class="dot-cell ${tone}"><span class="dot"></span><span class="dot-label">${esc(k.token_prefix)} · ${status}</span>${action}</div>`;
+            })
+            .join("")}</div>`,
+          `<div class="mono-cell right">${esc(String(s.requests_30d))}</div>`,
+          actionsHtml(s.id, writable, items, i, list.length),
+        ],
+      };
+    });
+  }
+
+  if (!rows.length) {
+    return `<div class="table"><div class="thead">${cols.map((c) => `<div class="th" style="${c.style}">${esc(c.label)}</div>`).join("")}</div></div>
+      <div class="empty">${esc(store.query ? empty : none)}</div>`;
+  }
+  return `<div class="table">
+    <div class="thead">${cols.map((c) => `<div class="th" style="${c.style}">${esc(c.label)}</div>`).join("")}</div>
+    ${rows
+      .map(
+        (r) =>
+          `<div class="tr ${store.rowMenu === r.id ? "is-open" : ""}" data-act="row" data-arg="${esc(r.id)}">${r.cells
+            .map((cell, i) => `<div class="td" style="${cols[i].style}">${cell}</div>`)
+            .join("")}</div>`,
+      )
+      .join("")}
+  </div>`;
+}
+
+export function actionsHtml(id, writable, items, idx, total) {
+  if (!writable) return "";
+  const open = store.rowMenu === id;
+  const up = total > 3 && idx >= total - 2;
+  return `<div class="actions">
+    <button type="button" class="more" data-act="menu" data-arg="${esc(id)}" aria-label="Actions"><i></i><i></i><i></i></button>
+    ${
+      open
+        ? `<div class="scrim" data-act="menu-close"></div>
+           <div class="row-menu ${up ? "up" : ""}">${items
+             .map(
+               ([text, act, danger]) =>
+                 `<button type="button" class="menu-item ${danger ? "danger" : ""}" data-act="row-${act}" data-arg="${esc(id)}">${esc(text)}</button>`,
+             )
+             .join("")}</div>`
+        : ""
+    }
+  </div>`;
+}
