@@ -24,16 +24,16 @@ per-route validators, OpenAPI generation, or more than one developer's conventio
 ## Decision
 
 1. **Keep `Bun.serve({ fetch })` and add `http/router.ts`**: ~80 lines, method + `:param`
-   segments, plus `mount(prefix, dispatcher)` for the two legacy dispatchers. `app.ts` is the
-   composition root and applies CORS once. Handlers keep the `(Request) → Response` shape, so
-   the existing HTTP tests run unchanged against `handle`.
+   segments. `app.ts` is the composition root and applies CORS once. Handlers keep the
+   `(Request) → Response` shape, so the existing HTTP tests run unchanged against `handle`.
+   It also carried `mount(prefix, dispatcher)` for the two dispatchers that predated it;
+   both were migrated to pattern routes in ZUR-32 and `mount` is gone.
 2. **Do not adopt Hono now.** The API has zero runtime dependencies; the router we need is
    smaller than Hono's type definitions. Hono's real advantages (validators, OpenAPI,
    middleware ecosystem) address problems we do not have yet, and its adoption would touch
    every handler for no behaviour change.
 3. **Do not use `Bun.serve({ routes })` either.** Bun's native routes are fine, but they bind
-   dispatch to the server object; we want `handle(req)` testable without binding a port, and
-   one router for the prefix-mounted dispatchers too.
+   dispatch to the server object; we want `handle(req)` testable without binding a port.
 
 ## Revisit when any of these becomes true
 
@@ -41,9 +41,10 @@ per-route validators, OpenAPI generation, or more than one developer's conventio
 - Handlers need per-route body validation beyond the current hand-written checks (a
   `zod`-style validator would come with Hono, not on its own).
 - A second server app appears with real routing needs (the console and site are static).
-- The mounted dispatchers (`/v1/dashboard`, `/v1/admin`) are migrated to pattern routes and
-  the file count in `routes/` makes middleware (auth, rate limit, body parsing) worth
-  centralising.
+- The file count in `routes/` makes middleware (auth, rate limit, body parsing) worth
+  centralising. As of ZUR-32 each module's own `route()` helper covers this: the shared
+  preamble is a function a route calls, not a layer it passes through. A third module
+  needing the same preamble is the signal that it should move up.
 
 If that day comes, the migration path is mechanical: `Router.on(...)` registrations become
 `app.on(...)`, `RouteContext.params` becomes `c.req.param()`, and `handle` becomes
