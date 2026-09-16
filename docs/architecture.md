@@ -82,10 +82,12 @@ another domain module; nothing below `routes/` imports `http/` or reads a `Reque
 - Side effects that talk to a third party (push, Slack, webhook, mail) are fired with `void`
   after the state change and never block the response. They must be safe to call when there
   is nothing to do (`notifySlack` is a no-op without Slack identifiers).
-- `/v1/dashboard/*` and `/v1/admin/*` are still single dispatch functions mounted by prefix.
-  They predate the router. Add new console endpoints inside `routes/dashboard.ts` following
-  its sections; do not add a third mounted dispatcher. Migrating them to pattern routes is
-  welcome when touching them substantially.
+- Every area registers pattern routes through `register*Routes(router)`; there is no prefix
+  mount any more (ZUR-32). `/v1/dashboard/*` and `/v1/admin/*` each wrap their shared
+  preamble — session or operator token, parsed body, permissions — in a local `route()`
+  helper that every one of their routes calls, and the role a route needs is named where the
+  route is registered (`route(patchSettings, "admin")`), not inferred from where it sits in a
+  dispatch chain.
 
 ### 3.2 Domain modules
 

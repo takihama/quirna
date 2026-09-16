@@ -5,10 +5,6 @@
  * Patterns are literal paths with `:name` segments, e.g.
  * `/v1/approvals/:id/decide`. A segment value is the raw, undecoded path
  * segment, exactly as the previous regex-based matching treated it.
- *
- * `mount(prefix, handler)` attaches an older-style dispatcher that owns a
- * whole prefix (`/v1/dashboard/`, `/v1/admin/`); it runs before the pattern
- * routes. New endpoints should be pattern routes, not mounts.
  */
 
 export type RouteContext = {
@@ -19,9 +15,6 @@ export type RouteContext = {
 
 export type RouteHandler = (ctx: RouteContext) => Response | Promise<Response>;
 
-/** A dispatcher owning a path prefix. Returns null when the path is not its own. */
-export type MountHandler = (req: Request, url: URL) => Response | Promise<Response> | null;
-
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 type Route = {
@@ -29,8 +22,6 @@ type Route = {
   segments: string[];
   handler: RouteHandler;
 };
-
-type Mount = { prefix: string; handler: MountHandler };
 
 function splitPath(pathname: string): string[] {
   // "/v1/approvals/abc" → ["v1", "approvals", "abc"]; a trailing slash is
@@ -56,7 +47,6 @@ function matchSegments(pattern: string[], actual: string[]): Record<string, stri
 
 export class Router {
   private readonly routes: Route[] = [];
-  private readonly mounts: Mount[] = [];
 
   on(method: Method, path: string, handler: RouteHandler): this {
     this.routes.push({ method, segments: splitPath(path), handler });
@@ -79,18 +69,8 @@ export class Router {
     return this.on("DELETE", path, handler);
   }
 
-  mount(prefix: string, handler: MountHandler): this {
-    this.mounts.push({ prefix, handler });
-    return this;
-  }
-
   /** Resolve a request to a response, or null when nothing matched. */
   async dispatch(req: Request, url: URL): Promise<Response | null> {
-    for (const mount of this.mounts) {
-      if (!url.pathname.startsWith(mount.prefix)) continue;
-      const response = mount.handler(req, url);
-      if (response) return await response;
-    }
     const actual = splitPath(url.pathname);
     for (const route of this.routes) {
       if (route.method !== req.method) continue;
