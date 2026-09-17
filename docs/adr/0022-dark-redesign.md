@@ -108,6 +108,18 @@ Where the canvas and existing decisions disagreed:
 - **Organization ID** row and **May request** picker remain (ADR-0002
   deviations; systems need the id and the kinds column exists to enforce).
 - **Slack** group remains (ADR-0015); the canvas predates it.
+- **Mobile app card.** The canvas grew a card at the foot of the rail —
+  "Mobile app", an amber `Soon` badge, "Approvals happen on your phone." and
+  two inert store rows (iOS · App Store, Android · Google Play). The Console
+  is where an admin lands, but nothing is ever approved there, so the rail
+  now says where approvals do happen. The rows are `div`s with
+  `cursor: not-allowed`, not links or buttons: neither app is published, and
+  a dead link is worse than a badge that says so. When the listings go live
+  they become links and the badge goes (tracked in
+  [`docs/production-launch-todo.md`](../production-launch-todo.md) §4). No env
+  var for the store URLs until there are URLs to put in it.
+  `docs/design/2026-09-16/console-sidebar-mobile-app.png` is the rail as
+  `render-sidebar.js` renders it (stub org data, real module and stylesheet).
 
 ### 5. Phone: simpler detail, hold-to-unlock, same flow
 

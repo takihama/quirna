@@ -358,6 +358,9 @@ Agreement is ever signed.
       can silently detach these)
 - [ ] Decide: is TestFlight/Play internal testing enough for the first wave
       of prospects, or do you need public store listings before divulgar?
+- [ ] When the listings are live: turn the Console's "Mobile app" card
+      (`apps/dashboard/public/js/render-sidebar.js`) into real links and drop
+      the "Soon" badge — today it only tells admins where approvals happen
 
 ## 5. Auth providers (need "public" config, not dev config)
 

@@ -230,8 +230,95 @@ input {
   color: rgba(var(--ink-rgb), 0.32);
 }
 
-.acct {
+/* "Mobile app · Soon": the canvas's card at the foot of the rail. Approvals
+   are signed on the phone, so the console says so even while the apps are
+   unpublished — the store rows are inert on purpose. */
+.appcard {
   margin-top: auto;
+  margin-bottom: 14px;
+  padding: 12px 12px 13px;
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  background: rgba(var(--ink-rgb), 0.025);
+}
+
+.appcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.appcard-title {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.appcard-badge {
+  flex: none;
+  padding: 4px 6px;
+  border: 1px solid var(--warn);
+  font-weight: 500;
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--warn);
+}
+
+.appcard-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(var(--ink-rgb), 0.45);
+}
+
+.appcard-stores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.store-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  background: rgba(var(--ink-rgb), 0.03);
+  cursor: not-allowed;
+}
+
+.store-mark {
+  flex: none;
+  display: flex;
+  color: rgba(var(--ink-rgb), 0.85);
+}
+
+.store-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.store-os {
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  color: rgba(var(--ink-rgb), 0.7);
+}
+
+.store-where {
+  font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(var(--ink-rgb), 0.35);
+}
+
+.acct {
   position: relative;
 }
 
