@@ -2,20 +2,34 @@
 
 Living checklist for the gap between "works on my machine" and "safe to
 point real prospects at." Revisit and check items off as they land — don't
-let this go stale. Last audited: 2026-09-12 (repo: Quirna, formerly Checkpoint).
+let this go stale. Last audited: 2026-09-17, **the first audit done from
+inside the server over SSH** rather than by probing public endpoints — which
+is how three of these items turn out to have been wrong.
 
-Status snapshot at audit time: **the three web apps are deployed and serving
-on their real domains.** `api.quirna.com`, `console.quirna.com` and
-`quirna.com` all answer over HTTPS through Cloudflare (proxied since
-2026-09-11, Let's Encrypt at the origin behind it), built from Dockerfiles by
-Coolify off the `production` promotion branch (ADR-0011). The API still runs
-on SQLite on the VPS disk, deliberately (ADR-0021); hourly local snapshots
-are in place and the off-site copy is the open item, see §2. The mobile app
-is the piece that is genuinely not shipped: an EAS project id exists, no
-build/submit does (§4).
+Status snapshot: **the three web apps are deployed and serving on their real
+domains.** `api.quirna.com`, `console.quirna.com` and `quirna.com` all answer
+over HTTPS through Cloudflare (proxied since 2026-09-11, Let's Encrypt at the
+origin behind it), built from Dockerfiles by Coolify off the `production`
+promotion branch (ADR-0011). The API runs on SQLite on the VPS disk,
+deliberately (ADR-0021). The mobile app is the piece that is genuinely not
+shipped: an EAS project id exists, no build/submit does (§4).
 
-The earlier snapshot here said "nothing is deployed," which stopped being
-true on 2026-09-10.
+🔴 **The one thing to fix before anything else: there are no backups.** Not
+"no off-site copy" — no snapshots at all, nothing has ever run. This
+document claimed otherwise for five days. See §2, and ZUR-61.
+
+What this audit corrected, as a warning about how these entries go stale:
+
+- §2 said hourly snapshots were in place. **Nothing was ever scheduled.**
+  The script was written, so the box got ticked.
+- §3 said `QUIRNA_API_URL` and `QUIRNA_CONSOLE_URL` were missing in prod.
+  Both were set; nobody came back to tick them (fixed 2026-09-17).
+- §3 said Slack credentials were not on the running API. They are — ZUR-41
+  verified the full flow in a real channel on 2026-09-15.
+
+The pattern in all four: **an item is ticked when the code is written and
+left stale when reality changes underneath it.** Before trusting any `[x]`
+here, check it against the running system.
 
 ## 1. Hosting & infra
 
@@ -107,10 +121,32 @@ state of *this* provisioning run.
       origin IP from casual discovery, but the IP itself is still reachable
       directly on 443 until this firewall restriction lands, which would
       let something bypass all the Cloudflare-side protections below
-- [x] Backup strategy for `data/quirna.sqlite` decided and implemented
-      (ADR-0021, see §2): app-level `VACUUM INTO` snapshots, which is the
-      SQLite-aware story that UpCloud's whole-disk add-on was never a
-      substitute for. Off-site copy remains open, see §2
+- [x] Backup strategy for `data/quirna.sqlite` *decided* (ADR-0021, see §2):
+      app-level `VACUUM INTO` snapshots, which is the SQLite-aware story that
+      UpCloud's whole-disk add-on was never a substitute for. **Decided and
+      written, but not running in production** — see the red item in §2
+- [ ] **Disk is at 83% and it's all Docker build junk** (measured 2026-09-17:
+      39GB of 50 used, 8.4GB free). `docker system df` says 28.73GB of images
+      with 23.58GB reclaimable — 40 images for 9 running containers — plus
+      9.69GB of build cache that is 100% reclaimable. Every Coolify deploy
+      rebuilds from the Dockerfile and leaves the previous image behind.
+
+      `docker system prune -a --filter "until=168h"` should return ~33GB.
+      **Without `--volumes`** — that flag would take the database with it.
+
+      Two things ruled out while looking, so nobody re-investigates them:
+      container logs are trivial (largest `*-json.log` is 2.4MB, so no log
+      rotation needed yet) and volumes total 75MB, nearly all `coolify-db`.
+
+      Worth making durable rather than manual: a scheduled prune in Coolify,
+      and disk in whatever uptime monitoring §8 eventually gets. A full disk
+      stops SQLite writing, which means a human's approve is not recorded —
+      the one failure this product cannot have.
+- [x] **Memory is a non-issue, checked 2026-09-17.** 1.9GB available of
+      3.8GB, swap untouched. Largest consumer is `dockerd` itself (751MB RSS);
+      the Coolify stack (Laravel/php-fpm, Postgres, Redis, Soketi, Traefik)
+      is ~485MB. All three Quirna apps together use **37MB**. Recorded because
+      "memory usage: 54%" in the MOTD looks alarming and isn't.
 
 ### Coolify panel access control (applied and verified, 2026-09-10)
 
@@ -245,17 +281,38 @@ trial mode (see above).
       the measured bottleneck was missing indexes, not the engine. The ADR
       records the three triggers that would reopen it (a second API
       instance being the real one).
-- [x] **Automated backups: `scripts/backup.ts`**, hourly via a Coolify
-      scheduled task, `VACUUM INTO` + `integrity_check`, 168 snapshots on a
-      second volume. Restore drill executed, including signature validity
-      after restore (ADR-0021 §Restore drill).
-- [ ] **Off-site copy — still open, and dated.** Snapshots currently stay on
-      the same VPS, which covers operator error but not losing the host.
-      Must land before the closed-beta cohort (ADR-0020) generates real
+- [ ] 🔴 **PRODUCTION HAS NO BACKUPS. Nothing has ever run.** This item said
+      `[x]` — "hourly via a Coolify scheduled task, 168 snapshots on a second
+      volume" — until 2026-09-17, when someone finally looked at the server.
+      There is one bind mount on the api container, `/data/quirna-api →
+      /app/data`; `/app/backups` does not exist inside the container and
+      `QUIRNA_BACKUP_DIR` is empty. Tracked as ZUR-61.
+
+      The code half is real and stays done: `scripts/backup.ts` works,
+      `VACUUM INTO` + `integrity_check`, and the restore drill was executed
+      including signature validity afterwards (ADR-0021 §Restore drill). What
+      was never done is the panel half — the item below, which was sitting
+      `[ ]` two lines under a `[x]` claiming the same work was finished. A
+      checklist that contradicts itself is worse than one that admits a gap:
+      **tick the capability only when it is running in prod, not when the
+      script is written.**
+- [ ] **Off-site copy — still open, and dated.** Snapshots (once they exist)
+      stay on the same VPS, which covers operator error but not losing the
+      host. Must land before the closed-beta cohort (ADR-0020) generates real
       approvals. Destination: Cloudflare R2, encrypted with `age` first.
 - [ ] Coolify panel: create the scheduled task (`bun run scripts/backup.ts`,
       hourly) and add the `quirna-backups` volume at `/app/backups` on the
-      api service — see the panel debt in ADR-0011
+      api service — see the panel debt in ADR-0011. **This is the item that
+      never happened**; see the red one above.
+- [ ] **The main database file is 4KB — everything lives in the WAL.**
+      Observed 2026-09-17 on the host: `quirna.sqlite` 4,096 bytes (11 Sep),
+      `quirna.sqlite-wal` 2,068,272 bytes (16 Sep 23:59). That is legal in
+      WAL mode and the API reads it correctly, but it means **copying
+      `quirna.sqlite` on its own yields an empty database**, and you would not
+      find out until a restore. Anyone reaching for `scp`/`cp` on the single
+      file — the obvious move when there is no backup job — gets nothing.
+      This is exactly what `VACUUM INTO` exists to avoid (ADR-0021), and it is
+      a second reason ZUR-61 is urgent rather than tidy-up.
 - [x] **`data/` does survive redeploys on Coolify.** Confirmed 2026-09-12
       without shell access, from public evidence: `/v1/.well-known/jwks.json`
       serves `kid: k_2026-09-10`, and that `k_<date>` format is only produced
@@ -295,19 +352,22 @@ Coolify API token can't read them back):
 - [x] `QUIRNA_GOOGLE_CLIENT_ID` — prod OAuth Client ID from a new Google
       Cloud project (`quirna`, project number `940250473275`); no client
       secret needed (see §5)
-- [ ] **`QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` are NOT set on the
-      running API** — this item was ticked on 2026-09-10 and that was wrong.
-      Proven 2026-09-12: `POST /v1/admin/slack-install-link` returns
-      `{"error":"QUIRNA_SLACK_CLIENT_ID is not configured"}`, which
-      `buildSlackInstallUrl` only throws when `config.slackClientId` is
-      empty. The production Slack app itself does exist (created via
-      `docs/slack-app-manifest.json`, app `A0C0W9UHUBD`) — it is the
-      deployed process that cannot see the credentials.
+- [x] **`QUIRNA_SLACK_CLIENT_ID/SECRET/SIGNING_SECRET` — set and working.**
+      Worth keeping the history, because this entry was wrong twice in
+      opposite directions. Ticked 2026-09-10 before the values were on the
+      running API; flipped back 2026-09-12 when
+      `POST /v1/admin/slack-install-link` returned
+      `{"error":"QUIRNA_SLACK_CLIENT_ID is not configured"}`; then the
+      credentials were actually set, and ZUR-41 verified all three Slack
+      entry points end to end in a real channel on 2026-09-15 — and nobody
+      came back to tick it. Production Slack app `A0C0W9UHUBD`, created via
+      `docs/slack-app-manifest.json`.
 
-      This is the real reason `/quirna` fails, ahead of any integration-row
-      problem: without the signing secret no signature can be verified, so
-      no Slack request can ever be accepted. Set all three in Coolify on
-      `quirna-api` and redeploy (Coolify does not reload env vars in place).
+      Keep in mind when debugging this again: Coolify does not reload env
+      vars in place, a redeploy is required. And a `/quirna` that answers
+      *"This Slack workspace isn't connected to Quirna"* does **not** prove
+      the credentials are missing — that 404 is returned before any signature
+      is checked, so it looks identical either way. That ambiguity is ZUR-60.
 - [x] **`QUIRNA_API_URL` on `quirna-dashboard` — fixed.** It was missing, and
       the Console could not reach the API at all: confirmed 2026-09-13, the
       HTML served by `console.quirna.com` contained
@@ -482,10 +542,12 @@ Decided in ADR-0018: no observability vendor before GTM.
       loop blocked, volume gone so SQLite is unreadable) kept its container
       "running" forever and nothing noticed.
 
-      Panel debt (ADR-0011): **Coolify's own healthcheck settings can override
-      the Dockerfile's.** Check Configuration → Healthcheck on `quirna-api` and
-      either leave it disabled so the image's wins, or point it at
-      `/health`. Untested against the real deploy until someone looks.
+      Panel debt (ADR-0011) — **checked 2026-09-17, no override**: Coolify's
+      healthcheck settings can shadow the Dockerfile's, but on `quirna-api`
+      they don't. `docker inspect` reports exactly the image's `HEALTHCHECK`
+      (30s interval, 5s timeout, 15s start period, 3 retries) and the
+      container reports `healthy`. Re-check if anyone edits Configuration →
+      Healthcheck in the panel.
 - [x] **Graceful shutdown** — `apps/api/src/lifecycle.ts`. SIGTERM (a Coolify
       redeploy) and an uncaught throw both used to be an instant
       `process.exit`, dropping in-flight sockets: a caller waiting on
