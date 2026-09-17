@@ -70,9 +70,11 @@ state of *this* provisioning run.
 - [x] `apps/site` deployed as `quirna-site` → `quirna.com` (root domain).
       `QUIRNA_PUBLIC_API_URL=https://api.quirna.com` set on it,
       `QUIRNA_SITE_ORIGINS=https://quirna.com` set on the API
-- [ ] `QUIRNA_CONSOLE_URL=https://console.quirna.com` on `quirna-site` — the
+- [x] `QUIRNA_CONSOLE_URL=https://console.quirna.com` on `quirna-site` — the
       dark redesign (ADR-0022) links "Sign in" / "Start free" there; without
-      it the page falls back to `http://127.0.0.1:3001`
+      it the page falls back to `http://127.0.0.1:3001`. Confirmed set
+      2026-09-17: the HTML served by `quirna.com` carries
+      `window.QUIRNA_CONSOLE_URL = "https://console.quirna.com"`
 - [x] DNS: A records for `api`, `console`, and root `quirna.com` created
       (DNS-only, not proxied — same as `coolify.quirna.com` was pre-cert)
 - [x] Real Let's Encrypt certs confirmed for all three domains (`api.`,
@@ -306,14 +308,13 @@ Coolify API token can't read them back):
       problem: without the signing secret no signature can be verified, so
       no Slack request can ever be accepted. Set all three in Coolify on
       `quirna-api` and redeploy (Coolify does not reload env vars in place).
-- [ ] **`QUIRNA_API_URL` is NOT set on `quirna-dashboard`, so the Console
-      cannot reach the API at all.** Confirmed 2026-09-13: the HTML served by
-      `console.quirna.com` contains
+- [x] **`QUIRNA_API_URL` on `quirna-dashboard` — fixed.** It was missing, and
+      the Console could not reach the API at all: confirmed 2026-09-13, the
+      HTML served by `console.quirna.com` contained
       `window.QUIRNA_API_URL = "http://127.0.0.1:3000"`, so every browser that
-      loads it tries to call the visitor's own machine and sign-in dies with
-      "NetworkError when attempting to fetch resource". Set
-      `QUIRNA_API_URL=https://api.quirna.com` on the dashboard service and
-      redeploy.
+      loaded it tried to call the visitor's own machine and sign-in died with
+      "NetworkError when attempting to fetch resource". Re-checked 2026-09-17
+      and it now serves `https://api.quirna.com`.
 
       Root cause is a naming split worth fixing in code: `apps/site` reads
       `QUIRNA_PUBLIC_API_URL` while `apps/dashboard` reads `QUIRNA_API_URL`
@@ -326,11 +327,11 @@ Coolify API token can't read them back):
       This is also why Google sign-in was never confirmed in production (§9):
       it was never a Google problem. The Google client id *is* set correctly.
 - [ ] **Boot guard should refuse to start, or at least warn, when Slack is
-      half-configured.** `apps/api/src/boot-guard.ts` only checks the dev
-      flags, so the API boots happily with no Slack credentials and each
-      entry point then fails differently — a 404 that reads like "workspace
-      not connected", a 500, or an install link that errors. Any of those
-      sends you debugging the wrong layer, as it did here
+      half-configured** — tracked as ZUR-60. `apps/api/src/boot-guard.ts` only
+      checks the dev flags, so the API boots happily with no Slack credentials
+      and each entry point then fails differently — a 404 that reads like
+      "workspace not connected", a 500, or an install link that errors. Any of
+      those sends you debugging the wrong layer, as it did here
 - [x] `QUIRNA_PUBLIC_URL` — `https://api.quirna.com`
 - [x] `QUIRNA_DASHBOARD_ORIGINS` — `https://console.quirna.com`
 - [x] `QUIRNA_ALLOW_INSECURE_CALLBACKS` — set to `0`
@@ -474,8 +475,40 @@ Decided in ADR-0018: no observability vendor before GTM.
       stays the business record, not the debugging log.
 - [ ] No error tracking (vendor) in `apps/api` or `apps/mobile` — deferred to
       GTM. API errors are in the logs; mobile crashes are not visible yet.
-- [ ] No uptime monitoring on the API — deferred to GTM. `/health` now checks
-      SQLite and returns 503 when it can't query it, ready for a checker.
+- [x] **Container-level healthcheck on the API** — `apps/api/Dockerfile` has a
+      `HEALTHCHECK` hitting `/health` every 30s. This is the gap
+      `restart: unless-stopped` never covered: the restart policy only reacts
+      to the process *exiting*, so a process that is alive but wedged (event
+      loop blocked, volume gone so SQLite is unreadable) kept its container
+      "running" forever and nothing noticed.
+
+      Panel debt (ADR-0011): **Coolify's own healthcheck settings can override
+      the Dockerfile's.** Check Configuration → Healthcheck on `quirna-api` and
+      either leave it disabled so the image's wins, or point it at
+      `/health`. Untested against the real deploy until someone looks.
+- [x] **Graceful shutdown** — `apps/api/src/lifecycle.ts`. SIGTERM (a Coolify
+      redeploy) and an uncaught throw both used to be an instant
+      `process.exit`, dropping in-flight sockets: a caller waiting on
+      `POST /v1/approvals` got a dead connection instead of a request id, and
+      the retry it then made could ask a second human to approve the same
+      action. Now both stop accepting connections, give in-flight requests 5s,
+      then exit — 0 for a signal, 1 for a crash.
+
+      `lifecycle.test.ts` also pins the invariant that no tenant request can
+      end in a process exit, by failing if any module outside the lifecycle
+      layer schedules a timer (the only way request-shaped code could reach
+      `uncaughtException`, since `app.ts` catches handler throws and a `void`
+      rejection lands on `unhandledRejection`, which logs and keeps serving).
+- [x] **The boot log says where the signing key came from** —
+      `api.signing_key` with `kid` and `source` (`env` / `database` /
+      `generated`). Answering "is the signing secret pinned in the
+      environment, or does it live only in SQLite?" previously meant inferring
+      it from the `kid` format in JWKS, and the distinction decides what
+      losing the disk costs (see §2's off-site item, and ADR-0016).
+- [ ] No *external* uptime monitoring on the API — deferred to GTM. The
+      container healthcheck above restarts a wedged process, but nothing tells
+      a human the API is down, and nothing at all watches `quirna-dashboard`
+      or `quirna-site` (neither serves a `/health` route yet).
 
 ## 9. Pre-divulgación smoke test (do this last, end to end, against prod)
 
