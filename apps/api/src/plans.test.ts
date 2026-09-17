@@ -20,6 +20,7 @@ import {
   hasFeature,
   PLANS,
   planNotice,
+  recordFairUse,
   recordRequestOverLimit,
   requireFeature,
   setOrgPlan,
@@ -293,10 +294,72 @@ test("ten times the plan limit is an abuse guard: refused, and says it is not bi
   expect(refused.error).toContain("not a billing limit");
   expect(usage(org.id, "requests").used).toBe(ceiling);
 
-  // Team has no line, so it has no ceiling either.
+  // Team has no metered line, so the multiple does not apply to it — but it
+  // is not unbounded either; its own ceiling is absolute and much further up.
   setOrgPlan(org.id, { plan: "team" });
-  expect(admitRequest(org.id)).toMatchObject({ allowed: true, limit: null, over_limit: false });
+  expect(admitRequest(org.id)).toMatchObject({
+    allowed: true,
+    limit: null,
+    over_limit: false,
+    fair_use_exceeded: false,
+  });
   expect("error" in requestNow(org.id, ceiling + 2)).toBe(false);
+});
+
+test("an unmetered plan gets a fair-use mark that tells only us, and a ceiling that refuses", () => {
+  const saved = {
+    mark: Bun.env.QUIRNA_FAIR_USE_REQUESTS,
+    ceiling: Bun.env.QUIRNA_UNLIMITED_REQUEST_CEILING,
+  };
+  // config reads Bun.env lazily, so small numbers here beat inserting 50k rows.
+  Bun.env.QUIRNA_FAIR_USE_REQUESTS = "20";
+  Bun.env.QUIRNA_UNLIMITED_REQUEST_CEILING = "25";
+  try {
+    const { org, group } = seed();
+    addMember(group.id, createInvite(org.id, "alice@l.test").userId);
+    createInvite(org.id, "admin@l.test", { role: "admin" });
+    setOrgPlan(org.id, { plan: "team" });
+
+    backfillRequests(org.id, 19);
+    expect(admitRequest(org.id)).toMatchObject({ allowed: true, fair_use_exceeded: false });
+
+    backfillRequests(org.id, 1, 30_000);
+    expect(admitRequest(org.id)).toMatchObject({
+      allowed: true,
+      limit: null,
+      used: 20,
+      over_limit: false,
+      fair_use_exceeded: true,
+    });
+
+    // Past the mark the request is created exactly as before — the mark is
+    // ours, so nothing about it reaches the customer.
+    const past = requestNow(org.id, 21);
+    if ("error" in past) throw new Error(past.error);
+    expect(planNotice(org.id)).toBeNull();
+    // Not an audit event: those land in the customer's signed evidence export.
+    expect(limitEvents(org.id)).toHaveLength(0);
+    // ...and it told us exactly once in this window.
+    expect(recordFairUse(org.id)).toBe(false);
+    const longAgo = new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString();
+    db.query(`UPDATE orgs SET fair_use_notice_at = ? WHERE id = ?`).run(longAgo, org.id);
+    expect(recordFairUse(org.id)).toBe(true);
+
+    // The ceiling is the abuse guard, and it refuses even though they pay.
+    backfillRequests(org.id, 4, 90_000);
+    expect(usage(org.id, "requests").used).toBe(25);
+    const refused = requestNow(org.id, 26);
+    expect(refused).toMatchObject({ status: 429 });
+    if (!("error" in refused)) throw new Error("expected the abuse guard to refuse");
+    expect(refused.error).toContain("abuse guard");
+    expect(refused.error).toContain("not a billing limit");
+    expect(refused.error).toContain("unmetered is not unbounded");
+  } finally {
+    Bun.env.QUIRNA_FAIR_USE_REQUESTS = saved.mark;
+    Bun.env.QUIRNA_UNLIMITED_REQUEST_CEILING = saved.ceiling;
+    if (saved.mark === undefined) delete Bun.env.QUIRNA_FAIR_USE_REQUESTS;
+    if (saved.ceiling === undefined) delete Bun.env.QUIRNA_UNLIMITED_REQUEST_CEILING;
+  }
 });
 
 test("the first approver and policy refusals are written down, once each (ADR-0013 signal 3)", () => {

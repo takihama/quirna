@@ -26,6 +26,14 @@
  *   4. Who pays?                           `plan` / `plan_status`, so the
  *      three above can be read separately for the orgs that converted.
  *
+ * A fifth number rides along, for ADR-0009 rather than ADR-0013: **requests
+ * per approver** over the rolling 30-day window. The price is per approver and
+ * the delivery is per request, and nothing so far measured how the two move
+ * together — if a seat carries 20 requests a month the ladder is roughly fair,
+ * and if it carries 5.000 the price is attached to the wrong axis. The orgs
+ * that passed the unmetered fair-use mark (`fair_use_notice_at`, plans.ts) are
+ * flagged, since those are the accounts that conversation is meant to reach.
+ *
  * ADR-0013 also fixed when the decision gets made: 30 orgs with at least one
  * real Approval Request, or 2026-12-31, whichever comes first. The summary
  * prints that count, because it is the trigger and not a vanity number.
@@ -61,6 +69,7 @@ type OrgRow = {
   created_at: string;
   plan: string;
   plan_status: string;
+  fair_use_notice_at: string;
 };
 
 type OrgSignals = {
@@ -82,11 +91,18 @@ type OrgSignals = {
   /** Signal 4 */
   plan: string;
   plan_status: string;
+  /** Signal 5 (ADR-0009): the ratio the pricing axis turns on. */
+  requests_30d: number;
+  requests_per_approver_30d: number | null;
+  fair_use_tripped_at: string | null;
 };
 
 const orgs = (
   db
-    .query(`SELECT id, name, created_at, plan, plan_status FROM orgs ORDER BY created_at`)
+    .query(
+      `SELECT id, name, created_at, plan, plan_status, fair_use_notice_at
+       FROM orgs ORDER BY created_at`,
+    )
     .all() as OrgRow[]
 ).filter((org) => !excluded.has(org.id));
 
@@ -134,6 +150,15 @@ const signals: OrgSignals[] = orgs.map((org) => {
     }
   ).n;
 
+  // The same rolling window plans.ts meters on, so this number and the plan
+  // meter never disagree — and the ratio below is per month by construction.
+  const windowStart = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+  const requests30d = (
+    db
+      .query(`SELECT COUNT(*) AS n FROM approval_requests WHERE org_id = ? AND created_at >= ?`)
+      .get(org.id, windowStart) as { n: number }
+  ).n;
+
   const ceiling = db
     .query(
       `SELECT json_extract(payload, '$.meter') AS meter, created_at
@@ -162,6 +187,10 @@ const signals: OrgSignals[] = orgs.map((org) => {
     first_ceiling_at: ceiling?.created_at ?? null,
     plan: org.plan,
     plan_status: org.plan_status,
+    requests_30d: requests30d,
+    requests_per_approver_30d:
+      approversNow > 0 ? Math.round((requests30d / approversNow) * 10) / 10 : null,
+    fair_use_tripped_at: org.fair_use_notice_at || null,
   };
 });
 
@@ -189,6 +218,13 @@ const summary = {
   median_approvers_first_week: median(activated.map((s) => s.approvers_first_week)),
   first_kinds: tally(activated.map((s) => s.first_request_kind)),
   first_ceilings: tally(signals.filter((s) => s.first_ceiling).map((s) => s.first_ceiling)),
+  /** Signal 5 (ADR-0009). Activated orgs only: a zero would drag it to nothing. */
+  median_requests_per_approver_30d: median(
+    activated
+      .map((s) => s.requests_per_approver_30d)
+      .filter((value): value is number => value !== null),
+  ),
+  fair_use_tripped: signals.filter((s) => s.fair_use_tripped_at).length,
 };
 
 function median(values: number[]): number | null {
@@ -211,6 +247,8 @@ if (asJson) {
       pad("FIRST KIND", 20) +
       pad("DAYS", 6) +
       pad("REQS", 6) +
+      pad("30d", 6) +
+      pad("R/APPR", 8) +
       pad("CEILING", 11) +
       "PLAN",
   );
@@ -229,6 +267,15 @@ if (asJson) {
         pad(kind, 20) +
         pad(s.days_to_first_request, 6) +
         pad(s.requests_total, 6) +
+        pad(s.requests_30d, 6) +
+        // `!` marks an org that passed the unmetered fair-use mark: the
+        // account ADR-0009 says to go have a conversation with.
+        pad(
+          s.requests_per_approver_30d === null
+            ? "—"
+            : `${s.requests_per_approver_30d}${s.fair_use_tripped_at ? "!" : ""}`,
+          8,
+        ) +
         pad(s.first_ceiling, 11) +
         `${s.plan}/${s.plan_status}`,
     );
@@ -249,5 +296,13 @@ if (asJson) {
   console.log(`First kinds: ${summary.first_kinds.map(([k, n]) => `${k}×${n}`).join(", ") || "—"}`);
   console.log(
     `First ceiling hit: ${summary.first_ceilings.map(([k, n]) => `${k}×${n}`).join(", ") || "— (nobody has hit one)"}`,
+  );
+  console.log(
+    `Median requests per approver (30d, activated orgs): ${summary.median_requests_per_approver_30d ?? "—"}`,
+  );
+  console.log(
+    summary.fair_use_tripped > 0
+      ? `! ${summary.fair_use_tripped} org(s) passed the unmetered fair-use mark — ADR-0009 says go talk to them.`
+      : `No org has passed the unmetered fair-use mark.`,
   );
 }

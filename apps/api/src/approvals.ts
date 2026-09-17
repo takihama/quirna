@@ -19,7 +19,7 @@ import {
   signDecisionRecord,
 } from "./decision-records";
 import { id, nowIso, sha256Hex } from "./ids";
-import { admitRequest, recordRequestOverLimit } from "./plans";
+import { admitRequest, recordFairUse, recordRequestOverLimit } from "./plans";
 import {
   conditionRequiresApproval,
   effectiveTimeoutSeconds,
@@ -224,7 +224,10 @@ export function createApproval(
   if (!needsHuman) {
     audit(orgId, "auto_approved", { condition: policy.condition }, approvalId);
   }
+  // Metered plans tell the customer they are past the line; unmetered ones
+  // tell only us, and never them (plans.ts, "fair use").
   if (gate.over_limit) recordRequestOverLimit(orgId, created);
+  if (gate.fair_use_exceeded) recordFairUse(orgId, created);
   const row = db
     .query(`SELECT * FROM approval_requests WHERE id = ?`)
     .get(approvalId) as ApprovalRow;
