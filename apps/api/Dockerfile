@@ -6,15 +6,51 @@
 #
 # Build from the repo root so the workspace context is visible:
 #   docker build -f apps/api/Dockerfile -t quirna-api .
+#
+# Layer order here is load-bearing, not style. This image used to be one
+# 617MB `COPY /app /app` holding dependencies and source together, so every
+# deploy — even a one-line change — wrote a fresh 617MB layer that shared
+# nothing with the previous image. Thirty-three images from a day and a half
+# of deploys were filling the VPS disk on their own.
+#
+# So: dependencies first, in their own layer, and source last. The heavy
+# layer is rebuilt only when `bun.lock` changes; a code-only deploy adds a
+# few megabytes on top of a layer Docker already has.
 
 FROM oven/bun:1.4-slim AS install
 WORKDIR /app
-COPY . .
+
+# Manifests before source, so the install is reused whenever only code
+# changed. Every workspace member's package.json has to be here — bun.lock
+# pins the whole workspace set and `--frozen-lockfile` fails if one is
+# missing, even for an app this image never runs.
+COPY package.json bun.lock ./
+COPY apps/api/package.json apps/api/
+COPY apps/cli/package.json apps/cli/
+COPY apps/dashboard/package.json apps/dashboard/
+COPY apps/mobile/package.json apps/mobile/
+COPY apps/site/package.json apps/site/
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/shared/package.json packages/shared/
+COPY packages/static-server/package.json packages/static-server/
+COPY examples/package.json examples/
 RUN bun install --frozen-lockfile
 
 FROM oven/bun:1.4-slim AS runtime
 WORKDIR /app
-COPY --from=install /app /app
+
+# The 580MB that only `bun.lock` should ever invalidate.
+COPY --from=install /app/node_modules ./node_modules
+# Per-member node_modules are a few KB each — they hold the @quirna/*
+# symlinks that make `import "@quirna/shared"` resolve from inside a
+# workspace package. Tiny, but they must land before the source layer or
+# they would invalidate it.
+COPY --from=install /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=install /app/packages/sdk/node_modules ./packages/sdk/node_modules
+COPY --from=install /app/packages/shared/node_modules ./packages/shared/node_modules
+
+# Source last: the only layer a code-only deploy rewrites.
+COPY . .
 
 # data/quirna.sqlite lives on a mounted volume in prod (see
 # docker-compose.yml / docs/production-launch-todo.md §2) — this just makes
