@@ -26,4 +26,14 @@ USER bun
 ENV NODE_ENV=production
 EXPOSE 3000
 
+# `restart: unless-stopped` only reacts to the process *exiting*. A process
+# that is alive but wedged — event loop blocked, SQLite unreadable because the
+# volume went away — keeps its container "running" forever and nothing
+# notices. /health queries SQLite and 503s when it can't, so it catches that
+# case; this is what actually asks. `bun -e` rather than curl because the
+# slim base image has no curl, and the try/catch turns a refused connection
+# into a clean exit 1 instead of an unhandled rejection.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD bun -e 'try { const r = await fetch("http://127.0.0.1:" + (Bun.env.PORT || 3000) + "/health"); process.exit(r.ok ? 0 : 1) } catch { process.exit(1) }'
+
 CMD ["bun", "run", "apps/api/src/index.ts"]

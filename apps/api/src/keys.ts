@@ -10,7 +10,18 @@ export type PlatformKey = {
   privateKey: CryptoKey;
 };
 
-type KeyMaterial = { kid: string; publicJwk: Jwk; privateJwk: Jwk };
+/**
+ * Where the signing key came from. Reported once at boot (`index.ts`), because
+ * the difference matters for what a lost disk costs: `env` means the secret
+ * lives in the deploy's environment and the database holds only its public
+ * half, so restoring a backup keeps every past signature verifiable.
+ * `database` and `generated` mean the secret exists only inside
+ * `quirna.sqlite` — lose it without an off-site copy and every Decision ever
+ * signed becomes unverifiable (ADR-0016, ADR-0021).
+ */
+export type KeySource = "env" | "database" | "generated";
+
+type KeyMaterial = { kid: string; publicJwk: Jwk; privateJwk: Jwk; source: KeySource };
 
 let material: KeyMaterial | null = null;
 let cached: PlatformKey | null = null;
@@ -38,7 +49,7 @@ function loadKeyMaterial(): KeyMaterial {
   if (envJwk) {
     const privateJwk = JSON.parse(envJwk) as Jwk;
     const publicJwk = publicHalf(privateJwk);
-    material = { kid: config.signingKid, publicJwk, privateJwk };
+    material = { kid: config.signingKid, publicJwk, privateJwk, source: "env" };
     db.query(
       `INSERT OR IGNORE INTO platform_keys (kid, public_jwk, private_jwk, created_at)
        VALUES (?, ?, '', ?)`,
@@ -58,6 +69,7 @@ function loadKeyMaterial(): KeyMaterial {
       kid: existing.kid,
       publicJwk: JSON.parse(existing.public_jwk) as Jwk,
       privateJwk: JSON.parse(existing.private_jwk) as Jwk,
+      source: "database",
     };
     return material;
   }
@@ -71,8 +83,19 @@ function loadKeyMaterial(): KeyMaterial {
      VALUES (?, ?, ?, ?)`,
   ).run(kid, JSON.stringify(publicJwk), JSON.stringify(privateJwk), nowIso());
 
-  material = { kid, publicJwk, privateJwk };
+  material = { kid, publicJwk, privateJwk, source: "generated" };
   return material;
+}
+
+/**
+ * Which of the three paths above produced the key in use, for the boot log.
+ * Answering "is the signing secret pinned in the environment, or only in
+ * SQLite?" took an afternoon of inferring it from the `kid` format in JWKS —
+ * the process knows, so it should just say.
+ */
+export function platformKeySource(): { kid: string; source: KeySource } {
+  const { kid, source } = loadKeyMaterial();
+  return { kid, source };
 }
 
 export async function getPlatformKey(): Promise<PlatformKey> {

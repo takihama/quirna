@@ -3,7 +3,8 @@ import { dueReminders, expireTimeouts } from "./approvals";
 import { assertSafeToBoot } from "./boot-guard";
 import { deliverCallback, dueCallbackRetries, notifyPush } from "./callbacks";
 import { config } from "./config";
-import { getPlatformKey } from "./keys";
+import { getPlatformKey, platformKeySource } from "./keys";
+import { installLifecycleHandlers } from "./lifecycle";
 import { log } from "./log";
 import { updateSlackMessage } from "./slack";
 
@@ -15,18 +16,9 @@ const port = config.port;
 
 await getPlatformKey();
 
-// Third-party side effects are fired with `void` (docs/architecture.md §3.1),
-// so a rejection nobody awaited lands here. Log it instead of losing it.
-process.on("unhandledRejection", (reason) => {
-  log.error("process.unhandled_rejection", { error: reason });
-});
-// A synchronous throw that escaped everything leaves the process in an unknown
-// state: log it and exit so Coolify restarts the container.
-process.on("uncaughtException", (err) => {
-  log.error("process.uncaught_exception", { error: err });
-  process.exit(1);
-});
-
+// The one timer in the codebase, and deliberately so: `lifecycle.test.ts`
+// fails if any other module schedules one, which is what keeps a tenant's
+// request from ever reaching `uncaughtException`.
 setInterval(() => {
   try {
     tick();
@@ -51,10 +43,17 @@ function tick(): void {
   }
 }
 
-Bun.serve({
+const server = Bun.serve({
   port,
   hostname: "0.0.0.0",
   fetch: handle,
 });
 
+// After `serve`, because draining needs a server to stop.
+installLifecycleHandlers(() => server.stop());
+
 log.info("api.listening", { port, url: `http://0.0.0.0:${port}` });
+// Says out loud whether the signing secret is pinned in the environment or
+// lives only in SQLite — see `platformKeySource` for why that distinction is
+// worth a line in the log.
+log.info("api.signing_key", platformKeySource());
