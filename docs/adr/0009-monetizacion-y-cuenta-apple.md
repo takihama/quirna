@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted — 2026-09-10. **Reescrito 2026-09-12 (ZUR-31).** **Ampliado 2026-09-17 (ZUR-60):** marca de uso justo y techo absoluto en los planes ilimitados; overage evaluado y rechazado.
+accepted — 2026-09-10. **Reescrito 2026-09-12 (ZUR-31).** **Ampliado 2026-09-17 (ZUR-62):** marca de uso justo y techo absoluto en los planes ilimitados; overage evaluado y rechazado.
 
 Qué cambió respecto de la versión original:
 
@@ -150,7 +150,7 @@ vive en [`docs/product-shape.md`](../product-shape.md) y en
 `apps/api/src/plans.ts`, que es el único lugar que responde "qué puede hacer
 esta org".
 
-### Ilimitado no es ilimitado: la marca de uso justo (ZUR-60, 2026-09-17)
+### Ilimitado no es ilimitado: la marca de uso justo (ZUR-62, 2026-09-17)
 
 "Ilimitado" en Team describe **el precio, no el sistema**. Hasta hoy describía
 los dos, y eso era un error de dos lados:

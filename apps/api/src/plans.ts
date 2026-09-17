@@ -339,7 +339,7 @@ function recordLimitRefused(
  *
  * An unlimited plan gets the same two-part treatment, with the numbers set
  * in absolute terms rather than as a multiple of a line it does not have
- * (ZUR-60, ADR-0009). Until now it got neither, which put the guard on the
+ * (ZUR-62, ADR-0009). Until now it got neither, which put the guard on the
  * tier where nothing is at stake and left it off the tier that actually has
  * integrations behind it:
  *
