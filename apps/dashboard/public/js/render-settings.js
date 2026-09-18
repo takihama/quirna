@@ -5,6 +5,14 @@ import { SETTING_EXPIRIES, THEMES } from "./config.js";
 import { isAdmin, store } from "./store.js";
 import { attr, esc, when } from "./ui.js";
 
+/* The label/card layout Settings and Billing share. */
+export const value = (text, copy) =>
+  `<div class="svalue">${esc(text)}${copy ? `<button type="button" class="copy" data-act="copy" data-arg="${esc(copy)}">Copy</button>` : ""}</div>`;
+export const row = (l, n, control) =>
+  `<div class="srow"><div class="srow-text"><div class="l">${esc(l)}</div><div class="n">${esc(n)}</div></div>${control}</div>`;
+export const group = (l, d, rows) =>
+  `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
+
 export function settingsHtml() {
   const o = store.overview ?? {};
   const s = o.settings ?? {};
@@ -18,13 +26,6 @@ export function settingsHtml() {
           `<button type="button" class="choice ${String(current) === String(v) ? "is-active" : ""}" data-act="${act}" data-arg="${attr({ key, value: v })}" ${admin || act === "theme" ? "" : "disabled"}>${esc(l)}</button>`,
       )
       .join("")}</div>`;
-  const value = (text, copy) =>
-    `<div class="svalue">${esc(text)}${copy ? `<button type="button" class="copy" data-act="copy" data-arg="${esc(copy)}">Copy</button>` : ""}</div>`;
-  const row = (l, n, control) =>
-    `<div class="srow"><div class="srow-text"><div class="l">${esc(l)}</div><div class="n">${esc(n)}</div></div>${control}</div>`;
-  const group = (l, d, rows) =>
-    `<div class="sgroup"><div class="sgroup-label"><div class="l">${esc(l)}</div><div class="d">${esc(d)}</div></div><div class="scard">${rows.join("")}</div></div>`;
-
   return `<div class="settings">
     ${group("Organization", "How approvers see your org.", [
       row("Name", "Shown on every request.", value(o.org?.name ?? "")),

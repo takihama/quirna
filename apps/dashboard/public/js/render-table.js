@@ -43,6 +43,13 @@ export function pageMeta() {
         searchHint: people ? "Search people" : "Search systems",
         tools: true,
       };
+    case "billing":
+      return {
+        title: "Billing",
+        sub: "Your plan, what it costs, and where the invoices are.",
+        cta: "",
+        tools: false,
+      };
     default:
       return {
         title: "Settings",
@@ -59,7 +66,15 @@ export function headerHtml() {
   const tabs = store.area === "users" ? ["People", "Systems"] : [];
   const notice = store.overview?.planNotice;
   return `<div class="head" id="head">
-    ${notice ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span></div>` : ""}
+    ${
+      notice
+        ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span>${
+            store.area !== "billing"
+              ? `<button type="button" class="plan-notice-link" data-act="nav" data-arg="billing">Open Billing</button>`
+              : ""
+          }</div>`
+        : ""
+    }
     <div class="head-row">
       <div><div class="title">${esc(meta.title)}</div><div class="sub">${esc(meta.sub)}</div></div>
       ${showCta ? `<button type="button" class="btn-solid" data-act="cta">${esc(meta.cta)}</button>` : ""}

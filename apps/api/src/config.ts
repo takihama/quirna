@@ -172,4 +172,30 @@ export const config = {
   get googleClientId() {
     return env.QUIRNA_GOOGLE_CLIENT_ID;
   },
+  /**
+   * Polar, the merchant of record (ADR-0009, ZUR-29). An organization access
+   * token with checkouts, subscriptions, customers, members and
+   * customer_sessions scopes. Unset = billing is off: the Console shows the
+   * plan but offers no checkout.
+   */
+  get polarAccessToken() {
+    return env.QUIRNA_POLAR_ACCESS_TOKEN;
+  },
+  /** The `whsec_…` secret of the webhook endpoint registered in Polar. */
+  get polarWebhookSecret() {
+    return env.QUIRNA_POLAR_WEBHOOK_SECRET;
+  },
+  /** The Team product (seat-based, USD 18 per seat per month). */
+  get polarProductId() {
+    return env.QUIRNA_POLAR_PRODUCT_ID;
+  },
+  /**
+   * `sandbox` unless told otherwise, so a deploy that forgets this variable
+   * fails against the wrong API instead of charging real cards by accident.
+   */
+  get polarApiBase() {
+    return env.QUIRNA_POLAR_SERVER === "production"
+      ? "https://api.polar.sh"
+      : "https://sandbox-api.polar.sh";
+  },
 };

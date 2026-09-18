@@ -40,12 +40,14 @@ export function sidebarHtml() {
     policies: (o.kindPolicies ?? []).length,
     groups: (o.groups ?? []).length,
     users: (o.users ?? []).length + (o.systems ?? []).length,
+    billing: "",
     settings: "",
   };
   const nav = [
     ["policies", "Policies"],
     ["groups", "Groups"],
     ["users", "Users"],
+    ["billing", "Billing"],
     ["settings", "Settings"],
   ];
   const me = o.me ?? {};

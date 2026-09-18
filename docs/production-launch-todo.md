@@ -521,9 +521,42 @@ Agreement is ever signed.
       only candidate whose Argentina payout is confirmed in official docs
       (Stripe Connect *Express*); Paddle and Lemon Squeezy are not. Ver
       ADR-0009, "Cobro"
-- [ ] Wire the Polar checkout + billing webhook — the columns and the
-      entitlement module exist, the integration does not. Self-serve is not
-      actually self-serve until someone can pay without us
+- [x] Wire the Polar checkout + billing webhook — ZUR-29, `apps/api/src/billing.ts`.
+      Console → Billing → "Upgrade to Team" opens Polar's checkout with one
+      seat per approver; `POST /v1/billing/polar/webhook` moves the org on
+      the ladder; approver changes push the seat count to the subscription.
+      Tested end to end **in the Polar sandbox only** (2026-09-17, local API
+      behind ngrok): checkout, purchase, webhook, org on Team, seat sync,
+      customer portal. Nothing has run against production Polar yet
+- [ ] Create the Team product in the **production** Polar org, the same as
+      the sandbox one: recurring monthly, seat-based "Fixed price per seat"
+      USD 18, visibility **Private**, no free trial, USD only
+- [ ] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
+      `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
+      `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
+      product come from the **production** Polar org, not the sandbox one.
+      Token scopes: `checkouts:write`, `products:read`, `subscriptions:read`,
+      `subscriptions:write`, `customers:read`, `customers:write`,
+      `members:read` (the portal needs a member for seat-based customers),
+      `customer_sessions:write`
+- [ ] Register the webhook in Polar (Settings → Webhooks):
+      `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, events
+      `subscription.*`, API version 2026-04. Sandbox: done 2026-09-17 against
+      an ngrok URL for the local run — that endpoint dies with the tunnel, and
+      production needs its own endpoint and secret
+- [ ] Check Polar's default proration setting (Settings → Billing): it is
+      what applies when an approver is added mid-month
+- [ ] Polar customer portal (Settings → Customer portal → subscriptions):
+      turn **off** Update seats, Update plan and Pause. Seats follow the
+      approver count and Quirna pushes them; a customer changing them in the
+      portal gets undone by the next seat sync (a charge and a credit for
+      nothing). Found in the sandbox run 2026-09-17. Needed in both the
+      sandbox and the production org
+- [ ] First real purchase in production: check the personal legal name
+      appears on none of the invoice, the card statement, the checkout or the
+      portal (ZUR-28 item 4). The sandbox receipt was clean — "Quirna via
+      Polar Software, Inc.", statement descriptor `POLAR*quirna` — but the
+      sandbox org never went through KYC, so it proves nothing about production
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
 - [ ] Monotributo: with checkout live from day one, the first payment can

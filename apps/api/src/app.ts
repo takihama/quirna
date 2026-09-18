@@ -5,6 +5,7 @@ import { log } from "./log";
 import { registerAdminRoutes } from "./routes/admin";
 import { registerApprovalRoutes } from "./routes/approvals";
 import { registerAuthRoutes } from "./routes/auth";
+import { registerBillingRoutes } from "./routes/billing";
 import { registerDashboardRoutes } from "./routes/dashboard";
 import { registerPublicRoutes } from "./routes/public";
 import { registerSlackRoutes } from "./routes/slack";
@@ -22,6 +23,7 @@ registerPublicRoutes(router);
 registerAuthRoutes(router);
 registerApprovalRoutes(router);
 registerSlackRoutes(router);
+registerBillingRoutes(router);
 registerAdminRoutes(router);
 registerDashboardRoutes(router);
 

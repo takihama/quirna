@@ -4,6 +4,7 @@
 import { renderConfirm } from "./confirm.js";
 import { renderGoogleButton } from "./google.js";
 import { renderModal } from "./modal.js";
+import { billingHtml } from "./render-billing.js";
 import { renderLogin } from "./render-login.js";
 import { settingsHtml } from "./render-settings.js";
 import { sidebarHtml } from "./render-sidebar.js";
@@ -14,7 +15,12 @@ import { renderToast } from "./toast.js";
 export function renderContent() {
   const el = document.getElementById("content");
   if (!el) return;
-  el.innerHTML = store.area === "settings" ? settingsHtml() : tableHtml();
+  el.innerHTML =
+    store.area === "settings"
+      ? settingsHtml()
+      : store.area === "billing"
+        ? billingHtml()
+        : tableHtml();
 }
 
 export function renderMain() {
