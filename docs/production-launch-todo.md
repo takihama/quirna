@@ -281,21 +281,28 @@ trial mode (see above).
       the measured bottleneck was missing indexes, not the engine. The ADR
       records the three triggers that would reopen it (a second API
       instance being the real one).
-- [ ] 🔴 **PRODUCTION HAS NO BACKUPS. Nothing has ever run.** This item said
-      `[x]` — "hourly via a Coolify scheduled task, 168 snapshots on a second
-      volume" — until 2026-09-17, when someone finally looked at the server.
-      There is one bind mount on the api container, `/data/quirna-api →
-      /app/data`; `/app/backups` does not exist inside the container and
-      `QUIRNA_BACKUP_DIR` is empty. Tracked as ZUR-61.
+- [x] **Hourly snapshots are running — verified on the machine, 2026-09-17.**
+      Full operational detail in [`docs/backup-runbook.md`](./backup-runbook.md):
+      how the flow works, how to check it is still running, and how to
+      restore.
 
-      The code half is real and stays done: `scripts/backup.ts` works,
-      `VACUUM INTO` + `integrity_check`, and the restore drill was executed
-      including signature validity afterwards (ADR-0021 §Restore drill). What
-      was never done is the panel half — the item below, which was sitting
-      `[ ]` two lines under a `[x]` claiming the same work was finished. A
-      checklist that contradicts itself is worse than one that admits a gap:
-      **tick the capability only when it is running in prod, not when the
-      script is written.**
+      Ticked only after watching it produce a snapshot that opens:
+      `/var/backups/quirna/` holds a file, `integrity_check` → `ok` read back
+      through `bun:sqlite`, and `crontab -l` shows the hourly line.
+
+      **This item said `[x]` for five days while nothing had ever run.** It
+      claimed "hourly via a Coolify scheduled task, 168 snapshots on a second
+      volume"; the api container had one bind mount, `/app/backups` did not
+      exist, and `QUIRNA_BACKUP_DIR` was empty. The code half was real the
+      whole time — `scripts/backup.ts`, `VACUUM INTO` + `integrity_check`,
+      restore drill executed including signature validity (ADR-0021 §Restore
+      drill) — and the panel half sat `[ ]` two lines below, unnoticed.
+      **Tick the capability when it runs in prod, not when the script is
+      written.**
+
+      What runs today is host cron (`scripts/host-backup.sh`), not the
+      Coolify task ADR-0021 specifies — see the item below and the runbook's
+      "Divergence from ADR-0021".
 - [ ] **Off-site copy — still open, and dated.** Snapshots (once they exist)
       stay on the same VPS, which covers operator error but not losing the
       host. Must land before the closed-beta cohort (ADR-0020) generates real
@@ -303,7 +310,12 @@ trial mode (see above).
 - [ ] Coolify panel: create the scheduled task (`bun run scripts/backup.ts`,
       hourly) and add the `quirna-backups` volume at `/app/backups` on the
       api service — see the panel debt in ADR-0011. **This is the item that
-      never happened**; see the red one above.
+      never happened**, and backups are currently covered by host cron
+      instead. Not urgent any more, but it is the design ADR-0021 chose and
+      the panel is where anyone would look. The runbook's "Converging back"
+      section has the steps, including removing the interim — and step 4 of
+      it, *confirm a snapshot exists before ticking anything*, is the one
+      that must not be skipped twice.
 - [ ] **The main database file is 4KB — everything lives in the WAL.**
       Observed 2026-09-17 on the host: `quirna.sqlite` 4,096 bytes (11 Sep),
       `quirna.sqlite-wal` 2,068,272 bytes (16 Sep 23:59). That is legal in

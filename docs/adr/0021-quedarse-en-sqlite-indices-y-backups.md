@@ -4,6 +4,15 @@
 
 accepted — 2026-09-16
 
+> **Operationally, §2 below describes the intended design, not what runs.**
+> Backups are driven by host cron, not a Coolify scheduled task, and land in
+> `/var/backups/quirna` rather than a second volume — because the scheduled
+> task was never created and this was found on 2026-09-17 with production
+> holding no snapshots at all. `VACUUM INTO` and `integrity_check` are
+> unchanged. [`docs/backup-runbook.md`](../backup-runbook.md) is the
+> authority on what is wired up, how to verify it, and how to restore; it
+> also has the steps to converge back to this ADR.
+
 ## Context
 
 The trigger was a request to migrate the whole API from SQLite to Postgres.
