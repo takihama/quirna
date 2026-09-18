@@ -24,10 +24,11 @@ Two constraints shape where publishing can happen:
 
 **The monorepo syncs and tags; the mirror publishes.**
 
-- `.github/workflows/sdk.yml` (monorepo) runs on every push to `main` touching
-  `packages/sdk/**` and copies the directory into `quirna/quirna-node` as a
-  snapshot commit `sync: packages/sdk@<sha>`. Never `git subtree split`: the
-  monorepo's history carries internal references.
+- `.github/workflows/sdk.yml` (monorepo) copies the directory into
+  `quirna/quirna-node` as a snapshot commit `sync: packages/sdk@<sha>`. Never
+  `git subtree split`: the monorepo's history carries internal references.
+  (Originally this also ran on every push to `main` touching `packages/sdk/**`
+  — see the amendment below.)
 - The same workflow, run manually (`workflow_dispatch`), is the release button.
   After syncing it tags the mirror `v<version>`. It refuses first if that
   version is already on npm, or if it is run from a branch other than `main`.
@@ -72,3 +73,28 @@ in the user-agent.
   3. After the first publish: on npmjs.com, `@quirna/sdk` → Settings → Trusted
      publisher → GitHub Actions, `quirna` / `quirna-node` / `publish.yml`.
      Then delete the `NPM_TOKEN` secret and revoke the token.
+
+## Amendment, 2026-09-17: the mirror moves only on a release
+
+`sdk.yml` no longer runs on pushes to `main`. `workflow_dispatch` is its only
+trigger, and the sync now happens as the first half of a release rather than
+continuously.
+
+The original reason for the automatic sync was that "the repo linked from npm
+never lags behind the source". Inverted once it was running: what that
+actually produces is a public repo showing **unreleased** code. Someone who
+installs `@quirna/sdk@0.1.0`, follows the `repository` link and reads `main`
+there is reading something that is not in the version they installed — a worse
+failure than a mirror that is a release or two behind, because it looks
+current. Now the mirror's `main` is always exactly the last published version,
+and the tag next to it says which.
+
+Two smaller things followed. Every merge touching `packages/sdk` was a red run
+until `QUIRNA_NODE_DEPLOY_KEY` existed, for a sync nobody had asked for. And
+the workflow had a conditional identity — job name, version check and tag step
+all branching on `github.event_name` — which is gone: one trigger, one job
+called Release, one meaning.
+
+This matches ADR-0023 (deploying is a button, not a side effect of merging).
+Both irreversible acts — shipping to prod, publishing to npm — are now a
+deliberate dispatch, and pushing to `main` does neither.
