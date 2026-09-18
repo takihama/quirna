@@ -517,7 +517,11 @@ Agreement is ever signed.
 - [ ] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
       `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
       `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
-      product come from the **production** Polar org, not the sandbox one
+      product come from the **production** Polar org, not the sandbox one.
+      Token scopes: `checkouts:write`, `products:read`, `subscriptions:read`,
+      `subscriptions:write`, `customers:read`, `customers:write`,
+      `members:read` (the portal needs a member for seat-based customers),
+      `customer_sessions:write`
 - [ ] Register the webhook in Polar (Settings → Webhooks):
       `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, events
       `subscription.*`. Do it once in sandbox first and run one test purchase
