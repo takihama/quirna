@@ -477,6 +477,17 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_org_id ON audit_events (org_id);
 `);
     },
   },
+  {
+    // Fair-use mark on the unlimited plans (plans.ts admitRequest). Team sells
+    // unmetered requests, so there is nothing to tell the customer — passing
+    // this mark is *our* signal that an account is worth a conversation, and
+    // it must never reach them as a nag or a charge. This is when we were
+    // last told, so one busy account does not alert on every request.
+    id: "018_fair_use_notice",
+    up(database) {
+      addColumn(database, "orgs", "fair_use_notice_at", "TEXT NOT NULL DEFAULT ''");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

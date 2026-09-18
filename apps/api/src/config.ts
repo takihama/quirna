@@ -88,6 +88,30 @@ export const config = {
   get waitlistRateWindowMs() {
     return Number(env.QUIRNA_WAITLIST_RATE_WINDOW_MS ?? 60 * 60_000);
   },
+  /**
+   * Where an internal operator alert goes (e.g. hello@quirna.com) — today
+   * only the fair-use mark in `plans.ts`. Falls back to the waitlist address
+   * because in practice they are the same inbox; empty = log only.
+   */
+  get operatorNotifyTo() {
+    return env.QUIRNA_OPERATOR_NOTIFY_TO ?? this.waitlistNotifyTo;
+  },
+  /**
+   * Requests per rolling 30 days past which an org on an *unlimited* plan is
+   * worth a conversation (ADR-0009). Not a limit and never shown to the
+   * customer: the plan stays unmetered, this only tells us.
+   */
+  get fairUseRequests() {
+    return Number(env.QUIRNA_FAIR_USE_REQUESTS ?? 5_000);
+  },
+  /**
+   * Absolute requests-per-window ceiling for unlimited plans, where the abuse
+   * guard finally refuses. Unmetered is not unbounded: one runaway integration
+   * must not fill the SQLite file (ADR-0021).
+   */
+  get unlimitedRequestCeiling() {
+    return Number(env.QUIRNA_UNLIMITED_REQUEST_CEILING ?? 50_000);
+  },
   get resendApiKey() {
     return env.RESEND_API_KEY;
   },

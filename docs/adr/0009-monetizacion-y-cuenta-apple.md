@@ -2,7 +2,7 @@
 
 ## Status
 
-accepted — 2026-09-10. **Reescrito 2026-09-12 (ZUR-31).**
+accepted — 2026-09-10. **Reescrito 2026-09-12 (ZUR-31).** **Ampliado 2026-09-17 (ZUR-62):** marca de uso justo y techo absoluto en los planes ilimitados; overage evaluado y rechazado.
 
 Qué cambió respecto de la versión original:
 
@@ -150,6 +150,70 @@ vive en [`docs/product-shape.md`](../product-shape.md) y en
 `apps/api/src/plans.ts`, que es el único lugar que responde "qué puede hacer
 esta org".
 
+### Ilimitado no es ilimitado: la marca de uso justo (ZUR-62, 2026-09-17)
+
+"Ilimitado" en Team describe **el precio, no el sistema**. Hasta hoy describía
+los dos, y eso era un error de dos lados:
+
+- `admitRequest` salía temprano cuando el plan no tenía línea, así que el guard
+  de abuso protegía únicamente a Free — el tier donde no hay nada en juego — y
+  dejaba sin techo al tier que sí tiene integraciones de verdad detrás. Un loop
+  desbocado en el pipeline de un cliente que paga podía llenar el archivo
+  SQLite, que es exactamente la pared que [ADR-0021](./0021-quedarse-en-sqlite-indices-y-backups.md)
+  dijo que había que mirar.
+- No existía ningún momento en que nos enteráramos de que una cuenta corre a
+  volumen industrial. El cliente de 3 Approvers y 200.000 requests por mes
+  pagaba USD 54 y nadie lo sabía.
+
+Se agregan dos números absolutos, los dos configurables por entorno:
+
+| | Valor por defecto | Qué hace | Quién se entera |
+| --- | --- | --- | --- |
+| `QUIRNA_FAIR_USE_REQUESTS` | 5.000 / 30 días | **nada** — solo avisa | nosotros |
+| `QUIRNA_UNLIMITED_REQUEST_CEILING` | 50.000 / 30 días | refusa con `429` | el caller |
+
+La marca de uso justo **no cobra, no limita y no se le muestra al cliente**:
+es el disparador de una conversación comercial, no una notificación de
+producto. Tampoco se escribe como evento de auditoría, a diferencia del soft
+cap de Free — los eventos a nivel org entran en el export firmado de evidencia
+([ADR-0017](./0017-evidence-export.md)), y una señal comercial nuestra no
+tiene nada que hacer adentro de un artefacto de cumplimiento que el cliente le
+entrega a un auditor. Una línea de log (ADR-0018) y un mail al operador son
+todo el mecanismo.
+
+El techo sí refusa, y refusar a alguien que paga es peor que refusar a alguien
+que no paga. Por eso la marca está 10× por debajo: una cuenta real que crece
+hacia ese volumen cruza la marca semanas antes y se reprecia a mano; un loop
+desbocado recorre la misma distancia en minutos. Si una org paga y llega al
+techo por una razón legítima, el que falló fue el que no tuvo la conversación.
+
+### Por qué no hay cobro por request excedente
+
+Se evaluó explícitamente (2026-09-17) poner un tope de 5k en Team con cargo por
+request adicional, y se rechazó. El overage es cobrar por request con un bloque
+gratis adelante: arriba del tope el cliente vuelve a tener un contador
+corriendo en la cabeza, que es el comportamiento que el bullet "por Approver,
+nunca por request" existe para evitar. Y en Quirna el daño es peor que en un
+SaaS común, porque el export firmado de evidencia vale en la medida en que el
+rastro esté **completo** — un cliente que elige qué aprobaciones rutear para no
+gastar cuota rompe el producto que le vendimos.
+
+Aparte, un medidor obliga a asumir hoy el ICP que
+[ADR-0013](./0013-gtm-self-serve-sin-icp.md) decidió no declarar. Un gate de
+deploy con 30 devs son ~1.500 requests/mes y entra cómodo en 5k; aprobación de
+accesos más exports más refunds son miles por día y lo queman en una semana.
+Elegir el número antes de tener la distribución es fijar el eje de
+monetización a ciegas, y si se elige bajo el overage pasa a ser el precio real
+sin que nadie lo haya decidido. Facturas variables son además un bloqueador de
+compra conocido para el equipo de plataforma que tiene que defender el
+presupuesto.
+
+Si el patrón se repite, la forma correcta de capturar el uso pesado es un tier
+con precio cerrado negociado por volumen — bandas, no unidades. Eso se decide
+con el dato, no ahora: `scripts/gtm-signals.ts` reporta **requests por
+Approver** sobre la ventana móvil de 30 días, que es la razón exacta de la que
+depende esta pregunta, y marca las orgs que pasaron la marca de uso justo.
+
 ### Apple
 
 Se paga el **Apple Developer Program ($99/año)** cuando se vaya a conectar el
@@ -199,6 +263,12 @@ Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
 - **Paddle / Lemon Squeezy**: ninguno de los dos permite confirmar el payout a
   Argentina contra documentación pública (ver la tabla en "Cobro"). Quedan como
   alternativas si Polar falla en el KYC.
+- **Tope de 5k en Team con cargo por request excedente**: rechazado el
+  2026-09-17 — ver "Por qué no hay cobro por request excedente". En una línea:
+  es cobrar por request con un bloque gratis adelante, le pone precio al acto
+  de usar el producto justo donde el export de evidencia necesita que el rastro
+  esté completo, y obliga a elegir el número del medidor antes de tener la
+  distribución de requests por Approver.
 - **Checkout apagado hasta el primer cliente**: era la decisión original. Se
   revierte porque el argumento que la sostenía —costo fijo— no aplica a un MoR,
   y porque sin checkout no se mide quién convierte.

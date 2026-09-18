@@ -336,17 +336,51 @@ function recordLimitRefused(
  * Far above the plan limit (`HARD_CEILING_MULTIPLIER`×) sits an abuse guard
  * so a runaway loop in a customer's integration cannot fill the SQLite file.
  * That one does refuse, and says it is an abuse guard, not billing.
+ *
+ * An unlimited plan gets the same two-part treatment, with the numbers set
+ * in absolute terms rather than as a multiple of a line it does not have
+ * (ZUR-62, ADR-0009). Until now it got neither, which put the guard on the
+ * tier where nothing is at stake and left it off the tier that actually has
+ * integrations behind it:
+ *
+ *   - `config.fairUseRequests` (5k) is a **fair-use mark, not a limit**. It
+ *     charges nothing, refuses nothing and is never shown to the customer —
+ *     metering a paid plan would price the act of using the product, which
+ *     is the one thing ADR-0009 will not do. It tells *us*, once per window,
+ *     that an account is worth a conversation.
+ *   - `config.unlimitedRequestCeiling` (50k) is the same abuse guard as
+ *     above: unmetered is not unbounded. Refusing a paying customer is worse
+ *     than refusing a free one, which is exactly why the mark sits a full 10×
+ *     below it — a real account growing into that volume trips the mark weeks
+ *     before the ceiling and we reprice it by hand; a runaway loop covers the
+ *     same distance in minutes. If a paid org ever reaches the ceiling for a
+ *     legitimate reason, that is our failure to have had the conversation.
  */
 export const HARD_CEILING_MULTIPLIER = 10;
 
 export type RequestGate =
-  | { allowed: true; used: number; limit: number | null; over_limit: boolean }
-  | { allowed: false; used: number; limit: number; ceiling: number; error: string; status: 429 };
+  | {
+      allowed: true;
+      used: number;
+      limit: number | null;
+      /** Past the metered plan line. Metered plans only; the customer is told. */
+      over_limit: boolean;
+      /** Past the fair-use mark on an unlimited plan. We are told; the customer never is. */
+      fair_use_exceeded: boolean;
+    }
+  | {
+      allowed: false;
+      used: number;
+      limit: number | null;
+      ceiling: number;
+      error: string;
+      status: 429;
+    };
 
 /** Call before inserting an Approval Request. `over_limit` means this one lands past the plan line. */
 export function admitRequest(orgId: string): RequestGate {
   const { used, limit } = usage(orgId, "requests");
-  if (limit === null) return { allowed: true, used, limit, over_limit: false };
+  if (limit === null) return admitUnmetered(orgId, used);
   const ceiling = limit * HARD_CEILING_MULTIPLIER;
   if (used >= ceiling) {
     const plan = getPlan(orgId);
@@ -361,7 +395,32 @@ export function admitRequest(orgId: string): RequestGate {
       status: 429,
     };
   }
-  return { allowed: true, used, limit, over_limit: used >= limit };
+  return { allowed: true, used, limit, over_limit: used >= limit, fair_use_exceeded: false };
+}
+
+function admitUnmetered(orgId: string, used: number): RequestGate {
+  const ceiling = config.unlimitedRequestCeiling;
+  if (used >= ceiling) {
+    const plan = getPlan(orgId);
+    return {
+      allowed: false,
+      used,
+      limit: null,
+      ceiling,
+      error:
+        `abuse guard: ${used} requests in the last 30 days is past this deployment's ceiling of ${ceiling}; ` +
+        `this is not a billing limit — the ${plan.name} plan is unmetered, and unmetered is not unbounded. ` +
+        `Check the caller for a runaway loop, or contact support to have the ceiling raised`,
+      status: 429,
+    };
+  }
+  return {
+    allowed: true,
+    used,
+    limit: null,
+    over_limit: false,
+    fair_use_exceeded: used >= config.fairUseRequests,
+  };
 }
 
 export type PlanNotice = {
@@ -449,5 +508,84 @@ async function emailRequestLimit(
       // log, never the caller's to see.
       log.error("plans.limit_email_failed", { org_id: orgId, error: err });
     }
+  }
+}
+
+/* --------------------------------------------------------- fair use (ours) */
+
+/**
+ * Call after inserting a request that `admitRequest` flagged
+ * `fair_use_exceeded`. Tells *us* once per rolling window that an org on an
+ * unmetered plan is running at a volume worth a conversation.
+ *
+ * Deliberately not an `audit` event, unlike the metered soft cap: org-level
+ * audit rows land in the customer's signed evidence export
+ * (`evidence-export.ts`), and our commercial signals have no business inside
+ * a compliance artefact they hand to an auditor. A log line (ADR-0018, no
+ * vendor) and an operator email are the whole mechanism.
+ *
+ * Returns whether this call was the one that told us.
+ */
+export function recordFairUse(orgId: string, now = nowIso()): boolean {
+  const row = db.query(`SELECT fair_use_notice_at FROM orgs WHERE id = ?`).get(orgId) as
+    | { fair_use_notice_at: string }
+    | undefined;
+  if (!row) return false;
+  const last = row.fair_use_notice_at ? Date.parse(row.fair_use_notice_at) : 0;
+  if (Date.parse(now) - last < REQUEST_WINDOW_MS) return false;
+  db.query(`UPDATE orgs SET fair_use_notice_at = ? WHERE id = ?`).run(now, orgId);
+
+  const { used } = usage(orgId, "requests");
+  const approvers = usage(orgId, "approvers").used;
+  const plan = getPlan(orgId);
+  // Requests per approver is the ratio the pricing question turns on: seats
+  // are what we charge for, requests are what we deliver, and ADR-0009 has no
+  // data on how the two move together.
+  log.warn("plans.fair_use_exceeded", {
+    org_id: orgId,
+    plan: plan.id,
+    used,
+    mark: config.fairUseRequests,
+    ceiling: config.unlimitedRequestCeiling,
+    approvers,
+    requests_per_approver: approvers > 0 ? Math.round(used / approvers) : null,
+  });
+  void emailFairUse(orgId, used, approvers, plan.name);
+  return true;
+}
+
+async function emailFairUse(
+  orgId: string,
+  used: number,
+  approvers: number,
+  planName: string,
+): Promise<void> {
+  const org = db.query(`SELECT name FROM orgs WHERE id = ?`).get(orgId) as
+    | { name: string }
+    | undefined;
+  const perApprover = approvers > 0 ? Math.round(used / approvers) : null;
+  const text = [
+    `${org?.name ?? orgId} (${orgId}) has created ${used} approval requests in the last 30 days on the ${planName} plan.`,
+    `Approvers: ${approvers}. Requests per approver: ${perApprover ?? "—"}.`,
+    "",
+    `That is past the fair-use mark of ${config.fairUseRequests}. Nothing was limited, charged or shown to them.`,
+    `The abuse guard refuses at ${config.unlimitedRequestCeiling}.`,
+    "",
+    "This is the conversation trigger from ADR-0009: check whether the volume is real usage worth repricing, or a runaway integration worth telling them about.",
+  ].join("\n");
+  const to = config.operatorNotifyTo;
+  if (config.isDev || !to) {
+    log.info("plans.fair_use_email", { org_id: orgId, used, approvers, would_email: to || null });
+    return;
+  }
+  const { sendMail } = await import("./mail");
+  try {
+    await sendMail({
+      to,
+      subject: `Quirna: ${org?.name ?? orgId} past fair use (${used}/30d)`,
+      text,
+    });
+  } catch (err) {
+    log.error("plans.fair_use_email_failed", { org_id: orgId, error: err });
   }
 }
