@@ -18,6 +18,9 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+# Play Console service account key, referenced by eas.json submit.production
+play-service-account.json
+
 # Metro
 .metro-health-check*
 
