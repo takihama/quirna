@@ -242,9 +242,11 @@ Agreement* (que exige W-8BEN, datos bancarios y declarar ingresos ante Apple)
   Console, esto se vuelve caro. La API reporta `plan` y `usage` en
   `/v1/dashboard/overview` y `/v1/dashboard/plan` **solo para mostrar**.
 - **El primer ingreso dispara obligaciones fiscales reales**: monotributo cat. A
-  con reducción por relación de dependencia. Como ahora el checkout está vivo
-  desde el día uno, ese momento puede llegar sin aviso — conviene tener el alta
-  resuelta antes de abrir el registro, no después del primer cobro.
+  con reducción por relación de dependencia. *Actualizado 2026-09-18:* el alta
+  se resuelve antes del **primer retiro de payouts**, no antes de abrir el
+  checkout. Polar es merchant of record y retiene el saldo, así que un cliente
+  puede pagar antes del alta; los USD recién nos llegan al retirar. El momento
+  exacto se confirma con el contador (ver abajo).
 - **Migrar del MoR a Stripe es molesto** (hay que rehacer las suscripciones
   activas) y se acepta a sabiendas: es un problema que solo aparece si el
   producto funciona.
