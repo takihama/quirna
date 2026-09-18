@@ -3,6 +3,7 @@ import { dueReminders, expireTimeouts } from "./approvals";
 import { assertSafeToBoot } from "./boot-guard";
 import { deliverCallback, dueCallbackRetries, notifyPush } from "./callbacks";
 import { config } from "./config";
+import { runDeletions } from "./deletion";
 import { getPlatformKey, platformKeySource } from "./keys";
 import { installLifecycleHandlers } from "./lifecycle";
 import { log } from "./log";
@@ -41,6 +42,9 @@ function tick(): void {
   for (const approval of dueCallbackRetries()) {
     void deliverCallback(approval);
   }
+  // Deletions whose thirty days have run out, and the reminders that go a
+  // week before them (ADR-0025).
+  runDeletions();
 }
 
 const server = Bun.serve({

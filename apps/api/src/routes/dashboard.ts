@@ -43,6 +43,7 @@ import {
 } from "../auth";
 import { billingView, createCheckout, createPortalSession, syncSeats } from "../billing";
 import { type ApiKeyRow, db } from "../db";
+import { cancelDeletion, state as deletionState, GRACE_DAYS, requestDeletion } from "../deletion";
 import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-export";
 import { error, json } from "../http/respond";
 import type { RouteHandler, Router } from "../http/router";
@@ -77,6 +78,12 @@ export function registerDashboardRoutes(router: Router): void {
   router.get("/v1/dashboard/settings", route(readSettings));
   router.get("/v1/dashboard/plan", route(planRoute));
   router.get("/v1/dashboard/orgs", route(orgsRoute));
+
+  /* -------------------------------------------------------- deletion */
+  router.post("/v1/dashboard/account/deletion", route(requestAccountDeletion));
+  router.delete("/v1/dashboard/account/deletion", route(cancelAccountDeletion));
+  router.post("/v1/dashboard/org/deletion", route(requestOrgDeletion, "admin"));
+  router.delete("/v1/dashboard/org/deletion", route(cancelOrgDeletion, "admin"));
 
   /* ----------------------------------------------------- policy-admin */
   router.post("/v1/dashboard/policies/default", route(saveDefaultPolicy, "policyAdmin"));
@@ -448,6 +455,51 @@ function removeUser(
 }
 
 /**
+ * Deletion (ADR-0025). Asking is done here, signed in; confirming happens
+ * from a mailed link on a public route, because a session proves a login and
+ * not that the person holding the laptop owns the mailbox.
+ *
+ * Closing the organization is admin-only. Leaving is not: anyone may delete
+ * their own account, which is the whole point of the Play requirement this
+ * satisfies.
+ */
+async function requestAccountDeletion({ orgId, session }: DashboardContext): Promise<Response> {
+  const result = await requestDeletion({
+    subject: "user",
+    subjectId: session.user.id,
+    orgId,
+    actorId: session.user.id,
+    to: session.user.email,
+  });
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+async function cancelAccountDeletion({ orgId, session }: DashboardContext): Promise<Response> {
+  const result = await cancelDeletion("user", session.user.id, orgId);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+async function requestOrgDeletion({ orgId, session }: DashboardContext): Promise<Response> {
+  const result = await requestDeletion({
+    subject: "org",
+    subjectId: orgId,
+    orgId,
+    actorId: session.user.id,
+    to: session.user.email,
+  });
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+async function cancelOrgDeletion({ orgId }: DashboardContext): Promise<Response> {
+  const result = await cancelDeletion("org", orgId, orgId);
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+/**
  * Billing (ZUR-29). Admins only: the checkout charges the org's card and the
  * portal shows its invoices. Both answer a Polar URL the Console opens.
  */
@@ -690,7 +742,7 @@ function overview(
            SELECT 1 FROM sessions s WHERE s.user_id = u.id
          ) THEN 1 ELSE 0 END AS verified,
          (SELECT MAX(d.created_at) FROM decisions d WHERE d.user_id = u.id) AS last_decision_at
-       FROM users u WHERE u.org_id = ? ORDER BY u.name, u.email`,
+       FROM users u WHERE u.org_id = ? AND u.deleted_at = '' ORDER BY u.name, u.email`,
     )
     .all(orgId) as {
     id: string;
@@ -782,5 +834,27 @@ function overview(
     // never acts on it.
     planNotice: planNotice(orgId),
     billing: billingView(orgId),
+    // A pending deletion rides along with every load rather than needing its
+    // own fetch: the banner has to be right on the first paint, and a stale
+    // one is the difference between noticing on day 2 and on day 31.
+    deletion: {
+      grace_days: GRACE_DAYS,
+      account: pendingDeletion("user", session.user.id),
+      organization: perms.admin ? pendingDeletion("org", orgId) : null,
+    },
+  };
+}
+
+/** Just the two dates the banner needs, or null when nothing is pending. */
+function pendingDeletion(
+  subject: "user" | "org",
+  subjectId: string,
+): { requested_at: string; delete_after: string; confirmed: boolean } | null {
+  const row = deletionState(subject, subjectId);
+  if (!row?.deletion_requested_at) return null;
+  return {
+    requested_at: row.deletion_requested_at,
+    delete_after: row.delete_after,
+    confirmed: row.delete_after !== "",
   };
 }

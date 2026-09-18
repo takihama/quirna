@@ -94,6 +94,18 @@ export async function createCheckout(
   if (!billingConfigured()) {
     return { error: "billing is not configured on this Quirna instance", status: 503 };
   }
+  // Selling a subscription to an org that is scheduled to be deleted would
+  // charge a card for something set to disappear (ADR-0025). Cancelling the
+  // deletion in the Console is the way back to a checkout.
+  const scheduled = db.query(`SELECT delete_after FROM orgs WHERE id = ?`).get(orgId) as
+    | { delete_after: string }
+    | undefined;
+  if (scheduled?.delete_after) {
+    return {
+      error: "this organization is scheduled for deletion; cancel that first",
+      status: 409,
+    };
+  }
   const plan = getPlan(orgId);
   if (plan.effective === "team") {
     // Includes a canceled subscription still paid through: resubscribing
@@ -249,6 +261,50 @@ async function pushSeats(orgId: string): Promise<void> {
   }
   db.query(`UPDATE orgs SET polar_seats = ? WHERE id = ?`).run(updated.data.seats ?? seats, orgId);
   log.info("billing.seats_synced", { org_id: orgId, from: row.polar_seats, to: seats });
+}
+
+/* ------------------------------------------------------- cancel / resume */
+
+/**
+ * Stop the subscription renewing, without cutting service short (ADR-0025).
+ * Called when an organization's deletion is confirmed: the org keeps Team
+ * until the period it has already paid for runs out, and is charged nothing
+ * more. Revoking outright was rejected — it bills for days nobody gets.
+ *
+ * Same endpoint and scope as `pushSeats`, so an access token that can move
+ * seats can do this too.
+ */
+export async function cancelSubscriptionAtPeriodEnd(orgId: string): Promise<void> {
+  await setCancelFlag(orgId, true, "billing.cancel_at_period_end_failed");
+}
+
+/** Undo of the above, for a deletion cancelled inside the grace window. */
+export async function resumeSubscription(orgId: string): Promise<void> {
+  await setCancelFlag(orgId, false, "billing.resume_failed");
+}
+
+async function setCancelFlag(orgId: string, cancel: boolean, failure: string): Promise<void> {
+  if (!billingConfigured()) return;
+  const row = billingRow(orgId);
+  if (!row?.polar_subscription_id) return;
+  // An already-dead subscription has nothing to cancel, and asking Polar to
+  // resume one it has finished ending would be an error, not a no-op.
+  if (!LIVE.has(row.plan_status)) return;
+
+  const result = await polar<{ cancel_at_period_end: boolean }>(
+    "PATCH",
+    `/v1/subscriptions/${encodeURIComponent(row.polar_subscription_id)}`,
+    { cancel_at_period_end: cancel },
+  );
+  if ("error" in result) {
+    // Deliberately not fatal to the deletion. A subscription still renewing
+    // after an org asked to close is a billing problem we can fix by hand;
+    // refusing the deletion over it would be the worse failure. The webhook
+    // reconciles `plan_status` either way.
+    log.error(failure, { org_id: orgId });
+    return;
+  }
+  log.info(cancel ? "billing.cancelled_at_period_end" : "billing.resumed", { org_id: orgId });
 }
 
 /* -------------------------------------------------------------- webhook */
