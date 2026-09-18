@@ -345,6 +345,9 @@ test("checkout opens Polar with the org id and one seat per approver", async () 
     const call = polar.calls[0]!;
     expect(call.body.products).toEqual([PRODUCT]);
     expect(call.body.seats).toBe(2); // the admin and the approver; the viewer never decides
+    // Locked, so the buyer cannot pick a count the first sync would undo.
+    expect(call.body.min_seats).toBe(2);
+    expect(call.body.max_seats).toBe(2);
     expect(call.body.external_customer_id).toBe(org.id);
     expect(call.body.metadata).toEqual({ org_id: org.id });
     expect(call.body.customer_email).toBe("admin@acme.test");
@@ -431,6 +434,19 @@ test("inviting an approver pushes the new seat count to the subscription", async
     };
     expect(row.polar_seats).toBe(2);
   }
+});
+
+test("a burst of syncs sends one update to Polar", async () => {
+  const org = createOrg("Acme");
+  sessionFor(org.id, "admin@acme.test");
+  sessionFor(org.id, "a@acme.test", "approver");
+  await webhook("subscription.active", subscription(org.id, { seats: 2 }));
+  await settle();
+  polar.calls.length = 0;
+  polar.respond({ "PATCH /v1/subscriptions/sub_1": { seats: 3 } });
+  createInvite(org.id, "b@acme.test", { role: "approver" });
+  await Promise.all([syncSeats(org.id), syncSeats(org.id), syncSeats(org.id)]);
+  expect(polar.calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
 });
 
 test("seat sync leaves Polar alone when nothing changed or the subscription is ending", async () => {

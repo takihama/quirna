@@ -104,9 +104,15 @@ export async function createCheckout(
       status: 409,
     };
   }
+  const seats = wantedSeats(orgId);
   const checkout = {
     products: [config.polarProductId],
-    seats: wantedSeats(orgId),
+    // Locked: seats follow approvers, so a count picked at checkout would
+    // only be corrected by the first seat sync — a charge, then a credit,
+    // for nothing (seen in the sandbox, 2026-09-17).
+    seats,
+    min_seats: seats,
+    max_seats: seats,
     external_customer_id: orgId,
     metadata: { org_id: orgId },
     success_url: consoleUrl("?billing=success"),
@@ -158,15 +164,43 @@ function billingRow(orgId: string): BillingRow | undefined {
     .get(orgId) as BillingRow | undefined;
 }
 
+/** Seat syncs in flight, per org; `again` = something changed meanwhile. */
+const syncing = new Map<string, { again: boolean; done: Promise<void> }>();
+
 /**
  * Push the approver count to the subscription when it has moved. Called with
  * `void` after anything that can add or remove a person who may decide; the
  * write that triggered it has already happened and never waits on Polar.
  *
+ * One sync per org at a time: Polar sends several subscription events within
+ * a second of a purchase, and each used to fire its own PATCH before the
+ * first one had answered. A call during a sync makes it run once more after.
+ *
  * Proration follows the Polar organization's default setting: adding an
  * approver mid-month must not need anyone to do anything by hand.
  */
-export async function syncSeats(orgId: string): Promise<void> {
+export function syncSeats(orgId: string): Promise<void> {
+  const running = syncing.get(orgId);
+  if (running) {
+    running.again = true;
+    return running.done;
+  }
+  const entry = { again: false, done: Promise.resolve() };
+  entry.done = (async () => {
+    try {
+      do {
+        entry.again = false;
+        await pushSeats(orgId);
+      } while (entry.again);
+    } finally {
+      syncing.delete(orgId);
+    }
+  })();
+  syncing.set(orgId, entry);
+  return entry.done;
+}
+
+async function pushSeats(orgId: string): Promise<void> {
   if (!billingConfigured()) return;
   const row = billingRow(orgId);
   // A canceled subscription is ending; changing its seats would bill a
