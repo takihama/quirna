@@ -529,6 +529,11 @@ Agreement is ever signed.
       the seats, the portal opens
 - [ ] Check Polar's default proration setting (Settings → Billing): it is
       what applies when an approver is added mid-month
+- [ ] Polar customer portal (Settings → Customer portal → subscriptions):
+      turn **off** Update seats, Update plan and Pause. Seats follow the
+      approver count and Quirna pushes them; a customer changing them in the
+      portal gets undone by the next seat sync (a charge and a credit for
+      nothing). Found in the sandbox run 2026-09-17
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
 - [ ] Monotributo: with checkout live from day one, the first payment can
