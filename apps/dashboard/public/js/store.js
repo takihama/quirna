@@ -19,7 +19,9 @@ export const store = {
   // The canvas is dark; "Match system" and "Light" stay available in Settings.
   theme: localStorage.getItem(KEYS.theme) ?? "dark",
   overview: null,
-  area: "policies",
+  // quirna.com's "Start with Team" (?plan=team) and Polar's checkout return
+  // (?billing=…) both land on Billing.
+  area: /[?&](plan=team|billing=)/.test(window.location.search) ? "billing" : "policies",
   tab: "People",
   query: "",
   modal: null, // { kind, editId }

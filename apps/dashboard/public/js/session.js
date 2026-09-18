@@ -9,6 +9,7 @@ import { initGoogleSignIn } from "./google.js";
 import { renderAll, renderContent } from "./render.js";
 import { renderSidebar } from "./render-sidebar.js";
 import { applyTheme, store } from "./store.js";
+import { flash } from "./toast.js";
 
 let pollTimer = 0;
 
@@ -69,7 +70,23 @@ export async function boot() {
     startPolling();
   } catch {
     signOutLocal();
+    return;
   }
+  billingReturn();
+}
+
+/**
+ * Back from Polar's checkout. The plan changes when Polar's webhook lands,
+ * usually within seconds; polling shows it then, so this only says so.
+ */
+function billingReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("billing");
+  if (!result) return;
+  params.delete("billing");
+  const query = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  if (result === "success") flash("Payment received. Team turns on as soon as Polar confirms it.");
 }
 
 /**

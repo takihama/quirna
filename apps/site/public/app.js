@@ -476,8 +476,11 @@ function renderStatic() {
   $("team-features").innerHTML =
     `${TEAM_FEATURES.map(feature).join("")}<div class="hr soft"></div>`;
 
+  // `plan=team` lands a new signup on the Console's Billing area, where the
+  // checkout is: paying needs an organization to charge for (ZUR-29).
   for (const link of document.querySelectorAll("[data-console]")) {
-    link.href = link.hasAttribute("data-signup") ? `${CONSOLE}/?signup=1` : CONSOLE;
+    const plan = link.dataset.plan ? `&plan=${link.dataset.plan}` : "";
+    link.href = link.hasAttribute("data-signup") ? `${CONSOLE}/?signup=1${plan}` : CONSOLE;
   }
 }
 

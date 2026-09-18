@@ -509,9 +509,22 @@ Agreement is ever signed.
       only candidate whose Argentina payout is confirmed in official docs
       (Stripe Connect *Express*); Paddle and Lemon Squeezy are not. Ver
       ADR-0009, "Cobro"
-- [ ] Wire the Polar checkout + billing webhook — the columns and the
-      entitlement module exist, the integration does not. Self-serve is not
-      actually self-serve until someone can pay without us
+- [x] Wire the Polar checkout + billing webhook — ZUR-29, `apps/api/src/billing.ts`.
+      Console → Billing → "Upgrade to Team" opens Polar's checkout with one
+      seat per approver; `POST /v1/billing/polar/webhook` moves the org on
+      the ladder; approver changes push the seat count to the subscription.
+      Checkout verified against the Polar sandbox 2026-09-17
+- [ ] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
+      `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
+      `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
+      product come from the **production** Polar org, not the sandbox one
+- [ ] Register the webhook in Polar (Settings → Webhooks):
+      `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, events
+      `subscription.*`. Do it once in sandbox first and run one test purchase
+      (card 4242 4242 4242 4242) end to end: org goes to Team, Billing shows
+      the seats, the portal opens
+- [ ] Check Polar's default proration setting (Settings → Billing): it is
+      what applies when an approver is added mid-month
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
 - [ ] Monotributo: with checkout live from day one, the first payment can

@@ -147,7 +147,7 @@ export type OrgPlanPatch = Partial<{
   polar_subscription_id: string | null;
 }>;
 
-/** Move an org along the ladder. Used by the operator API and, later, the billing webhook. */
+/** Move an org along the ladder. Used by the operator API and the Polar webhook (billing.ts). */
 export function setOrgPlan(
   orgId: string,
   patch: OrgPlanPatch,
@@ -423,23 +423,42 @@ function admitUnmetered(orgId: string, used: number): RequestGate {
   };
 }
 
-export type PlanNotice = {
-  meter: "requests";
-  used: number;
-  limit: number;
-  message: string;
-};
+export type PlanNotice =
+  | {
+      kind: "requests";
+      meter: "requests";
+      used: number;
+      limit: number;
+      message: string;
+    }
+  | {
+      /** A payment failed. Polar is retrying; nothing is limited meanwhile. */
+      kind: "past_due";
+      message: string;
+    };
 
 /**
  * What the Console shows at the top of every page while an org is past a
- * soft cap; `null` when there is nothing to say. Display only — the Console
- * never decides anything from it.
+ * soft cap or behind on payment; `null` when there is nothing to say. Both
+ * point at the Billing area. Display only — the Console never decides
+ * anything from it.
  */
 export function planNotice(orgId: string): PlanNotice | null {
+  const plan = getPlan(orgId);
+  if (plan.status === "past_due") {
+    // Delinquency never limits anyone (same reasoning as the soft cap): the
+    // grace period is Polar's own payment retries, and only the webhook that
+    // ends the subscription drops the org to free.
+    return {
+      kind: "past_due",
+      message:
+        "The last payment for Team failed. Nothing is blocked while it is retried; update the card in Billing to keep Team.",
+    };
+  }
   const { used, limit } = usage(orgId, "requests");
   if (limit === null || used <= limit) return null;
-  const plan = getPlan(orgId);
   return {
+    kind: "requests",
     meter: "requests",
     used,
     limit,

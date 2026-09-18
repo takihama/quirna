@@ -488,6 +488,26 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_org_id ON audit_events (org_id);
       addColumn(database, "orgs", "fair_use_notice_at", "TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    // Polar billing (ZUR-29). `polar_seats` is what the subscription charges
+    // for, as last known, so a change in approvers is pushed to Polar only
+    // when the two differ. `polar_synced_at` is the `modified_at` of the last
+    // subscription state applied: Polar does not promise delivery order, and
+    // an older event must not overwrite a newer one. The events table makes a
+    // redelivered webhook a no-op.
+    id: "019_polar_billing",
+    up(database) {
+      addColumn(database, "orgs", "polar_seats", "INTEGER NOT NULL DEFAULT 0");
+      addColumn(database, "orgs", "polar_synced_at", "TEXT NOT NULL DEFAULT ''");
+      database.exec(`
+CREATE TABLE IF NOT EXISTS billing_webhook_events (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  received_at TEXT NOT NULL
+);
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

@@ -41,6 +41,7 @@ import {
   rotateSystem,
   updateSystem,
 } from "../auth";
+import { billingView, createCheckout, createPortalSession, syncSeats } from "../billing";
 import { type ApiKeyRow, db } from "../db";
 import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-export";
 import { error, json } from "../http/respond";
@@ -103,6 +104,8 @@ export function registerDashboardRoutes(router: Router): void {
   router.post("/v1/dashboard/slack/install-link", route(slackInstallLink, "admin"));
   router.delete("/v1/dashboard/slack/:teamId", route(slackDisconnect, "admin"));
   router.patch("/v1/dashboard/settings", route(patchSettings, "admin"));
+  router.post("/v1/dashboard/billing/checkout", route(checkoutRoute, "admin"));
+  router.post("/v1/dashboard/billing/portal", route(portalRoute, "admin"));
 }
 
 /**
@@ -228,7 +231,12 @@ function readSettings({ orgId }: DashboardContext): Response {
 
 /** What the org is on and how much of it is used — the Billing tab's data. */
 function planRoute({ orgId }: DashboardContext): Response {
-  return json({ plan: getPlan(orgId), usage: usageSummary(orgId), notice: planNotice(orgId) });
+  return json({
+    plan: getPlan(orgId),
+    usage: usageSummary(orgId),
+    notice: planNotice(orgId),
+    billing: billingView(orgId),
+  });
 }
 
 /** Organizations this email belongs to — powers "Switch organization". */
@@ -373,6 +381,7 @@ async function inviteRoute({ orgId, body, str }: DashboardContext): Promise<Resp
   const groupIds = groupIdsFrom(orgId, body);
   if ("error" in groupIds) return error(groupIds.error, 404);
   if (groupIds.ids.length) setUserGroups(orgId, result.userId, groupIds.ids);
+  void syncSeats(orgId);
   try {
     const enroll = await deliverEnrollLink(result.userId, email);
     return json({ userId: result.userId, ...enroll });
@@ -409,6 +418,7 @@ function patchUser(
   if (body.role !== undefined) {
     const changed = updateUserRole(orgId, userId, body.role, session.user.id);
     if ("error" in changed) return error(changed.error, changed.status);
+    void syncSeats(orgId);
   }
   if (body.group_ids !== undefined) {
     const groupIds = groupIdsFrom(orgId, body);
@@ -433,7 +443,24 @@ function removeUser(
 ): Response {
   const result = deleteUser(orgId, params.id!, session.user.id);
   if ("error" in result) return error(result.error, result.status);
+  void syncSeats(orgId);
   return json({ ok: true });
+}
+
+/**
+ * Billing (ZUR-29). Admins only: the checkout charges the org's card and the
+ * portal shows its invoices. Both answer a Polar URL the Console opens.
+ */
+async function checkoutRoute({ orgId, session }: DashboardContext): Promise<Response> {
+  const result = await createCheckout(orgId, session.user.email);
+  if ("error" in result) return error(result.error, result.status);
+  return json(result);
+}
+
+async function portalRoute({ orgId }: DashboardContext): Promise<Response> {
+  const result = await createPortalSession(orgId);
+  if ("error" in result) return error(result.error, result.status);
+  return json(result);
 }
 
 function allowlistRoute({ orgId, str }: DashboardContext): Response {
@@ -751,7 +778,9 @@ function overview(
     allowlist,
     plan: getPlan(orgId),
     usage: usageSummary(orgId),
-    // Soft-cap banner (ZUR-27): the Console shows it, never acts on it.
+    // Soft-cap and past-due banner (ZUR-27, ZUR-29): the Console shows it,
+    // never acts on it.
     planNotice: planNotice(orgId),
+    billing: billingView(orgId),
   };
 }

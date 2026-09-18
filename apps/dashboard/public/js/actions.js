@@ -381,6 +381,26 @@ export const actions = {
       }
     });
   },
+  async "billing-checkout"() {
+    // Same tab: Polar sends the buyer back to the Console when it is done.
+    await withBusy(async () => {
+      const { url } = await api("/v1/dashboard/billing/checkout", { method: "POST" });
+      window.location.href = url;
+    });
+  },
+  async "billing-portal"() {
+    const tab = window.open("", "_blank");
+    await withBusy(async () => {
+      try {
+        const { url } = await api("/v1/dashboard/billing/portal", { method: "POST" });
+        if (tab) tab.location = url;
+        else window.location.href = url;
+      } catch (err) {
+        if (tab) tab.close();
+        throw err;
+      }
+    });
+  },
   "slack-disconnect"(arg) {
     const { team_id, team_name } = JSON.parse(arg);
     const name = team_name || team_id;
