@@ -133,18 +133,47 @@ organisation that already uses Quirna.
 | --- | --- |
 | App icon (512×512) | `apps/mobile/assets/store/icon-512.png` |
 | Feature graphic (1024×500) | `apps/mobile/assets/store/feature-graphic-1024x500.png` |
-| Phone screenshots (2-8) | **not made yet** — see below |
+| Phone screenshots (2-8) | `apps/mobile/assets/store/screenshots/` — five, in order |
 
 **Contact** · `hello@quirna.com` · <https://quirna.com>
 **Privacy policy** · <https://quirna.com/privacy> (verified 200)
 
-### Screenshots are still missing
+### Screenshots
 
-Play requires at least two phone screenshots, 16:9 or 9:16, min 320px. They can
-be captured on the Android emulator with the recipe in ADR-0022 (AVD
-`Pixel_3a_API_34_extension_level_7_arm64-v8a`, Expo Go, dark mode via `adb
-shell cmd uimode night yes`). The four worth showing: Pending, an approval
-detail with the hold-to-confirm button, Activity, and the lock screen.
+Five, captured 2026-09-18 on the emulator, upload in this order:
+
+1. `01-pending.png` — Pending, three live requests across all three tiers
+2. `02-detail.png` — the detail of a critical request, with Reject / Approve
+3. `03-approved.png` — the signed receipt after approving
+4. `04-activity.png` — Activity, today and yesterday, approved/rejected
+5. `05-launch.png` — the locked Launch screen
+
+All are 1080×2160, 24-bit PNG with **no alpha**, exactly 2:1. Both constraints
+are Play's and both are easy to trip: the Pixel 3a's native 1080×2220 is
+2.055:1, and Play refuses a screenshot whose long side is more than twice its
+short side, so the bottom 60px are cropped. `adb exec-out screencap` writes
+RGBA, which Play also refuses.
+
+**To recapture them**, follow ADR-0022's recipe — AVD
+`Pixel_3a_API_34_extension_level_7_arm64-v8a`, a scratch API with
+`QUIRNA_DB_PATH` pointing outside `data/`, `bun run apps/cli/src/index.ts
+bootstrap` plus `examples/src/seed.ts`, then Expo Go against
+`EXPO_PUBLIC_API_URL=http://10.0.2.2:<port>` — with three additions learned
+the hard way:
+
+- Expo Go on Android throws on importing `expo-notifications`. A Metro
+  `resolveRequest` shim pointing at an inert stub makes it boot. Temporary,
+  never committed.
+- Expo Go draws a floating **Tools button** over the app's own settings gear.
+  Turn it off in the dev menu (`adb shell input keyevent 82` → Tools button)
+  before capturing anything.
+- The system keyboard stays up after entering a passcode. `adb shell ime
+  disable com.google.android.inputmethod.latin/...` removes it; re-enable it
+  afterwards.
+
+The bootstrap seeds two `sandbox.pending` requests with a ten-year timeout,
+which render as `875999h 53m` and look broken in a screenshot. Delete them from
+the scratch database before capturing.
 
 ## 5. Data safety form
 
