@@ -8,13 +8,13 @@
     "scheme": "quirna",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.takihama.quirna",
+      "bundleIdentifier": "com.quirna.app",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock Quirna and sign approval decisions with Face ID."
       }
     },
     "android": {
-      "package": "com.takihama.quirna",
+      "package": "com.quirna.app",
       "adaptiveIcon": {
         "backgroundColor": "#16130F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

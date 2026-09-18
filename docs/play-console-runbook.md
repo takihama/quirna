@@ -42,7 +42,7 @@ reaches the phone.
 
 1. <https://console.firebase.google.com> → add project (any name; `quirna`).
    Google Analytics is not needed.
-2. Add an **Android app** with package name `com.takihama.quirna`. Download
+2. Add an **Android app** with package name `com.quirna.app`. Download
    `google-services.json`.
 3. Project settings → **Service accounts** → **Generate new private key** →
    download the JSON.

@@ -418,7 +418,7 @@ when push gets wired to the API (the free tier cannot do APNs at all, and its
 provisioning profiles expire every 7 days), and only the *Free* Applications
 Agreement is ever signed.
 
-- [ ] Because the bundle id/scheme just changed (`com.takihama.quirna`,
+- [ ] Because the bundle id/scheme just changed (`com.quirna.app`,
       `quirna://`), re-run `eas init` / confirm the EAS project id in
       `apps/mobile/app.json` still matches after the rename
 - [ ] iOS: Apple Developer account, App Store Connect listing, TestFlight
