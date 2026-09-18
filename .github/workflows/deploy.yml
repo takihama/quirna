@@ -1,0 +1,99 @@
+name: Deploy
+
+# The button. Deploying is a decision someone makes, not a side effect of
+# merging (ADR-0023, amending ADR-0011).
+#
+# What it does: fast-forwards `production` to the commit on `main` you
+# dispatch it from. Coolify's own "Deploy on push" (GitHub App webhook) sees
+# that push and redeploys the three apps tracking `production`. CI never
+# talks to the VPS or to Coolify — that part of ADR-0011 is unchanged.
+#
+# What it does not do: build, test or typecheck anything. It refuses to move
+# `production` unless CI already finished green on exactly this commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two people pressing the button at once would race on the same ref.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote to production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The push to refs/heads/production.
+      contents: write
+      # Reading CI's run for this commit.
+      actions: read
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::production is promoted from main only (got $GITHUB_REF)"
+          exit 1
+
+      # The gate ADR-0010 established, now checked by query rather than by a
+      # `needs:` edge: the CI run for this exact SHA, on main, must have
+      # concluded green. Every failure here fails closed — a renamed
+      # workflow file makes `gh api` exit non-zero, and nothing is pushed.
+      - name: CI is green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1")"
+
+          if [ "$(jq '.workflow_runs | length' <<<"$runs")" -eq 0 ]; then
+            echo "::error::no CI run for ${GITHUB_SHA::7} on main. Only commits that landed on main and were checked there can be deployed."
+            exit 1
+          fi
+
+          status="$(jq -r '.workflow_runs[0].status' <<<"$runs")"
+          conclusion="$(jq -r '.workflow_runs[0].conclusion' <<<"$runs")"
+          url="$(jq -r '.workflow_runs[0].html_url' <<<"$runs")"
+
+          if [ "$status" != "completed" ]; then
+            echo "::error::CI for ${GITHUB_SHA::7} is $status, not finished — wait for it and dispatch again. $url"
+            exit 1
+          fi
+
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::CI for ${GITHUB_SHA::7} concluded '$conclusion'. $url"
+            exit 1
+          fi
+
+          echo "CI green on ${GITHUB_SHA::7} — $url"
+
+      - uses: actions/checkout@v5
+        with:
+          # Full history so the push is a normal fast-forward from a
+          # complete clone, not a shallow-update edge case.
+          fetch-depth: 0
+
+      # Plain (non-force) push, so it only ever fast-forwards. If
+      # `production` was moved to a commit that isn't an ancestor of this one
+      # (a manual rollback to something off-branch), this fails loudly
+      # instead of overwriting it.
+      #
+      # Pushes made with GITHUB_TOKEN never trigger other workflows, so this
+      # can't re-enter CI. It does still fire GitHub App webhooks, which is
+      # exactly what Coolify listens to.
+      - name: Fast-forward production to main
+        run: git push origin HEAD:refs/heads/production
+
+      # Green here means the push succeeded, not that containers are serving
+      # traffic. Coolify's deployment log stays the source of truth for that.
+      - name: Summary
+        run: |
+          {
+            echo "### production → \`${GITHUB_SHA::7}\`"
+            echo
+            echo "$(git log -1 --pretty=%s)"
+            echo
+            echo "Coolify redeploys api, dashboard and site from the webhook; its deployment log is what says they are serving."
+          } >> "$GITHUB_STEP_SUMMARY"

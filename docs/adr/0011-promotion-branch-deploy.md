@@ -3,7 +3,10 @@
 ## Status
 
 accepted — supersedes the *trigger* part of ADR-0010 (the CI gate itself —
-`typecheck` + `test` + `build` before anything ships — stays as decided there)
+`typecheck` + `test` + `build` before anything ships — stays as decided there);
+amended by ADR-0023, which moves `production` from a job in `ci.yml` to a
+manual `workflow_dispatch` in `deploy.yml`. Everything below still holds
+except *when* the promotion happens.
 
 ## Context
 
