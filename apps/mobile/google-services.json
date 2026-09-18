@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "246003211850",
+    "project_id": "quirna-fa4c3",
+    "storage_bucket": "quirna-fa4c3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:246003211850:android:8ef2fffeca3fd65eb5d0b3",
+        "android_client_info": {
+          "package_name": "com.quirna.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAwxnCYs1ezkivypcivNhGDjwgr1nN7NOw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
