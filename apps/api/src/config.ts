@@ -174,9 +174,9 @@ export const config = {
   },
   /**
    * Polar, the merchant of record (ADR-0009, ZUR-29). An organization access
-   * token with checkouts, subscriptions, customers and customer_sessions
-   * scopes. Unset = billing is off: the Console shows the plan but offers no
-   * checkout.
+   * token with checkouts, subscriptions, customers, members and
+   * customer_sessions scopes. Unset = billing is off: the Console shows the
+   * plan but offers no checkout.
    */
   get polarAccessToken() {
     return env.QUIRNA_POLAR_ACCESS_TOKEN;

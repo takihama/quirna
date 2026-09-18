@@ -38,11 +38,12 @@ type PolarResult<T> =
   | { ok: true; data: T }
   | {
       error: string;
-      status: number /** Polar's own status, 0 when unreachable. */;
+      status: number;
+      /** Polar's own status, 0 when unreachable. */
       upstream: number;
     };
 
-async function polar<T>(method: string, path: string, body: unknown): Promise<PolarResult<T>> {
+async function polar<T>(method: string, path: string, body?: unknown): Promise<PolarResult<T>> {
   let res: Response;
   try {
     res = await fetch(`${config.polarApiBase}${path}`, {
@@ -52,7 +53,7 @@ async function polar<T>(method: string, path: string, body: unknown): Promise<Po
         "content-type": "application/json",
         accept: "application/json",
       },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
     log.error("billing.polar_unreachable", { path, error: err });
@@ -133,17 +134,44 @@ export async function createCheckout(
 
 /* --------------------------------------------------------------- portal */
 
+type PolarMember = { id: string; email?: string | null; role?: string };
+
+/**
+ * Who the portal session is for. A seat-based purchase makes the customer a
+ * *team* customer, and Polar refuses a portal session for one without a
+ * member. The admin opening it enters as themselves when Polar knows their
+ * email, otherwise as the account's owner, then its billing manager — every
+ * Quirna admin may manage billing, whoever typed the card.
+ */
+export function portalMember(members: PolarMember[], email: string): PolarMember | undefined {
+  const wanted = email.trim().toLowerCase();
+  return (
+    members.find((m) => (m.email ?? "").toLowerCase() === wanted) ??
+    members.find((m) => m.role === "owner") ??
+    members.find((m) => m.role === "billing_manager") ??
+    members[0]
+  );
+}
+
 /** A short-lived link to Polar's customer portal: invoices, card, cancel. */
 export async function createPortalSession(
   orgId: string,
+  email: string,
 ): Promise<{ url: string } | { error: string; status: number }> {
   if (!billingConfigured()) {
     return { error: "billing is not configured on this Quirna instance", status: 503 };
   }
   const customerId = getPlan(orgId).polar_customer_id;
   if (!customerId) return { error: "this organization has no billing account yet", status: 404 };
+  const members = await polar<{ items: PolarMember[] }>(
+    "GET",
+    `/v1/customers/${encodeURIComponent(customerId)}/members?limit=100`,
+  );
+  if ("error" in members) return { error: members.error, status: members.status };
+  const member = portalMember(members.data.items ?? [], email);
   const session = await polar<{ customer_portal_url: string }>("POST", "/v1/customer-sessions/", {
     customer_id: customerId,
+    ...(member ? { member_id: member.id } : {}),
     return_url: consoleUrl(),
   });
   if ("error" in session) return { error: session.error, status: session.status };

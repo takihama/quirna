@@ -457,8 +457,8 @@ async function checkoutRoute({ orgId, session }: DashboardContext): Promise<Resp
   return json(result);
 }
 
-async function portalRoute({ orgId }: DashboardContext): Promise<Response> {
-  const result = await createPortalSession(orgId);
+async function portalRoute({ orgId, session }: DashboardContext): Promise<Response> {
+  const result = await createPortalSession(orgId, session.user.email);
   if ("error" in result) return error(result.error, result.status);
   return json(result);
 }

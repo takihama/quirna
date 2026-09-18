@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { createOrg } from "./admin";
 import { handle } from "./app";
 import { createInvite, issueSession } from "./auth";
-import { syncSeats, verifyPolarSignature } from "./billing";
+import { portalMember, syncSeats, verifyPolarSignature } from "./billing";
 import { db, type UserRow } from "./db";
 import { getPlan, planNotice, setOrgPlan } from "./plans";
 import { resetDb } from "./test-support";
@@ -401,6 +401,12 @@ test("the portal link needs a Polar customer", async () => {
 
   setOrgPlan(org.id, { polar_customer_id: "cus_1" });
   polar.respond({
+    "GET /v1/customers/cus_1/members": {
+      items: [
+        { id: "mem_other", email: "someone@acme.test", role: "member" },
+        { id: "mem_owner", email: "card@acme.test", role: "owner" },
+      ],
+    },
     "POST /v1/customer-sessions/": { customer_portal_url: "https://polar.test/portal/xyz" },
   });
   polar.calls.length = 0;
@@ -408,8 +414,24 @@ test("the portal link needs a Polar customer", async () => {
     const res = await dashboard(token, "/v1/dashboard/billing/portal");
     expect(res.status).toBe(200);
     expect(((await res.json()) as { url: string }).url).toBe("https://polar.test/portal/xyz");
-    expect(polar.calls[0]!.body.customer_id).toBe("cus_1");
+    const session = polar.calls.find((c) => c.path === "/v1/customer-sessions/")!;
+    expect(session.body.customer_id).toBe("cus_1");
+    // Seat-based customers are team customers: Polar needs a member. This
+    // admin is not one, so they enter as the owner.
+    expect(session.body.member_id).toBe("mem_owner");
   }
+});
+
+test("an admin who is a Polar member enters the portal as themselves", () => {
+  const members = [
+    { id: "mem_owner", email: "card@acme.test", role: "owner" },
+    { id: "mem_me", email: "Me@Acme.test", role: "member" },
+    { id: "mem_billing", email: "b@acme.test", role: "billing_manager" },
+  ];
+  expect(portalMember(members, "me@acme.test")?.id).toBe("mem_me");
+  expect(portalMember(members, "nobody@acme.test")?.id).toBe("mem_owner");
+  expect(portalMember(members.slice(1), "nobody@acme.test")?.id).toBe("mem_billing");
+  expect(portalMember([], "me@acme.test")).toBeUndefined();
 });
 
 /* ----------------------------------------------------------- seat sync */
