@@ -60,7 +60,43 @@ export function settingsHtml() {
       row("Theme", "Only affects your account.", choice("theme", THEMES, store.theme, "theme")),
     ])}
     ${exportGroupHtml(group, row)}
+    ${deletionGroupHtml(group, row)}
   </div>`;
+}
+
+/**
+ * Deleting (ADR-0025). Leaving is offered to everyone — that is the whole
+ * requirement — and closing the organization only to admins. Both ask for a
+ * confirmation from the mailbox before anything is scheduled, and both leave
+ * thirty days to change your mind, which the copy says here rather than
+ * making someone find out from the email.
+ */
+export function deletionGroupHtml(group, row) {
+  const d = store.overview?.deletion;
+  if (!d) return "";
+  const days = d.grace_days ?? 30;
+  const action = (act, label, pending) =>
+    pending
+      ? `<button type="button" class="saction is-quiet" data-act="deletion-cancel" data-arg="${act === "account-delete" ? "account" : "org"}">Cancel deletion</button>`
+      : `<button type="button" class="saction is-danger" data-act="${act}">${esc(label)}</button>`;
+
+  const rows = [
+    row(
+      "Delete my account",
+      `You stop being an approver here. Past decisions keep your name, because they are signed. Nothing happens for ${days} days.`,
+      action("account-delete", "Delete account", d.account),
+    ),
+  ];
+  if (d.organization !== null) {
+    rows.push(
+      row(
+        "Delete this organization",
+        `Everything goes: people, policies, systems and the whole approval record. The subscription stops renewing. Export the evidence first — after ${days} days there is nothing left to export.`,
+        action("org-delete", "Delete organization", d.organization),
+      ),
+    );
+  }
+  return group("Deleting", "Leaving, and closing the account for good.", rows);
 }
 
 /**

@@ -420,6 +420,51 @@ export const actions = {
     renderContent();
     renderConfirm();
   },
+  /* Deleting, ADR-0025. Asking only sends the email; the link in it is what
+     starts the thirty days, so the copy here promises nothing irreversible. */
+  "account-delete"() {
+    store.confirm = {
+      title: "Delete your account?",
+      body: "We email you a link to confirm. Once you use it, your account is deleted in 30 days and you can cancel any time before that. Decisions you already signed keep your name on them — the signature covers it and rewriting it would destroy the record.",
+      cta: "Email me the link",
+      danger: true,
+      go: async () => {
+        await api("/v1/dashboard/account/deletion", { method: "POST" });
+        store.confirm = null;
+        flash("Check your email to confirm");
+        await reload();
+        renderConfirm();
+      },
+    };
+    renderContent();
+    renderConfirm();
+  },
+  "org-delete"() {
+    const name = store.overview?.org?.name ?? "this organization";
+    store.confirm = {
+      title: `Delete ${name}?`,
+      body: "We email you a link to confirm. Once you use it, everything in this organization — people, policies, systems and the entire approval record — is deleted in 30 days, and the subscription stops renewing. Export the evidence before then: afterwards there is nothing left to export.",
+      cta: "Email me the link",
+      danger: true,
+      go: async () => {
+        await api("/v1/dashboard/org/deletion", { method: "POST" });
+        store.confirm = null;
+        flash("Check your email to confirm");
+        await reload();
+        renderConfirm();
+      },
+    };
+    renderContent();
+    renderConfirm();
+  },
+  async "deletion-cancel"(arg) {
+    const path = arg === "org" ? "/v1/dashboard/org/deletion" : "/v1/dashboard/account/deletion";
+    await withBusy(async () => {
+      await api(path, { method: "DELETE" });
+      flash("Deletion cancelled");
+      await reload();
+    });
+  },
   async "setting-toggle"(arg) {
     const s = store.overview.settings;
     await withBusy(async () => {

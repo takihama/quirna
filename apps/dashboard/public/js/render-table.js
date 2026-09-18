@@ -16,6 +16,37 @@ import {
   when,
 } from "./ui.js";
 
+/**
+ * The pending-deletion banner (ADR-0025). Rides on every page rather than
+ * living in Settings, because the whole point of the thirty days is that
+ * somebody notices before day 31. The organization's deletion outranks a
+ * personal one: if the org goes, so does the account.
+ */
+export function deletionNoticeHtml() {
+  const d = store.overview?.deletion;
+  if (!d) return "";
+  const pending = d.organization ?? d.account;
+  if (!pending) return "";
+  const org = Boolean(d.organization);
+  const what = org ? "This organization" : "Your account";
+  const message = pending.confirmed
+    ? `${what} is scheduled to be deleted on ${fullDate(pending.delete_after)}.`
+    : `${what} has a deletion waiting to be confirmed — check the email we sent you. Nothing is scheduled until you do.`;
+  return `<div class="plan-notice is-danger" role="status">
+    <span class="dot"></span><span>${esc(message)}</span>
+    <button type="button" class="plan-notice-link" data-act="deletion-cancel" data-arg="${org ? "org" : "account"}">Cancel deletion</button>
+  </div>`;
+}
+
+function fullDate(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
 export function pageMeta() {
   const people = store.tab === "People";
   switch (store.area) {
@@ -66,6 +97,7 @@ export function headerHtml() {
   const tabs = store.area === "users" ? ["People", "Systems"] : [];
   const notice = store.overview?.planNotice;
   return `<div class="head" id="head">
+    ${deletionNoticeHtml()}
     ${
       notice
         ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span>${
