@@ -559,9 +559,11 @@ Agreement is ever signed.
       sandbox org never went through KYC, so it proves nothing about production
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
-- [ ] Monotributo: with checkout live from day one, the first payment can
-      arrive without warning. Resolve the alta before opening signups, not
-      after the first charge (ADR-0009, Consequences)
+- [ ] Monotributo: resolve the alta **before the first payout withdrawal**,
+      not before opening checkout (decided 2026-09-18). Polar is the merchant
+      of record and holds the balance, so a customer can pay before the alta
+      exists; the USD only reach us when a payout is withdrawn. Confirm the
+      exact moment with the accountant (ADR-0009, Consequences)
 - [ ] Hard rule for `apps/mobile` once billing exists: no prices, no
       subscribe button, no link to checkout in the iOS app — login only.
       Breaking this is an App Review rejection
