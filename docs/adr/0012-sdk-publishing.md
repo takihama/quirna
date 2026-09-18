@@ -154,11 +154,10 @@ only GETs retry, and product positioning live in this ADR, not there.
 
 ## Consequences
 
-- `@quirna/sdk` is `0.1.0`, MIT, `publishConfig.access: public`. It has not
-  been published yet; that needs an npm account with the `quirna` org (ZUR-34).
-- `quirna/quirna-node` was seeded by hand from this branch. Until a sync workflow
-  exists, changes to `packages/sdk` must be copied there before publishing, or
-  npm and the linked repo disagree.
+- `@quirna/sdk` is `0.1.0`, MIT, `publishConfig.access: public`. Releasing it
+  is covered by ADR-0020.
+- `quirna/quirna-node` was seeded by hand from this branch. It is now kept in
+  sync from CI, and releases are tagged and published from it (ADR-0020).
 - `bun run build` in `packages/sdk` emits `dist/` (bundled ESM + `.d.ts` from
   `tsconfig.build.json`); `prepublishOnly` runs it. `dist/` is gitignored.
 - Verified as a consumer would see it, not just in-repo: packed with `npm pack`,
