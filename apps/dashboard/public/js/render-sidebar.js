@@ -37,7 +37,7 @@ function appCardHtml() {
 export function sidebarHtml() {
   const o = store.overview ?? {};
   const counts = {
-    policies: (o.kindPolicies ?? []).length,
+    policies: (o.kindPolicies ?? []).length + (o.defaultPolicy ? 1 : 0),
     groups: (o.groups ?? []).length,
     users: (o.users ?? []).length + (o.systems ?? []).length,
     billing: "",

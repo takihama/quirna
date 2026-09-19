@@ -125,12 +125,34 @@ export function headerHtml() {
 
 /* ---------------------------------------------------------- tables */
 
+/**
+ * The org's catch-all (ADR-0026) drawn as the last Policy row, so a fresh
+ * org doesn't read as having none. `id: "default"` is reserved: it edits
+ * through its own dialog and can't be deleted.
+ */
+function defaultPolicyRow(o) {
+  const d = o.defaultPolicy;
+  if (!d) return [];
+  const groupName = (o.groups ?? []).find((g) => g.id === d.group_id)?.name ?? "—";
+  return [
+    {
+      id: "default",
+      isDefault: true,
+      name: "Default policy",
+      kind: "any other action",
+      tier: d.tier,
+      timeout_seconds: d.timeout_seconds,
+      paths: [[{ group_id: d.group_id, n: d.required_approvals, group_name: groupName }]],
+    },
+  ];
+}
+
 export function rowsFor() {
   const o = store.overview ?? {};
   const q = store.query.trim().toLowerCase();
   const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
   if (store.area === "policies") {
-    const all = o.kindPolicies ?? [];
+    const all = [...(o.kindPolicies ?? []), ...defaultPolicyRow(o)];
     const list = all.filter((p) =>
       hit(
         p.name,
@@ -221,16 +243,18 @@ export function tableHtml() {
         cells: [
           `<div class="name">${esc(p.name)}</div><div class="name-sub">${esc(p.kind)}</div>`,
           `<div class="dot-cell ${tierClass(p.tier)}"><span class="dot"></span><span>${esc(label(TIERS, p.tier))}</span></div>`,
-          `<div class="text">${esc(triggerText(p))}</div>`,
+          `<div class="text">${esc(p.isDefault ? "No other policy matches" : triggerText(p))}</div>`,
           `<div class="req">${combos}</div>`,
           `<div class="text">${esc(expiryLabel(p.timeout_seconds))}</div>`,
           actionsHtml(
             p.id,
             writable,
-            [
-              ["Edit policy", "edit"],
-              ["Delete policy", "delete", true],
-            ],
+            p.isDefault
+              ? [["Edit policy", "edit"]]
+              : [
+                  ["Edit policy", "edit"],
+                  ["Delete policy", "delete", true],
+                ],
             i,
             list.length,
           ),

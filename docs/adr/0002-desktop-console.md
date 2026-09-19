@@ -118,10 +118,11 @@ the "member count" check in `resolvePolicy`. The last admin cannot be demoted.
 
 ### 8. Approval device and last decision
 
-`device` = the newest device with a live session for that user: its `name`
-(new column, optional — the phone does not send one yet, so it falls back to
-"Enrolled · push on/off"), "No device enrolled" (warning), or "Cannot approve"
-for auditors/viewers. `last_decision_at` = `MAX(decisions.created_at)`.
+`device` = the newest device with a live session **and a push token** for that
+user: its `name` (new column, optional — the phone does not send one yet, so it
+falls back to "Enrolled"), "No device enrolled" (warning), or "Cannot approve"
+for auditors/viewers. The push token is what tells a phone apart: a console
+login also creates a device row and used to show up as "Enrolled · push off". `last_decision_at` = `MAX(decisions.created_at)`.
 `POST /v1/devices` accepts an optional `name` for when the phone wants to send
 "iPhone 16 Pro".
 
