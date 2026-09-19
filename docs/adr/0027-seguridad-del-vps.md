@@ -135,6 +135,8 @@ por `quirna-firewall.service` (`scripts/quirna-firewall.service`):
   cuando el paquete llega a `DOCKER-USER` Docker ya le cambió el destino
   (8000 → 8080 del contenedor).
 
+**Instalado y verificado el 2026-09-19.** `security-scan.sh` pasa en verde, con el panel accesible por Tailscale y las apps respondiendo. Falta probar que esta regla cierra los puertos por sí sola, sin el firewall de UpCloud; esa prueba se hace en ZUR-40, cuando se toque ese firewall.
+
 Con esto, el firewall de UpCloud pasa a ser una segunda capa y no la única.
 Se puede modificar en ZUR-40 sin exponer el panel.
 
