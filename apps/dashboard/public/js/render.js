@@ -31,7 +31,9 @@ export function renderMain() {
   if (store.area === "billing" && !isOwner()) store.area = "record";
   // Settings is the admins' page on the canvas; everyone else's part of it
   // (theme, leaving) is in "Your account".
-  if (store.area === "settings" && !isAdmin()) store.area = "record";
+  if ((store.area === "settings" || store.area === "webhooks") && !isAdmin()) {
+    store.area = "record";
+  }
   const el = document.getElementById("main");
   if (el)
     el.innerHTML = `${headerHtml()}<div class="content" id="content"></div><div class="frame-note">Approvals are signed on the approver’s phone, never here.</div>`;

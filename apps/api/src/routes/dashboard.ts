@@ -13,7 +13,9 @@ import {
   findUser,
   findUserByEmail,
   hasDefaultPolicy,
+  listAllowlist,
   listKindPolicies,
+  removeAllowlist,
   renameGroup,
   setDefaultPolicy,
   setUserGroup,
@@ -104,6 +106,7 @@ export function registerDashboardRoutes(router: Router): void {
   router.patch("/v1/dashboard/users/:id", route(patchUser, "admin"));
   router.delete("/v1/dashboard/users/:id", route(removeUser, "admin"));
   router.post("/v1/dashboard/allowlist", route(allowlistRoute, "admin"));
+  router.delete("/v1/dashboard/allowlist/:id", route(removeAllowlistRoute, "admin"));
   router.post("/v1/dashboard/api-keys", route(mintApiKey, "admin"));
   router.post("/v1/dashboard/systems", route(createSystem, "admin"));
   router.post("/v1/dashboard/systems/:id/rotate", route(rotateSystemRoute, "admin"));
@@ -538,10 +541,21 @@ async function portalRoute({ orgId, session }: DashboardContext): Promise<Respon
   return json(result);
 }
 
-function allowlistRoute({ orgId, str }: DashboardContext): Response {
+/** Webhook allowlist (ZUR-66): the Console's Webhooks page. */
+function allowlistRoute({ orgId, session, str }: DashboardContext): Response {
   const prefix = str("url_prefix");
   if (!prefix) return error("url_prefix is required", 400);
-  addAllowlist(orgId, prefix);
+  const result = addAllowlist(orgId, prefix, { label: str("label"), actorId: session.user.id });
+  if ("error" in result) return error(result.error, result.status);
+  return json(result);
+}
+
+function removeAllowlistRoute(
+  { orgId, session }: DashboardContext,
+  params: Record<string, string>,
+): Response {
+  const result = removeAllowlist(orgId, params.id!, session.user.id);
+  if ("error" in result) return error(result.error, result.status);
   return json({ ok: true });
 }
 
@@ -819,9 +833,8 @@ function overview(orgId: string, session: AuthedUser, perms: ReturnType<typeof p
       policyCount.set(groupId, (policyCount.get(groupId) ?? 0) + 1);
     }
   }
-  const allowlist = db
-    .query(`SELECT id, url_prefix, created_at FROM endpoint_allowlist WHERE org_id = ?`)
-    .all(orgId);
+  // Admins only, like everything that says where signed decisions go.
+  const allowlist = perms.admin ? listAllowlist(orgId) : [];
   return {
     org,
     me: {

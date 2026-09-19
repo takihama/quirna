@@ -164,7 +164,11 @@ export function createApproval(
       .all(orgId)
       .map((r) => (r as { url_prefix: string }).url_prefix);
     if (prefixes.length === 0) {
-      return { error: "org has no allowlisted callback URLs", status: 400 };
+      return {
+        error:
+          "org has no allowlisted callback URLs: an Org admin adds one in the Console under Webhooks",
+        status: 400,
+      };
     }
     const allowed = validateCallbackUrl(requestedUrl, prefixes, allowInsecure());
     if (!allowed.ok) return { error: allowed.error, status: 400 };

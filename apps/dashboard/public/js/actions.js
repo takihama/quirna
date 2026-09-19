@@ -45,6 +45,10 @@ export function currentRow(id) {
     return { kind: "policy", item: (o.kindPolicies ?? []).find((x) => x.id === id) };
   if (store.area === "groups")
     return { kind: "group", item: (o.groups ?? []).find((x) => x.id === id) };
+  if (store.area === "webhooks") {
+    const w = (o.allowlist ?? []).find((x) => x.id === id);
+    return { kind: "webhook", item: w && { ...w, name: w.label || w.url_prefix } };
+  }
   if (store.tab === "People")
     return { kind: "invite", item: (o.users ?? []).find((x) => x.id === id) };
   return { kind: "system", item: (o.systems ?? []).find((x) => x.id === id) };
@@ -67,13 +71,38 @@ function confirmDelete(title, subject, go) {
 export async function deleteRow(id) {
   const { kind, item } = currentRow(id);
   if (!item) return;
-  const paths = { policy: "policies", group: "groups", invite: "users", system: "systems" };
+  const paths = {
+    policy: "policies",
+    group: "groups",
+    invite: "users",
+    system: "systems",
+    webhook: "allowlist",
+  };
   const names = {
     policy: "Delete policy",
     group: "Delete group",
     invite: "Delete person",
     system: "Delete system",
+    webhook: "Remove endpoint",
   };
+  if (kind === "webhook") {
+    // Deliveries do not re-check the allowlist: say what removing does and does not stop.
+    store.confirm = {
+      title: "Remove endpoint?",
+      body: `New requests can no longer ask for webhooks under ${item.url_prefix}. Requests already created keep the callback they were accepted with.`,
+      cta: "Remove endpoint",
+      danger: true,
+      go: async () => {
+        await api(`/v1/dashboard/allowlist/${id}`, { method: "DELETE" });
+        await reload();
+        flash(`Removed ${item.name}`);
+      },
+    };
+    store.rowMenu = null;
+    renderContent();
+    renderConfirm();
+    return;
+  }
   confirmDelete(names[kind], item.name || item.email, async () => {
     await api(`/v1/dashboard/${paths[kind]}/${id}`, { method: "DELETE" });
     await reload();
@@ -148,12 +177,16 @@ export const actions = {
         ? "policy"
         : store.area === "groups"
           ? "group"
-          : store.tab === "People"
-            ? "invite"
-            : "system";
+          : store.area === "webhooks"
+            ? "webhook"
+            : store.tab === "People"
+              ? "invite"
+              : "system";
     openModal(kind);
   },
   row(arg) {
+    // An endpoint is a URL: there is nothing to edit, only add and remove.
+    if (store.area === "webhooks") return;
     if (store.area === "record") {
       store.detail = arg;
       renderRecordDetail();

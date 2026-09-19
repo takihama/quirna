@@ -3,7 +3,7 @@
    changes between them. */
 
 import { ROLES, TIERS } from "./config.js";
-import { OUTCOME_TABS, recordRowHtml, recordRowsFor } from "./render-record.js";
+import { OUTCOME_TABS, recordRowHtml, recordRowsFor, stamp } from "./render-record.js";
 import { canExport, canWrite, isAdmin, isOwner, store } from "./store.js";
 import {
   esc,
@@ -82,6 +82,14 @@ export function pageMeta() {
         sub: "People who sign, and the systems allowed to ask.",
         cta: people ? "Invite person" : "Register system",
         searchHint: people ? "Search people" : "Search systems",
+        tools: true,
+      };
+    case "webhooks":
+      return {
+        title: "Webhooks",
+        sub: "Where Quirna may send signed decisions. A request’s callback_url has to fall under one of these.",
+        cta: "New endpoint",
+        searchHint: "Search endpoints",
         tools: true,
       };
     case "billing":
@@ -165,6 +173,16 @@ export function rowsFor() {
   const q = store.query.trim().toLowerCase();
   const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
   if (store.area === "record") return recordRowsFor();
+  if (store.area === "webhooks") {
+    const all = o.allowlist ?? [];
+    const list = all.filter((w) => hit(w.label, w.url_prefix));
+    return {
+      list,
+      count: `${list.length} of ${all.length} endpoint${all.length === 1 ? "" : "s"}`,
+      empty: `No endpoints match “${store.query}”`,
+      none: "No endpoints yet. Until there is one, requests cannot ask for a webhook — they can still wait on the API.",
+    };
+  }
   if (store.area === "policies") {
     const all = [...(o.kindPolicies ?? []), ...defaultPolicyRow(o)];
     const list = all.filter((p) =>
@@ -241,6 +259,23 @@ export function tableHtml() {
     cols[4].style += ";text-align:right";
     cols[5].style += ";text-align:right";
     rows = list.map((a) => ({ id: a.id, cells: recordRowHtml(a) }));
+  } else if (store.area === "webhooks") {
+    cols = [
+      col("Endpoint", "auto", "260px"),
+      col("Allowlist", "150px"),
+      col("Last delivery", "220px"),
+      col("", "44px"),
+    ];
+    cols[2].style += ";text-align:right";
+    rows = list.map((w, i) => ({
+      id: w.id,
+      cells: [
+        `<div class="name">${esc(w.label || w.url_prefix)}</div><div class="name-sub mono">${esc(w.url_prefix)}</div>`,
+        `<div class="dot-cell c-body"><span class="dot"></span><span>Allowlisted</span></div>`,
+        `<div class="mono-cell right">${esc(deliveryText(w.last_delivery))}</div>`,
+        actionsHtml(w.id, writable, [["Remove endpoint", "delete", true]], i, list.length),
+      ],
+    }));
   } else if (store.area === "policies") {
     cols = [
       col("Policy", "196px"),
@@ -413,6 +448,12 @@ export function tableHtml() {
       )
       .join("")}
   </div>${foot}`;
+}
+
+/** "Today 09:47 · delivered", or "Not yet" before any request used the endpoint. */
+function deliveryText(d) {
+  if (!d) return "Not yet";
+  return `${stamp(d.at)} · ${d.state}`;
 }
 
 export function actionsHtml(id, writable, items, idx, total) {

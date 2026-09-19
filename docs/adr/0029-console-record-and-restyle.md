@@ -99,6 +99,25 @@ Neither app is published, so the two "Download on the …" buttons are dimmed
 `div`s with `cursor: not-allowed`, as the canvas draws them; they become
 links when the listings are live (`docs/production-launch-todo.md` §4).
 
+### Webhooks: the canvas's page over the allowlist we have (ZUR-66)
+
+The canvas later grew a **Webhooks** page: registered endpoints with event
+subscriptions, a per-endpoint signing secret, "Send test event", disable, and
+an owner review of new hosts. That is a different delivery model from ours —
+each request carries its own `callback_url`, checked against an org
+allowlist, and signed with the platform key. The user chose ZUR-66's scope
+with the canvas's look:
+
+- The page sits under the line with Billing and Settings, for Org admins.
+  Each row is an allowlist entry: an optional name, the URL, "Allowlisted",
+  and the last delivery to anything under it ("Today 09:47 · delivered",
+  "failed", "retrying", "waiting", or "Not yet").
+- "New endpoint" asks for a name and a URL; there is no edit, only add and
+  remove. Removing stops new requests from using it; requests already
+  accepted keep their callback, and the confirm says so.
+- Not built: events, per-endpoint secrets, test events, disable, host review.
+  Each is a product decision of its own.
+
 ### The phone: sentence case, and no policy chip
 
 `Quirna Mobile Dark New.dc.html` (renamed from "Approvals Dark New") keeps

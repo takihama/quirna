@@ -64,7 +64,7 @@ sequenceDiagram
 }
 ```
 
-The API resolves the org policy for `kind` (kind-specific, else org default), snapshots its name, tier, quorum and timeout onto the row, and stores `status: pending`. `tier` from the caller is merged with `maxTier(policy.tier, input.tier)`. If `callback_url` is set, it must match the org's endpoint allowlist (HTTPS unless insecure callbacks are enabled).
+The API resolves the org policy for `kind` (kind-specific, else org default), snapshots its name, tier, quorum and timeout onto the row, and stores `status: pending`. `tier` from the caller is merged with `maxTier(policy.tier, input.tier)`. If `callback_url` is set, it must match the org's endpoint allowlist (HTTPS unless insecure callbacks are enabled). An entry matches on the same scheme, the exact host and port, and a path equal to the entry's or below it at a `/` — never on text alone, so `https://hooks.acme.com` does not admit `https://hooks.acme.com.attacker.net`. Admins manage the list in the Console under **Webhooks** (ZUR-66); entries are validated when saved (https, no private host, no credentials, query or fragment, no duplicates), and every add and remove is an audit event.
 
 ### 2. API → mobile push
 

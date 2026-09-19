@@ -46,6 +46,8 @@ export function openModal(kind, editId = null) {
       requester_can_approve: d.requester_can_approve === 1 || d.requester_can_approve === true,
       timeout: d.timeout_seconds ?? 14400,
     };
+  } else if (kind === "webhook") {
+    store.form = { label: "", url: "" };
   } else if (kind === "owner") {
     store.form = { to: ownerCandidates()[0]?.[0] ?? "" };
   } else if (kind === "group") {
@@ -275,6 +277,21 @@ export function modalSpec() {
       submit: editing ? "Save system" : "Register system",
     };
   }
+  if (m.kind === "webhook") {
+    return {
+      width: "",
+      title: "New endpoint",
+      fields: [
+        inputField("label", "Name", "Treasury ledger sync"),
+        inputField("url", "URL", "https://hooks.northwind.io/quirna", {
+          mono: true,
+          hint: "https only",
+        }),
+      ],
+      note: "Requests may then send their callback_url here or anywhere below this path, on this exact host. Deliveries are signed with Quirna’s platform key.",
+      submit: "Add endpoint",
+    };
+  }
   if (m.kind === "owner") {
     const candidates = ownerCandidates();
     return {
@@ -442,6 +459,14 @@ export async function submitModal() {
       token: created.token,
     };
     return "System registered";
+  }
+  if (m.kind === "webhook") {
+    if (!f.url.trim()) throw new Error("Enter the endpoint URL");
+    await api("/v1/dashboard/allowlist", {
+      method: "POST",
+      body: JSON.stringify({ url_prefix: f.url.trim(), label: f.label.trim() }),
+    });
+    return "Endpoint allowlisted";
   }
   if (m.kind === "owner") {
     if (!f.to) throw new Error("Make someone else an Org admin first");
