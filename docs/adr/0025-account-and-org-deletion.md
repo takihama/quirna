@@ -91,6 +91,9 @@ thirty days run out (ADR-0017), and the reminder email says so.
 - The last admin of an organization cannot delete only themselves. They hand
   the role over first, or they delete the organization. Anything else leaves an
   org nobody can administer.
+- Since [ADR-0028](./0028-organization-owner.md), only the Owner may ask to
+  close the organization, and the Owner cannot delete their own account until
+  they transfer ownership. Any Org admin may still cancel a pending closure.
 - A pending deletion blocks a new checkout for that org until it is cancelled.
 - Requesting is not the same as confirming: the request is made in the Console
   by a signed-in person, and confirmed from a link mailed to that address.

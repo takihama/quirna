@@ -72,6 +72,11 @@ export function isAdmin() {
   return Boolean(store.overview?.permissions?.admin);
 }
 
+/** The one Org admin who holds Billing and closing the org (ADR-0028). */
+export function isOwner() {
+  return Boolean(store.overview?.permissions?.owner);
+}
+
 export function isPolicyAdmin() {
   return Boolean(store.overview?.permissions?.policyAdmin);
 }

@@ -58,17 +58,22 @@ test("nobody can demote or delete the owner", () => {
   });
 });
 
+/** The status a refusal carries, or 200 when it went through. */
+function statusOf(result: { ok: true } | { error: string; status: number }): number {
+  return "error" in result ? result.status : 200;
+}
+
 test("ownership moves only from the owner, only to a living Org admin", async () => {
   const { orgId, owner, admin } = seed();
   const approver = user(orgId, "approver@acme.test", "approver");
 
-  expect(transferOwnership(orgId, admin.id, admin.id).status).toBe(403);
-  expect(transferOwnership(orgId, owner.id, owner.id).status).toBe(409);
+  expect(statusOf(transferOwnership(orgId, admin.id, admin.id))).toBe(403);
+  expect(statusOf(transferOwnership(orgId, owner.id, owner.id))).toBe(409);
   expect(transferOwnership(orgId, owner.id, approver.id)).toEqual({
     error: "ownership can only go to an Org admin",
     status: 409,
   });
-  expect(transferOwnership(orgId, owner.id, "usr_nope").status).toBe(404);
+  expect(statusOf(transferOwnership(orgId, owner.id, "usr_nope"))).toBe(404);
 
   await requestDeletion({
     subject: "user",

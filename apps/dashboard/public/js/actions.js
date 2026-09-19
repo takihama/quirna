@@ -439,6 +439,9 @@ export const actions = {
     renderContent();
     renderConfirm();
   },
+  "owner-transfer"() {
+    openModal("owner");
+  },
   "org-delete"() {
     const name = store.overview?.org?.name ?? "this organization";
     store.confirm = {

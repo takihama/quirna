@@ -17,6 +17,7 @@ Before changing product behavior, read:
 - [`docs/adr/0014-signed-evidence-export.md`](./docs/adr/0014-signed-evidence-export.md) — one platform key signs every export, `kid` on every record, retired keys stay in JWKS forever; records are never deleted
 - [`docs/adr/0018-observability-sin-proveedor.md`](./docs/adr/0018-observability-sin-proveedor.md) — no observability vendor before GTM: structured logs on stdout via `log.ts`, `audit()` is not the debug log; uptime and mobile crashes deferred
 - [`docs/adr/0022-dark-redesign.md`](./docs/adr/0022-dark-redesign.md) — the three "Dark New" canvases; shared palette and type; which side won where a canvas and an earlier ADR disagreed (no waitlist, pricing follows `plans.ts`, ZUR-23's audit settings stay out)
+- [`docs/adr/0028-organization-owner.md`](./docs/adr/0028-organization-owner.md) — one Owner per org (a pointer, not a Role): only they see Billing, close the org or transfer it; set at signup
 - [`docs/adr/0019-legal-pages.md`](./docs/adr/0019-legal-pages.md) — Terms/Privacy on quirna.com; they describe what the code actually collects, so a new processor or retention change updates `privacy.html` in the same PR
 
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).

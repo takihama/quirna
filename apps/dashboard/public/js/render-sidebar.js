@@ -1,7 +1,7 @@
 /* The left rail: navigation with counts, the mobile-app card, and the
    account menu. */
 
-import { store } from "./store.js";
+import { isOwner, store } from "./store.js";
 import { esc, initials } from "./ui.js";
 
 export function renderSidebar() {
@@ -43,11 +43,12 @@ export function sidebarHtml() {
     billing: "",
     settings: "",
   };
+  // Billing is the owner's (ADR-0028); nobody else is even sent its data.
   const nav = [
     ["policies", "Policies"],
     ["groups", "Groups"],
     ["users", "Users"],
-    ["billing", "Billing"],
+    ...(isOwner() ? [["billing", "Billing"]] : []),
     ["settings", "Settings"],
   ];
   const me = o.me ?? {};

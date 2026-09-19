@@ -474,7 +474,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
     new Request("http://quirna.test/v1/dashboard/overview", { headers }),
   );
   const data = (await overview.json()) as {
-    permissions: { admin: boolean; policyAdmin: boolean };
+    permissions: { admin: boolean; policyAdmin: boolean; owner: boolean };
     kindPolicies: {
       id: string;
       environment: string;
