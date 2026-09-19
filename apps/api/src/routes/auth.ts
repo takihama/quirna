@@ -129,11 +129,7 @@ async function verifyOtp(req: Request): Promise<Response> {
   if (otp.org_id !== SIGNUP_OTP_ORG) return error("user not found", 404);
   const orgName = takeSignup(email);
   if (!orgName) return error("user not found", 404);
-  const created = completeSignup(email, orgName);
-  return json({
-    ...issueSession(created.user, body.push_token),
-    api_key: created.apiKey,
-  });
+  return json(issueSession(completeSignup(email, orgName), body.push_token));
 }
 
 async function verifyMagic(req: Request): Promise<Response> {
@@ -175,11 +171,8 @@ async function verifyGoogle(req: Request): Promise<Response> {
   const email = identity.email;
 
   if (body?.org_name?.trim()) {
-    const created = completeSignup(email, body.org_name, identity.name);
-    return json({
-      ...issueSession(created.user, body.push_token),
-      api_key: created.apiKey,
-    });
+    const user = completeSignup(email, body.org_name, identity.name);
+    return json(issueSession(user, body.push_token));
   }
 
   if (body?.org_id) {

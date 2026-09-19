@@ -142,9 +142,10 @@ for auditors/viewers. `last_decision_at` = `MAX(decisions.created_at)`.
 - Endpoints: `GET/POST /v1/dashboard/systems`, `PATCH/DELETE
   /v1/dashboard/systems/:id`, `POST /v1/dashboard/systems/:id/rotate`.
   `/v1/dashboard/api-keys` remains for older callers.
-- The Settings page no longer shows an API key: the org's first key (created at
-  signup) is shown **once** in a dialog right after sign-up, and every further
-  key is a System.
+- The Settings page no longer shows an API key, and signup no longer mints one:
+  every key is a System, so the org's first key comes from registering its
+  first System. (It used to be minted at signup and shown in a dialog before
+  the admin had seen the console — superseded, it was jarring.)
 
 ### 10. Org settings are one JSON document
 

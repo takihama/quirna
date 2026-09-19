@@ -153,7 +153,7 @@ test("google sign-in: unknown email offers signup", async () => {
   expect(data.can_signup).toBe(true);
 });
 
-test("google sign-in: org_name completes signup and issues a session + api key", async () => {
+test("google sign-in: org_name completes signup and issues a session, no api key", async () => {
   const credential = await makeGoogleToken(googleKeyPair.privateKey, {
     email: "founder@example.com",
     name: "Ada Founder",
@@ -166,7 +166,7 @@ test("google sign-in: org_name completes signup and issues a session + api key",
     user?: { email: string; name: string };
   };
   expect(data.token).toBeTruthy();
-  expect(data.api_key).toBeTruthy();
+  expect(data.api_key).toBeUndefined();
   expect(data.user?.email).toBe("founder@example.com");
   expect(data.user?.name).toBe("Ada Founder");
 });

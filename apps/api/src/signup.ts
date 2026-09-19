@@ -1,5 +1,5 @@
 import { addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
-import { createInvite, deliverOtp, mintApiKey } from "./auth";
+import { createInvite, deliverOtp } from "./auth";
 import { db, type UserRow } from "./db";
 import { nowIso } from "./ids";
 
@@ -24,20 +24,15 @@ export function takeSignup(email: string): string | null {
   return row.org_name;
 }
 
-export function completeSignup(
-  email: string,
-  orgName: string,
-  name?: string,
-): { user: UserRow; apiKey: string } {
+export function completeSignup(email: string, orgName: string, name?: string): UserRow {
   const org = createOrg(orgName.trim());
   const group = createGroup(org.id, "default");
   setDefaultPolicy(org.id, group.id, 1, false, 14400);
   const { userId } = createInvite(org.id, email, { role: "admin", name });
   addMember(group.id, userId);
-  const user = db
+  return db
     .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
     .get(userId) as UserRow;
-  return { user, apiKey: mintApiKey(org.id, "default") };
 }
 
 export async function requestSignup(
