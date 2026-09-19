@@ -540,20 +540,39 @@ Agreement is ever signed.
       Token scopes: `checkouts:write`, `products:read`, `subscriptions:read`,
       `subscriptions:write`, `customers:read`, `customers:write`,
       `members:read` (the portal needs a member for seat-based customers),
-      `customer_sessions:write`
+      `customer_sessions:write`. Expiration: none (recommended) — a token that expires
+      breaks checkout, seat sync and the portal with nothing but a log line
+      (ADR-0027 §3). All four are **runtime** variables: leave "Build
+      Variable" unticked, press Save, then Redeploy. 2026-09-19: a redeploy
+      came up with no `QUIRNA_POLAR_*` in the container at all — check with
+      `curl -X POST https://api.quirna.com/v1/billing/polar/webhook`:
+      503 means the secret never reached the app, 401 means it did
 - [ ] Register the webhook in Polar (Settings → Webhooks):
-      `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, events
-      `subscription.*`, API version 2026-04. Sandbox: done 2026-09-17 against
+      `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, API
+      version 2026-04. Events: tick the **Subscription** group only (all
+      eleven `subscription.*`); the handler ignores every other type, and
+      checkout, customer, order and member events add nothing it uses. Sandbox: done 2026-09-17 against
       an ngrok URL for the local run — that endpoint dies with the tunnel, and
       production needs its own endpoint and secret
 - [ ] Check Polar's default proration setting (Settings → Billing): it is
       what applies when an approver is added mid-month
-- [ ] Polar customer portal (Settings → Customer portal → subscriptions):
-      turn **off** Update seats, Update plan and Pause. Seats follow the
+- [ ] Polar customer portal (Settings → Customer portal): **off** for
+      "Enable subscription unit changes" (the seat count), "Enable
+      subscription plan changes" and "Enable subscription pausing"; also off
+      for "Enable subscription seat management" (assigning seats to people,
+      which Quirna doesn't use; it changes no charge). Polar renamed these
+      after 2026-09-17; they were Update seats, Update plan and Pause. Seats follow the
       approver count and Quirna pushes them; a customer changing them in the
       portal gets undone by the next seat sync (a charge and a credit for
       nothing). Found in the sandbox run 2026-09-17. Needed in both the
       sandbox and the production org
+- [ ] Smoke test the production flow with a **100% discount code**
+      (Products → Discounts; restricted to Team, max 1 redemption, duration
+      *forever* so a mid-month seat sync can't bill a proration). The
+      checkout already accepts codes. Proves checkout, webhook, org on Team,
+      seat sync and portal against production; proves nothing about a real
+      card charge or the statement descriptor. Afterwards cancel the
+      subscription and delete the code
 - [ ] First real purchase in production: check the personal legal name
       appears on none of the invoice, the card statement, the checkout or the
       portal (ZUR-28 item 4). The sandbox receipt was clean — "Quirna via

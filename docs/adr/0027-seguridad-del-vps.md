@@ -149,6 +149,7 @@ Se puede modificar en ZUR-40 sin exponer el panel.
 | Private keys de Coolify | `localhost's key` (Coolify → su propio host) y `github-app-…` (GitHub App) | **No se borran:** las dos están en uso y sin ellas no hay deploys |
 | Llaves SSH en `/root/.ssh/authorized_keys` | Dos: `VPS` (la Mac) y `coolify` (la de Coolify para su host) | Solo llaves: `PasswordAuthentication no` |
 | Cloudflare Access | Sigue delante de `coolify.quirna.com`, con bypass para las IPs de GitHub en `/webhooks` y para ACME | Ya no es la barrera principal (ver §1) |
+| Token de organización de Polar (producción) | Vive solo en las variables de entorno de `quirna-api` en Coolify (`QUIRNA_POLAR_ACCESS_TOKEN`), junto con `QUIRNA_POLAR_WEBHOOK_SECRET`. Creado el 2026-09-19. **Vencimiento sin confirmar** (lo recomendado es ninguno) | Scopes mínimos (lista en `docs/production-launch-todo.md`). Conviene sin vencimiento: si vence, el checkout, el seat sync y el portal fallan sin más aviso que un log. Si se filtra, se revoca en Polar (Settings → Developers) y se emite otro; el secret del webhook se rota desde el endpoint en Polar |
 | Service token de Cloudflare para `/api` | Existe pero no tiene uso: ya no hay token de Coolify detrás, y `/api` devuelve 403 | Borrar (pendiente, §5) |
 
 ### 4. Qué queda expuesto a internet, y por qué
