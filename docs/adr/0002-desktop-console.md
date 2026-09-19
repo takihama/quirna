@@ -109,6 +109,9 @@ Stored in the existing `users.role` TEXT column. Console permissions
 `canApprove(role)` (shared) gates eligibility, push targets, nominated lists and
 the "member count" check in `resolvePolicy`. The last admin cannot be demoted.
 
+One Org admin is also the **Owner**, who alone holds Billing, closing the
+organization and handing it on — see [ADR-0028](./0028-organization-owner.md).
+
 ### 7. People belong to many groups
 
 `group_memberships` was already many-to-many; the console now edits the set
@@ -143,9 +146,10 @@ login also creates a device row and used to show up as "Enrolled · push off". `
 - Endpoints: `GET/POST /v1/dashboard/systems`, `PATCH/DELETE
   /v1/dashboard/systems/:id`, `POST /v1/dashboard/systems/:id/rotate`.
   `/v1/dashboard/api-keys` remains for older callers.
-- The Settings page no longer shows an API key: the org's first key (created at
-  signup) is shown **once** in a dialog right after sign-up, and every further
-  key is a System.
+- The Settings page no longer shows an API key, and signup no longer mints one:
+  every key is a System, so the org's first key comes from registering its
+  first System. (It used to be minted at signup and shown in a dialog before
+  the admin had seen the console — superseded, it was jarring.)
 
 ### 10. Org settings are one JSON document
 

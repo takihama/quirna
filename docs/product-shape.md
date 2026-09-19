@@ -26,7 +26,7 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 
 ## Product loop (decided)
 
-1. **Dashboard creates the Organization.** Mobile does not create orgs. First signup user is Admin; signup creates a `default` Group, default Policy (N=1), and one API Key (shown once / Settings).
+1. **Dashboard creates the Organization.** Mobile does not create orgs. First signup user is Admin; signup creates a `default` Group, default Policy (N=1), and no API Key — the org starts with no Systems, and the first key comes from registering one (Users → Systems). Showing a secret before the admin has even seen the console was jarring.
 2. **Calling system** uses `QUIRNA_API_KEY` for that org. A stale `.env` key from another org creates requests nobody in this org will see (and its System shows 0 “Requests 30d”).
 3. **Humans** join via dashboard invite (Admin sets role, default Approver) → enroll email with app deeplink, or type email + OTP once in the app. Dashboard login keeps using OTP on every visit.
 4. **Decide** on mobile: hold Approve/Reject → biometric (Passcode fallback) → challenge nonce → decide → Receipt. Inbox polls; Expo push is alert-only and is re-sent to remaining approvers after each partial approve. Subsequent app opens unlock with Face ID / fingerprint (Passcode fallback).
@@ -43,7 +43,7 @@ Free: 3 Approvers, 2 Kind Policies beside the default (one is not enough to see 
 - **Mobile first session** is email + OTP once (or Enroll Link `quirna://login?token=…` via `POST /v1/auth/magic`). After that the User sets a 6-digit Passcode on the device. Later opens use Face ID / fingerprint; OTP is not asked again until they sign out.
 - **Dashboard OTP stays for web sign-in and signup.** It is not the Passcode and is not used to confirm Decisions.
 - **Roles:** Admin vs Approver. Only Admin mutates users/groups/policies/keys and sees the Settings tab. Cannot delete your own User; cannot delete the last Admin.
-- **API Keys** are hashed at rest with a stored `token_prefix`. Full secret is shown once at signup, when a System is registered, and when it is rotated (Users → Systems). Rotate when `.env` is stale.
+- **API Keys** are hashed at rest with a stored `token_prefix`. Full secret is shown once when a System is registered and when it is rotated (Users → Systems). Rotate when `.env` is stale.
 
 ## Mail and local dev (decided)
 

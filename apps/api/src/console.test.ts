@@ -474,7 +474,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
     new Request("http://quirna.test/v1/dashboard/overview", { headers }),
   );
   const data = (await overview.json()) as {
-    permissions: { admin: boolean; policyAdmin: boolean };
+    permissions: { admin: boolean; policyAdmin: boolean; owner: boolean };
     kindPolicies: {
       id: string;
       environment: string;
@@ -483,7 +483,7 @@ test("dashboard: policies with paths and conditions can be created, edited and d
     }[];
     groups: { id: string; policy_count: number }[];
   };
-  expect(data.permissions).toEqual({ admin: false, policyAdmin: true });
+  expect(data.permissions).toEqual({ admin: false, policyAdmin: true, owner: false });
   const policy = data.kindPolicies.find((p) => p.id === id)!;
   expect(policy.environment).toBe("Production");
   expect(policy.condition.op).toBe("gt");

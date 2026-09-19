@@ -112,10 +112,7 @@ function billingReturn() {
   if (result === "success") flash("Payment received. Team turns on as soon as Polar confirms it.");
 }
 
-/**
- * Finishes either login method: stores the session, loads the console, and
- * surfaces the one-time signing key a fresh signup mints.
- */
+/** Finishes either login method: stores the session and loads the console. */
 export async function finishLogin(session, { email, orgId } = {}) {
   store.token = session.token;
   localStorage.setItem(KEYS.token, session.token);
@@ -127,13 +124,6 @@ export async function finishLogin(session, { email, orgId } = {}) {
   if (orgId) localStorage.setItem(KEYS.org, orgId);
   await loadOverview();
   startPolling();
-  if (session.api_key) {
-    store.secret = {
-      title: "Your first signing key",
-      body: "This key lets a system create approval requests. It is shown once — store it now, or register a system later from Users → Systems.",
-      token: session.api_key,
-    };
-  }
 }
 
 /** Decodes a Google ID token's payload without verifying it — display only, purely to fill in the email shown on the org/signup steps; the server verifies the real thing. */

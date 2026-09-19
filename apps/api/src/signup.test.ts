@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 test("signup leaves the org with a default policy of one approval from its admin", () => {
-  const { user } = completeSignup("admin@acme.test", "Acme");
+  const user = completeSignup("admin@acme.test", "Acme");
   const policy = resolvePolicy(user.org_id, "anything.at.all");
   if ("error" in policy) throw new Error(policy.error);
   expect(policy.name).toBe("Default policy");
@@ -20,7 +20,7 @@ test("signup leaves the org with a default policy of one approval from its admin
 });
 
 test("a kind no policy names still waits for a human in a fresh org", () => {
-  const { user } = completeSignup("admin@acme.test", "Acme");
+  const user = completeSignup("admin@acme.test", "Acme");
   const groupId = (resolvePolicy(user.org_id, "refund") as { group_id: string }).group_id;
   upsertKindPolicy(user.org_id, "refund", groupId, 1, false, 3600, "Large refunds", "routine", {
     condition: { subject: "amount", op: "gt", value: "1000" },

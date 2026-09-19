@@ -3,7 +3,7 @@
    changes between them. */
 
 import { ROLES, TIERS } from "./config.js";
-import { canWrite, isAdmin, store } from "./store.js";
+import { canWrite, isAdmin, isOwner, store } from "./store.js";
 import {
   esc,
   expiryLabel,
@@ -101,7 +101,7 @@ export function headerHtml() {
     ${
       notice
         ? `<div class="plan-notice" role="status"><span class="dot"></span><span>${esc(notice.message)}</span>${
-            store.area !== "billing"
+            store.area !== "billing" && isOwner()
               ? `<button type="button" class="plan-notice-link" data-act="nav" data-arg="billing">Open Billing</button>`
               : ""
           }</div>`

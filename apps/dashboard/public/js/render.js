@@ -9,7 +9,7 @@ import { renderLogin } from "./render-login.js";
 import { settingsHtml } from "./render-settings.js";
 import { sidebarHtml } from "./render-sidebar.js";
 import { headerHtml, tableHtml } from "./render-table.js";
-import { root, store } from "./store.js";
+import { isOwner, root, store } from "./store.js";
 import { renderToast } from "./toast.js";
 
 export function renderContent() {
@@ -24,6 +24,9 @@ export function renderContent() {
 }
 
 export function renderMain() {
+  // ?plan=team or a Polar return can land anyone on Billing; only the owner
+  // stays (ADR-0028).
+  if (store.area === "billing" && !isOwner()) store.area = "policies";
   const el = document.getElementById("main");
   if (el)
     el.innerHTML = `${headerHtml()}<div class="content" id="content"></div><div class="frame-note">Approvals are signed on the approver’s phone, never here.</div>`;

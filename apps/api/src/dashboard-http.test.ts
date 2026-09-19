@@ -60,7 +60,8 @@ test("signup email and otp creates an org admin session", async () => {
     user?: { email: string; role?: string };
   };
   expect(session.token).toBeTruthy();
-  expect(session.api_key?.startsWith("ck_")).toBe(true);
+  // No signing key at signup: the org starts with no Systems until an admin registers one.
+  expect(session.api_key).toBeUndefined();
   expect(session.user?.email).toBe("alice@kiratenee.resend.app");
   expect(session.user?.role).toBe("admin");
 
@@ -73,8 +74,10 @@ test("signup email and otp creates an org admin session", async () => {
     org?: { name: string };
     defaultPolicy?: { required_approvals: number };
     groups?: { name: string }[];
+    systems?: unknown[];
   };
   expect(data.org?.name).toBe("Acme");
+  expect(data.systems).toEqual([]);
   expect(data.defaultPolicy?.required_approvals).toBe(1);
   expect(data.groups?.some((group) => group.name === "default")).toBe(true);
 });

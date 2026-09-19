@@ -14,6 +14,7 @@ import {
   runDeletions,
   state,
 } from "./deletion";
+import { transferOwnership } from "./orgs";
 import { resetDb } from "./test-support";
 
 afterEach(() => {
@@ -136,35 +137,32 @@ test("cancelling inside the grace window clears everything", async () => {
 
 /* ---------------------------------------------------------------- guards */
 
-test("the last admin cannot delete only themselves", async () => {
+test("the owner cannot delete their account until they hand the org on", async () => {
   const { org } = seed();
   const alice = user(org.id, "alice@quirna.local");
-
-  const refused = await requestDeletion({
-    subject: "user",
-    subjectId: alice.id,
-    orgId: org.id,
-    actorId: alice.id,
-    to: alice.email,
-  });
-  expect(refused).toEqual({
-    error: "you are the last admin: make someone else an admin first, or delete the organization",
+  const ask = () =>
+    requestDeletion({
+      subject: "user",
+      subjectId: alice.id,
+      orgId: org.id,
+      actorId: alice.id,
+      to: alice.email,
+    });
+  const refused = {
+    error:
+      "you own this organization: transfer ownership to another Org admin first, or delete the organization",
     status: 409,
-  });
+  };
 
-  // With a second admin it is allowed.
+  expect(await ask()).toEqual(refused);
+
+  // A second admin is not enough: the org would still be left without an owner.
   const bob = user(org.id, "bob@quirna.local", "approver");
   updateUserRole(org.id, bob.id, "admin", alice.id);
-  expect(
-    "error" in
-      (await requestDeletion({
-        subject: "user",
-        subjectId: alice.id,
-        orgId: org.id,
-        actorId: alice.id,
-        to: alice.email,
-      })),
-  ).toBe(false);
+  expect(await ask()).toEqual(refused);
+
+  expect(transferOwnership(org.id, alice.id, bob.id)).toEqual({ ok: true });
+  expect("error" in (await ask())).toBe(false);
 });
 
 test("a session cannot ask for somebody else's account to be deleted", async () => {
@@ -314,6 +312,10 @@ test("an anonymized admin no longer counts as the last one", async () => {
   const bob = user(org.id, "bob@quirna.local", "approver");
   updateUserRole(org.id, bob.id, "admin", alice.id);
   anonymizeUser(bob.id);
+  // The last-admin count is now only the fallback for an org without an
+  // owner (one the 021 migration found no living admin in); with an owner,
+  // the owner check answers first.
+  db.query(`UPDATE orgs SET owner_user_id = '' WHERE id = ?`).run(org.id);
 
   expect(
     await requestDeletion({

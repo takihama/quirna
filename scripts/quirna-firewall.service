@@ -1,0 +1,18 @@
+# Re-applies scripts/host-firewall.sh every time Docker starts (ADR-0027 §2).
+#
+# WantedBy=docker.service starts this unit with Docker. PartOf=docker.service
+# re-runs it whenever Docker restarts, because a Docker restart rebuilds the
+# FORWARD path. The script is idempotent, so running it twice is harmless.
+
+[Unit]
+Description=Quirna: drop internet traffic to Coolify's panel ports (ADR-0027)
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/quirna-firewall.sh apply
+
+[Install]
+WantedBy=docker.service

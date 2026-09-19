@@ -123,7 +123,7 @@ BUILT FOR DECISIONS THAT LEAVE A RECORD
 • Every decision is signed at the moment it is made and can be verified later
   against Quirna's public keys.
 • Requests expire on their own, so a forgotten approval is never an open door.
-• Approve from your phone or from Slack.
+• Request approval from your code or from Slack; decide on your phone.
 
 THIS APP IS FOR APPROVERS
 

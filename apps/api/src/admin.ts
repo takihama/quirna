@@ -9,6 +9,7 @@ import {
 } from "@quirna/shared";
 import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { id, nowIso } from "./ids";
+import { isOwner } from "./orgs";
 import { checkLimit } from "./plans";
 import { conditionOpOf, normalizePaths, parsePaths, tierOf } from "./policy";
 
@@ -168,6 +169,9 @@ export function updateUserRole(
     .query(`SELECT id, role FROM users WHERE id = ? AND org_id = ?`)
     .get(userId, orgId) as { id: string; role: UserRole } | undefined;
   if (!user) return { error: "not found", status: 404 };
+  if (role !== "admin" && isOwner(orgId, userId)) {
+    return { error: "the owner stays an Org admin: transfer ownership first", status: 409 };
+  }
   if (user.role === "admin" && role !== "admin") {
     const admins = db
       .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
@@ -211,6 +215,9 @@ export function deleteUser(
     .query(`SELECT id, email, role FROM users WHERE id = ? AND org_id = ?`)
     .get(userId, orgId) as { id: string; email: string; role: string } | undefined;
   if (!user) return { error: "not found", status: 404 };
+  if (isOwner(orgId, userId)) {
+    return { error: "cannot delete the owner: they must transfer ownership first", status: 409 };
+  }
   if (user.role === "admin") {
     const admins = db
       .query(`SELECT COUNT(*) AS n FROM users WHERE org_id = ? AND role = 'admin'`)
