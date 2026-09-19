@@ -218,7 +218,7 @@ depende esta pregunta, y marca las orgs que pasaron la marca de uso justo.
 
 Se paga el **Apple Developer Program ($99/año)** cuando se vaya a conectar el
 push con la API, no antes. Hasta ahí alcanza la cuenta gratis para UI y
-navegación. El titular es **persona física** (bundle id `com.takihama.quirna`)
+navegación. El titular es **persona física** (bundle id `com.quirna.app`)
 — la inscripción como organización requiere número D-U-N-S y demora semanas.
 
 Se firma únicamente el *Free Applications Agreement*. El *Paid Applications

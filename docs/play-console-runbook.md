@@ -42,18 +42,23 @@ reaches the phone.
 
 1. <https://console.firebase.google.com> → add project (any name; `quirna`).
    Google Analytics is not needed.
-2. Add an **Android app** with package name `com.takihama.quirna`. Download
+2. Add an **Android app** with package name `com.quirna.app`. Download
    `google-services.json`.
 3. Project settings → **Service accounts** → **Generate new private key** →
    download the JSON.
-4. Put `google-services.json` in `apps/mobile/` and add to `app.json`:
-   `"android": { "googleServicesFile": "./google-services.json", ... }`.
+4. `google-services.json` lives in `apps/mobile/`, committed, and `app.json`
+   points at it: `"android": { "googleServicesFile": "./google-services.json" }`.
+   Only needed again if the Firebase project or the package changes.
 5. Upload the service account key: from `apps/mobile`, `bunx eas-cli
    credentials -p android` → *Push Notifications: Manage your FCM V1 Service
    Account Key* → upload the file from step 3.
 
-Neither JSON belongs in git. `google-services.json` is not secret in the usual
-sense but is environment-specific; the service account key is a credential.
+`google-services.json` **is** in git, on purpose: EAS Build uploads only what
+git doesn't ignore, so an ignored file means a build that can't find it. It is
+not a credential — the API key inside is bound to the package, and Firebase
+documents it as safe to ship. The **service account key** is the credential:
+it goes to EAS in step 5 and then gets deleted locally, never committed.
+`apps/mobile/.gitignore` blocks the usual filename (`*-firebase-adminsdk-*.json`).
 
 ## 2. Build
 

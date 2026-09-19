@@ -44,3 +44,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase service account key (FCM V1): uploaded to EAS, never committed
+*-firebase-adminsdk-*.json
