@@ -15,8 +15,8 @@ const HOLD_MS = 900;
 type Phase = "idle" | "holding" | "verifying" | "unlocked";
 
 /**
- * The design's Launch screen: the mark inside an amber glow, "Quirna", and a
- * hold-to-unlock pill. Holding runs the OS biometric prompt; the passcode
+ * The design's Launch screen: the mark, "Quirna", and a hold-to-unlock
+ * pill; an amber glow comes up behind the mark as the hold progresses. Holding runs the OS biometric prompt; the passcode
  * sheet is the fallback. The glow turns green and the pill reads "Unlocked"
  * for a beat before the app opens.
  */
@@ -109,6 +109,14 @@ export function LockScreen() {
   const fillColor = unlocked ? "rgba(127,191,158,.16)" : "rgba(224,163,62,.16)";
   const fillWidth =
     unlocked || busy ? width : sweep.interpolate({ inputRange: [0, 1], outputRange: [0, width] });
+  // The glow is off at rest and comes up with the hold — 40% the moment a
+  // finger lands, full at the end — then stays lit while verifying.
+  const haloOpacity =
+    unlocked || busy
+      ? 1
+      : phase === "holding"
+        ? sweep.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] })
+        : 0;
 
   return (
     <View
@@ -118,16 +126,39 @@ export function LockScreen() {
         paddingHorizontal: 24,
         paddingTop: insets.top,
         paddingBottom: Math.max(insets.bottom, 16) + 24,
-        justifyContent: "space-between",
+        justifyContent: "flex-end",
       }}
     >
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 20 }}>
+      {/* Centred on the screen, not in the space above the pill, so the mark
+          sits where the OS splash left it. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 20,
+        }}
+      >
         <View style={{ alignItems: "center", justifyContent: "center" }}>
-          <Halo
-            color={unlocked ? t.haloOk : t.haloAmber}
-            soft={unlocked ? t.haloOkSoft : t.haloAmberSoft}
-          />
+          <Animated.View
+            style={{
+              position: "absolute",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: haloOpacity,
+            }}
+          >
+            <Halo
+              color={unlocked ? t.haloOk : t.haloAmber}
+              soft={unlocked ? t.haloOkSoft : t.haloAmberSoft}
+            />
+          </Animated.View>
           <Logo />
         </View>
         <Text style={[sans(600, 30, 1.1, -0.03), { color: t.inkHex }]}>{s.appName}</Text>

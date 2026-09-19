@@ -110,7 +110,21 @@ ADR-0022's screens; what changed is type:
 - The pending card's clock reads "expires in 26m" (minutes, no seconds; "1h
   11m" above an hour), and so does the detail's "Expires in" row.
 
+Two later canvas changes, same day:
+
+- **Sign in** gets the canvas's screen: the mark (56pt), "Quirna / Sign in",
+  one 52pt email field, a Continue that turns solid once the address has an
+  `@`, and "Your organization must invite you first." at the foot. The flow
+  underneath is the product's (six-digit code, org picker, enroll links).
+- **Unlock**: the mark and wordmark sit at the centre of the screen rather
+  than of the space above the pill, and the amber glow is off at rest — 40%
+  when the hold starts, full at the end, lit while verifying.
+
 Deliberately not followed:
+
+- **"Continue with Google" on the phone.** The app has no native Google
+  sign-in (no module, no iOS/Android OAuth clients). Adding it is its own
+  change; until then the button would be a dead end.
 
 - **The policy chip on each pending card.** The canvas draws the policy's
   name under every request. It is the admin's configuration and says nothing

@@ -1,10 +1,18 @@
 import type { Href } from "expo-router";
 import { router, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { GateScreen } from "@/components/gate-screen";
-import { TextField } from "@/components/text-field";
-import { SolidButton } from "@/components/ui";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  type TextInputProps,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Logo } from "@/components/logo";
 import { sans } from "@/theme";
 import { api } from "@/utils/api";
 import { auth } from "@/utils/auth";
@@ -14,10 +22,18 @@ import { registerForPush } from "@/utils/push";
 
 type Org = { id: string; name: string };
 
+/**
+ * The canvas's Sign in: the mark, "Quirna / Sign in", one email field and a
+ * Continue that fills in once the address looks like one. The product's flow
+ * underneath is unchanged — a six-digit code, an org picker when the email is
+ * in several, and enroll links claimed on arrival. The canvas's "Continue
+ * with Google" is not here: the phone has no native Google sign-in yet.
+ */
 export function LoginScreen() {
   const { token: linkToken } = useLocalSearchParams<{ token?: string }>();
   const t = useTokens();
-  const { t: s } = usePrefs();
+  const { t: s, scheme } = usePrefs();
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [orgs, setOrgs] = useState<Org[]>([]);
@@ -118,82 +134,157 @@ export function LoginScreen() {
     }
   }
 
+  const valid = step === "email" ? email.includes("@") : code.trim().length === 6;
+
   return (
-    <GateScreen>
-      <TextField
-        label={s.email}
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        autoComplete="email"
-        placeholder="you@company.com"
-        editable={step === "email"}
-      />
-      {orgs.length > 1 ? (
-        <View style={{ gap: 8 }}>
-          {orgs.map((org) => {
-            const selected = org.id === orgId;
-            return (
-              <Pressable
-                key={org.id}
-                onPress={() => setOrgId(org.id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                style={{
-                  borderWidth: 1,
-                  borderColor: selected ? t.solid : t.ink(0.14),
-                  backgroundColor: t.card,
-                  borderRadius: 14,
-                  borderCurve: "continuous",
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                }}
-              >
-                <Text style={[sans(500, 15, 1.3), { color: t.inkHex }]}>{org.name}</Text>
-              </Pressable>
-            );
-          })}
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: t.paper,
+        paddingHorizontal: 24,
+        paddingTop: insets.top,
+        paddingBottom: Math.max(insets.bottom, 16) + 18,
+      }}
+    >
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      <ScrollView
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: "center",
+          gap: 24,
+          paddingVertical: 24,
+        }}
+      >
+        <View style={{ alignSelf: "center" }}>
+          <Logo size={56} />
         </View>
-      ) : null}
-      {step === "code" ? (
-        <TextField
-          label={s.code}
-          value={code}
-          onChangeText={setCode}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          placeholder="000000"
-          maxLength={6}
-        />
-      ) : null}
-      {hint ? <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{hint}</Text> : null}
-      {error ? (
-        <Text selectable style={[sans(500, 13, 1.4), { color: t.bad }]}>
-          {error}
-        </Text>
-      ) : null}
-      <SolidButton
-        title={s.continue}
-        onPress={step === "email" ? () => void sendCode() : () => void enter()}
-        disabled={busy || (step === "email" ? email.trim().length === 0 : code.trim().length < 6)}
-        loading={busy}
-      />
-      {step === "code" ? (
-        <Pressable
-          onPress={() => {
-            setStep("email");
-            setCode("");
-            setError(null);
-            setHint(null);
-          }}
-          style={{ alignItems: "center", paddingVertical: 8 }}
-        >
-          <Text style={[sans(500, 14, 1), { color: t.ink(0.5) }]}>{s.back}</Text>
-        </Pressable>
-      ) : null}
-    </GateScreen>
+        <View style={{ alignItems: "center" }}>
+          <Text style={[sans(600, 28, 1.1, -0.03), { color: t.inkHex }]}>{s.appName}</Text>
+          <Text style={[sans(400, 15, 1.5), { color: t.ink(0.55), marginTop: 10 }]}>
+            {s.signInTitle}
+          </Text>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Field
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            placeholder={s.email}
+            editable={step === "email"}
+          />
+          {orgs.length > 1 ? (
+            <View style={{ gap: 8 }}>
+              {orgs.map((org) => {
+                const selected = org.id === orgId;
+                return (
+                  <Pressable
+                    key={org.id}
+                    onPress={() => setOrgId(org.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={{
+                      height: 52,
+                      justifyContent: "center",
+                      paddingHorizontal: 16,
+                      borderWidth: 1,
+                      borderColor: selected ? t.solid : t.ink(0.2),
+                      borderRadius: 12,
+                      borderCurve: "continuous",
+                    }}
+                  >
+                    <Text style={[sans(500, 15, 1.3), { color: t.inkHex }]}>{org.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+          {step === "code" ? (
+            <Field
+              value={code}
+              onChangeText={setCode}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              placeholder={s.code}
+              maxLength={6}
+            />
+          ) : null}
+          {hint ? <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{hint}</Text> : null}
+          {error ? (
+            <Text selectable style={[sans(500, 13, 1.4), { color: t.bad }]}>
+              {error}
+            </Text>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={s.continue}
+            disabled={busy || !valid}
+            onPress={step === "email" ? () => void sendCode() : () => void enter()}
+            style={({ pressed }) => ({
+              height: 52,
+              borderRadius: 12,
+              borderCurve: "continuous",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: valid && !busy ? t.solid : t.ink(0.12),
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            {busy ? (
+              <ActivityIndicator color={t.ink(0.5)} />
+            ) : (
+              <Text style={[sans(500, 15, 1), { color: valid ? t.onSolid : t.ink(0.5) }]}>
+                {s.continue}
+              </Text>
+            )}
+          </Pressable>
+          {step === "code" ? (
+            <Pressable
+              onPress={() => {
+                setStep("email");
+                setCode("");
+                setError(null);
+                setHint(null);
+              }}
+              style={{ alignItems: "center", paddingVertical: 8 }}
+            >
+              <Text style={[sans(500, 14, 1), { color: t.ink(0.5) }]}>{s.back}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </ScrollView>
+      <Text style={[sans(400, 12.5, 1.5), { color: t.ink(0.4), textAlign: "center" }]}>
+        {s.inviteFirst}
+      </Text>
+    </View>
+  );
+}
+
+/** The canvas's 52pt field: hairline border, no label, the placeholder says what it is. */
+function Field(props: TextInputProps) {
+  const t = useTokens();
+  return (
+    <TextInput
+      placeholderTextColor={t.ink(0.4)}
+      {...props}
+      style={[
+        sans(400, 15, 1.2),
+        {
+          height: 52,
+          paddingHorizontal: 16,
+          borderWidth: 1,
+          borderColor: t.ink(0.2),
+          borderRadius: 12,
+          borderCurve: "continuous",
+          color: t.inkHex,
+        },
+      ]}
+    />
   );
 }
