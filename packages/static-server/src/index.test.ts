@@ -9,9 +9,16 @@ let handler: (req: Request) => Promise<Response>;
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "quirna-static-"));
-  writeFileSync(join(root, "index.html"), "<html><head></head><body>hi</body></html>");
+  writeFileSync(
+    join(root, "index.html"),
+    '<html><head><link rel="stylesheet" href="/styles.css" /></head><body>hi<script src="/app.js" type="module"></script><script src="/missing.js"></script></body></html>',
+  );
+  writeFileSync(join(root, "styles.css"), "body{}");
   writeFileSync(join(root, "app.js"), "console.log(1);");
-  writeFileSync(join(root, "terms.html"), "<html><head></head><body>terms</body></html>");
+  writeFileSync(
+    join(root, "terms.html"),
+    '<html><head><link rel="stylesheet" href="/styles.css" /></head><body>terms</body></html>',
+  );
   // A file next to (not under) the served directory: must never be reachable.
   writeFileSync(join(root, "..", "quirna-static-secret.txt"), "secret");
   handler = staticSite({
@@ -85,4 +92,33 @@ test("a clean URL serves the matching .html page as-is, without the injected hea
     expect(html).toContain("terms");
     expect(html).not.toContain("QUIRNA_API_URL");
   }
+});
+
+const versionIn = (html: string, ref: string) =>
+  html.match(new RegExp(`"${ref}\\?v=([a-z0-9]+)"`))?.[1];
+
+test("index and clean pages point at assets by content version", async () => {
+  const index = await (await get("/")).text();
+  const css = versionIn(index, "/styles.css");
+  expect(css).toBeTruthy();
+  expect(versionIn(index, "/app.js")).toBeTruthy();
+  // A reference to a file that is not there is left alone, not given a fake version.
+  expect(index).toContain('src="/missing.js"');
+  expect(versionIn(await (await get("/terms")).text(), "/styles.css")).toBe(css);
+});
+
+test("changing a file changes its version", async () => {
+  const before = versionIn(await (await get("/")).text(), "/styles.css");
+  writeFileSync(join(root, "styles.css"), "body{color:red}");
+  const after = versionIn(await (await get("/")).text(), "/styles.css");
+  expect(after).toBeTruthy();
+  expect(after).not.toBe(before);
+});
+
+test("only the current version is cached as immutable", async () => {
+  const v = versionIn(await (await get("/")).text(), "/app.js");
+  const current = await get(`/app.js?v=${v}`);
+  expect(current.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  const stale = await get("/app.js?v=stale");
+  expect(stale.headers.get("cache-control")).toBe("public, max-age=300");
 });

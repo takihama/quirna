@@ -17,11 +17,49 @@ export type StaticSiteOptions = {
    * at all a CDN in front picks its own TTL. Cloudflare's default for static
    * extensions is four hours, which is how a correct Console deploy stayed
    * invisible and looked broken (ZUR-44). Cache deliberately or not at all.
+   * Cloudflare's Browser Cache TTL still raises whatever this sends to four
+   * hours, so what actually makes a deploy visible is the versioned URL
+   * (`versionAssetRefs`); this header only matters without Cloudflare.
    */
   cacheAssetsSeconds?: number;
 };
 
 export type FetchHandler = (req: Request) => Promise<Response>;
+
+/** A year: a versioned URL never changes content, so it never needs rechecking. */
+const IMMUTABLE = "public, max-age=31536000, immutable";
+
+// Root-relative stylesheet and script references in served HTML.
+const ASSET_REF = /\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g;
+
+/** Short content hash of a file, or null when it does not exist. */
+async function versionOf(path: string): Promise<string | null> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return null;
+  return Bun.hash(await file.arrayBuffer())
+    .toString(36)
+    .slice(0, 8);
+}
+
+/**
+ * Appends `?v=<content hash>` to every root-relative .css/.js reference, so a
+ * deploy changes the URL the browser asks for. Cloudflare rewrites any asset
+ * TTL below four hours up to four hours — `no-cache` and `max-age=300`
+ * included, measured on quirna.com and console.quirna.com 2026-09-19 — so a
+ * header alone cannot make a deploy show up. A new URL can.
+ */
+export async function versionAssetRefs(html: string, root: string): Promise<string> {
+  const versions = new Map<string, string | null>();
+  for (const [, , ref] of html.matchAll(ASSET_REF)) {
+    if (!ref || versions.has(ref)) continue;
+    const path = resolveUnderRoot(root, ref);
+    versions.set(ref, path ? await versionOf(path) : null);
+  }
+  return html.replace(ASSET_REF, (match, attr, ref) => {
+    const v = versions.get(ref);
+    return v ? `${attr}="${ref}?v=${v}"` : match;
+  });
+}
 
 /** Absolute path under `root` for a URL path, or null when it would escape root. */
 export function resolveUnderRoot(root: string, pathname: string): string | null {
@@ -49,7 +87,7 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
   };
 
   async function renderIndex(): Promise<Response> {
-    const html = await Bun.file(indexPath).text();
+    const html = await versionAssetRefs(await Bun.file(indexPath).text(), root);
     const injected = injectHead ? html.replace("</head>", `${injectHead}\n  </head>`) : html;
     return new Response(injected, {
       headers: {
@@ -65,12 +103,20 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
     const target = resolveUnderRoot(root, url.pathname);
     if (!target || target === indexPath) return renderIndex();
     const file = Bun.file(target);
-    if (await file.exists()) return new Response(file, { headers: assetHeaders });
+    if (await file.exists()) {
+      // Only the URL the page currently points at is safe to cache forever;
+      // a stale or made-up ?v= gets the ordinary header.
+      const v = url.searchParams.get("v");
+      if (v && v === (await versionOf(target))) {
+        return new Response(file, { headers: { "cache-control": IMMUTABLE } });
+      }
+      return new Response(file, { headers: assetHeaders });
+    }
     // Clean URLs for standalone pages: /terms serves terms.html. Served as-is,
     // without the injected head — those pages are plain documents.
     const page = Bun.file(`${target}.html`);
     if (!/\.[a-z0-9]+$/i.test(url.pathname) && (await page.exists())) {
-      return new Response(page, {
+      return new Response(await versionAssetRefs(await page.text(), root), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
       });
     }
