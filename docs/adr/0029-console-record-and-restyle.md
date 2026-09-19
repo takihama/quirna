@@ -1,4 +1,4 @@
-# ADR-0029: The Console gets a Record page and the new canvas's look
+# ADR-0029: The Console gets a Record page and the new canvas's look; the phone follows its type
 
 ## Status
 
@@ -98,6 +98,29 @@ stays out: there is no SAML.
 Neither app is published, so the two "Download on the …" buttons are dimmed
 `div`s with `cursor: not-allowed`, as the canvas draws them; they become
 links when the listings are live (`docs/production-launch-todo.md` §4).
+
+### The phone: sentence case, and no policy chip
+
+`Quirna Mobile Dark New.dc.html` (renamed from "Approvals Dark New") keeps
+ADR-0022's screens; what changed is type:
+
+- Tier chips, section labels ("Requested by", "Parameters", "Language",
+  "Appearance") and the Unlock pill move from uppercase JetBrains Mono with
+  tracking to Instrument Sans in sentence case.
+- The pending card's clock reads "expires in 26m" (minutes, no seconds; "1h
+  11m" above an hour), and so does the detail's "Expires in" row.
+
+Deliberately not followed:
+
+- **The policy chip on each pending card.** The canvas draws the policy's
+  name under every request. It is the admin's configuration and says nothing
+  about what the approver is signing; the detail screen already dropped the
+  Policy row for the same reason (ADR-0022 §5). `PolicyChip` is gone.
+- **"Treasury Admin" under the name in Settings.** The canvas shows what
+  reads like a group; a person can be in several, so the line stays `Role ·
+  Org` as recorded in `docs/mobile-design.md`.
+- Change passcode, Terms / Privacy and the version line stay, as ADR-0022
+  already kept them.
 
 ## Consequences
 

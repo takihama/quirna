@@ -17,8 +17,10 @@ export function formatCountdown(ms: number, t: Strings): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const ss = s % 60;
+  // Minutes, not seconds, as the canvas counts: a ticking seconds field on
+  // every card reads as urgency the tier already carries.
   if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-  return `${m}m ${String(ss).padStart(2, "0")}s`;
+  return m > 0 ? `${m}m` : `${ss}s`;
 }
 
 /** Fraction of the approval window still open, 0..1. */

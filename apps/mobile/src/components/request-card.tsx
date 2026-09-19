@@ -1,11 +1,15 @@
 import { Pressable, Text, View } from "react-native";
-import { PolicyChip, TierChip } from "@/components/ui";
+import { TierChip } from "@/components/ui";
 import { clockInk, mono, sans } from "@/theme";
 import type { Approval } from "@/utils/api";
 import { byLine, formatCountdown, msLeft, windowFraction } from "@/utils/approval-copy";
 import { usePrefs, useTokens } from "@/utils/prefs";
 
-/** One pending request, exactly as laid out on the design's "Pending" screen. */
+/**
+ * One pending request, as laid out on the design's "Pending" screen — minus
+ * the canvas's policy chip: the policy's name is the admin's configuration,
+ * and tells the approver nothing about what they are signing (ADR-0029).
+ */
 export function RequestCard({
   approval,
   now,
@@ -57,7 +61,9 @@ export function RequestCard({
           </>
         ) : null}
         <Text style={[mono(500, 11.5, 1), { color: clock, marginLeft: "auto" }]}>
-          {formatCountdown(left, s)}
+          {hasExpiry && left > 0
+            ? `${s.expiresInCard} ${formatCountdown(left, s)}`
+            : formatCountdown(left, s)}
         </Text>
       </View>
 
@@ -86,10 +92,6 @@ export function RequestCard({
           />
         </View>
       ) : null}
-
-      <View style={{ marginTop: 11, flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <PolicyChip>{approval.policy.name}</PolicyChip>
-      </View>
     </Pressable>
   );
 }

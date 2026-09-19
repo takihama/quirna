@@ -4,7 +4,7 @@ import { Animated, Easing, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ConfirmPin } from "@/components/confirm-pin";
 import { Logo } from "@/components/logo";
-import { mono, sans } from "@/theme";
+import { sans } from "@/theme";
 import { useAuth } from "@/utils/auth-context";
 import { authenticate, hasBiometrics } from "@/utils/biometrics";
 import { pin } from "@/utils/pin";
@@ -164,8 +164,8 @@ export function LockScreen() {
         />
         <Text
           style={[
-            mono(500, 11, 1, 0.18),
-            { textAlign: "center", textTransform: "uppercase", color: unlocked ? t.ok : t.inkHex },
+            sans(500, 13.5, 1, 0.01),
+            { textAlign: "center", color: unlocked ? t.ok : t.inkHex },
           ]}
         >
           {label}
