@@ -83,6 +83,12 @@ read `prefers-color-scheme`; the Console and the phone keep theirs.
   artboard; five columns do not fit in 320 px), and the three
   `minmax(340px, 1fr)` grids use `min(340px, 100%)` so nothing overflows the
   viewport.
+- Below 1024 px the walkthrough shows one path (backend · webhook): the
+  origin and wait pickers, the stage fact tables, the "step n of 5" counter
+  and the notes under the code are hidden, and the stage copy is set in sans
+  instead of mono. Stacked on a phone, the full artboard was a wall of
+  uppercase mono; the stages, the copy, the phone and the code carry the
+  story on their own.
 - The hold gesture uses pointer events (mouse + touch in one path) and also
   answers Space/Enter for keyboard users.
 

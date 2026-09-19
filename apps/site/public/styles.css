@@ -1772,23 +1772,14 @@ p {
     font-size: 11px;
   }
 
-  .controls {
-    margin-top: 32px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 24px;
-  }
-  .control-group {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-  }
-  .control-group .control-label,
-  .control-group.wait .control-label {
-    margin: 0;
-  }
-  .control-group.wait {
-    margin-left: 0;
+  /* Phones get one path through the walkthrough (backend · webhook): the
+     origin/wait pickers, the fact tables and the code notes are desktop-only.
+     See ADR-0008, "Deliberate deviations". */
+  .controls,
+  .facts,
+  .stage-now .counter,
+  .code-note {
+    display: none;
   }
   .stages {
     margin-top: 32px;
@@ -1828,8 +1819,7 @@ p {
   }
   .pane-body {
     margin-top: 14px;
-    font-size: 14px;
-    line-height: 1.75;
+    font: 400 16px / 1.55 var(--sans);
     max-width: none;
   }
   .facts {
