@@ -48,7 +48,7 @@ import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-
 import { error, json } from "../http/respond";
 import type { RouteHandler, Router } from "../http/router";
 import { nowIso } from "../ids";
-import { orgsForEmail } from "../orgs";
+import { isOwner, orgsForEmail, ownerOf, transferOwnership } from "../orgs";
 import { checkLimit, getPlan, hasFeature, planNotice, usageSummary } from "../plans";
 import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
@@ -82,8 +82,11 @@ export function registerDashboardRoutes(router: Router): void {
   /* -------------------------------------------------------- deletion */
   router.post("/v1/dashboard/account/deletion", route(requestAccountDeletion));
   router.delete("/v1/dashboard/account/deletion", route(cancelAccountDeletion));
-  router.post("/v1/dashboard/org/deletion", route(requestOrgDeletion, "admin"));
+  router.post("/v1/dashboard/org/deletion", route(requestOrgDeletion, "owner"));
   router.delete("/v1/dashboard/org/deletion", route(cancelOrgDeletion, "admin"));
+
+  /* ----------------------------------------------------------- owner */
+  router.post("/v1/dashboard/org/owner", route(transferOwnershipRoute, "owner"));
 
   /* ----------------------------------------------------- policy-admin */
   router.post("/v1/dashboard/policies/default", route(saveDefaultPolicy, "policyAdmin"));
@@ -111,19 +114,21 @@ export function registerDashboardRoutes(router: Router): void {
   router.post("/v1/dashboard/slack/install-link", route(slackInstallLink, "admin"));
   router.delete("/v1/dashboard/slack/:teamId", route(slackDisconnect, "admin"));
   router.patch("/v1/dashboard/settings", route(patchSettings, "admin"));
-  router.post("/v1/dashboard/billing/checkout", route(checkoutRoute, "admin"));
-  router.post("/v1/dashboard/billing/portal", route(portalRoute, "admin"));
+  router.post("/v1/dashboard/billing/checkout", route(checkoutRoute, "owner"));
+  router.post("/v1/dashboard/billing/portal", route(portalRoute, "owner"));
 }
 
 /**
- * Who may change what. Org admins do everything; policy admins own policies
- * and groups; everyone else reads. Systems (API keys) are admin-only because
- * they mint secrets.
+ * Who may change what. Org admins do everything except what is the Owner's
+ * (ADR-0028): Billing, closing the organization, handing it on. Policy admins
+ * own policies and groups; everyone else reads. Systems (API keys) are
+ * admin-only because they mint secrets.
  */
-function permissions(role: string | undefined) {
-  const admin = role === "admin";
-  const policyAdmin = admin || role === "policy_admin";
-  return { admin, policyAdmin };
+function permissions(user: AuthedUser["user"]) {
+  const admin = user.role === "admin";
+  const policyAdmin = admin || user.role === "policy_admin";
+  const owner = admin && isOwner(user.org_id, user.id);
+  return { admin, policyAdmin, owner };
 }
 
 type DashboardContext = {
@@ -148,12 +153,17 @@ type DashboardHandler = (
  * calls rather than a middleware layer: there is exactly one thing to share,
  * and a route's own guard stays visible where the route is registered.
  */
-function route(handler: DashboardHandler, guard?: "admin" | "policyAdmin"): RouteHandler {
+function route(handler: DashboardHandler, guard?: "admin" | "policyAdmin" | "owner"): RouteHandler {
   return async ({ req, url, params }) => {
     const session = requireSession(req);
     if (!session) return error("unauthorized", 401);
-    const perms = permissions(session.user.role);
-    if (guard && !perms[guard]) return error("only admins can do that", 403);
+    const perms = permissions(session.user);
+    if (guard && !perms[guard]) {
+      return error(
+        guard === "owner" ? "only the organization's owner can do that" : "only admins can do that",
+        403,
+      );
+    }
     const body =
       req.method === "GET" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
     return handler(
@@ -237,12 +247,13 @@ function readSettings({ orgId }: DashboardContext): Response {
 }
 
 /** What the org is on and how much of it is used — the Billing tab's data. */
-function planRoute({ orgId }: DashboardContext): Response {
+function planRoute({ orgId, perms }: DashboardContext): Response {
   return json({
     plan: getPlan(orgId),
     usage: usageSummary(orgId),
     notice: planNotice(orgId),
-    billing: billingView(orgId),
+    // Billing is the owner's screen (ADR-0028); nobody else is sent it.
+    billing: perms.owner ? billingView(orgId) : null,
   });
 }
 
@@ -459,9 +470,11 @@ function removeUser(
  * from a mailed link on a public route, because a session proves a login and
  * not that the person holding the laptop owns the mailbox.
  *
- * Closing the organization is admin-only. Leaving is not: anyone may delete
- * their own account, which is the whole point of the Play requirement this
- * satisfies.
+ * Closing the organization is the owner's (ADR-0028); cancelling a pending
+ * closure is any Org admin's, because stopping something irreversible should
+ * never wait on one person. Leaving is open to all: anyone may delete their
+ * own account — except the owner, who hands the org on first — which is the
+ * whole point of the Play requirement this satisfies.
  */
 async function requestAccountDeletion({ orgId, session }: DashboardContext): Promise<Response> {
   const result = await requestDeletion({
@@ -500,7 +513,17 @@ async function cancelOrgDeletion({ orgId }: DashboardContext): Promise<Response>
 }
 
 /**
- * Billing (ZUR-29). Admins only: the checkout charges the org's card and the
+ * Handing the organization to another Org admin (ADR-0028). The old owner
+ * stays an Org admin; nothing else about either person changes.
+ */
+function transferOwnershipRoute({ orgId, session, str }: DashboardContext): Response {
+  const result = transferOwnership(orgId, session.user.id, str("user_id"));
+  if ("error" in result) return error(result.error, result.status);
+  return json({ ok: true });
+}
+
+/**
+ * Billing (ZUR-29). The owner only (ADR-0028): the checkout charges the org's card and the
  * portal shows its invoices. Both answer a Polar URL the Console opens.
  */
 async function checkoutRoute({ orgId, session }: DashboardContext): Promise<Response> {
@@ -724,11 +747,7 @@ function deviceFor(
   return { label, state: "enrolled" };
 }
 
-function overview(
-  orgId: string,
-  session: AuthedUser,
-  perms: { admin: boolean; policyAdmin: boolean },
-) {
+function overview(orgId: string, session: AuthedUser, perms: ReturnType<typeof permissions>) {
   const org = db.query(`SELECT id, name, created_at FROM orgs WHERE id = ?`).get(orgId) as
     | { id: string; name: string; created_at: string }
     | undefined;
@@ -798,7 +817,9 @@ function overview(
       role: session.user.role,
       email: session.user.email,
       name: session.user.name,
+      is_owner: perms.owner,
     },
+    owner_user_id: ownerOf(orgId),
     permissions: perms,
     users: users.map((user) => {
       const mine = memberships.filter((m) => m.user_id === user.id);
@@ -833,7 +854,8 @@ function overview(
     // Soft-cap and past-due banner (ZUR-27, ZUR-29): the Console shows it,
     // never acts on it.
     planNotice: planNotice(orgId),
-    billing: billingView(orgId),
+    // Billing is the owner's screen (ADR-0028); nobody else is sent it.
+    billing: perms.owner ? billingView(orgId) : null,
     // A pending deletion rides along with every load rather than needing its
     // own fetch: the banner has to be right on the first paint, and a stale
     // one is the difference between noticing on day 2 and on day 31.

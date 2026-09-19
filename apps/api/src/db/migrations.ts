@@ -536,6 +536,26 @@ CREATE INDEX IF NOT EXISTS idx_users_delete_after ON users (delete_after) WHERE 
 `);
     },
   },
+  {
+    // The Owner (ADR-0028): the one Org admin who holds Billing, closing the
+    // organization and handing ownership on. A pointer on the org rather
+    // than a sixth Role, because an owner is an admin in every other way.
+    // Existing orgs get their oldest living admin — the person who signed
+    // up, in every org created through signup.
+    id: "021_org_owner",
+    up(database) {
+      addColumn(database, "orgs", "owner_user_id", "TEXT NOT NULL DEFAULT ''");
+      database.exec(`
+UPDATE orgs SET owner_user_id = COALESCE((
+  SELECT u.id FROM users u
+   WHERE u.org_id = orgs.id AND u.role = 'admin' AND u.deleted_at = ''
+   ORDER BY u.created_at ASC, u.id ASC
+   LIMIT 1
+), '')
+WHERE owner_user_id = '';
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

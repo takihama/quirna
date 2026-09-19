@@ -3,7 +3,7 @@ import { config } from "./config";
 import { type ApiKeyRow, db, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 import { log } from "./log";
-import { orgsForEmail } from "./orgs";
+import { claimOwnershipIfUnowned, orgsForEmail } from "./orgs";
 
 /** A system may hold this many active keys at once, so a rotate can overlap
  * with the key it replaces instead of cutting over instantly. */
@@ -308,6 +308,7 @@ export function createInvite(
       `INSERT INTO users (id, org_id, email, name, role, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(userId, orgId, normalized, name, role, nowIso());
+    if (role === "admin") claimOwnershipIfUnowned(orgId, userId);
     user = { id: userId };
   } else if (options.name || options.role) {
     db.query(
