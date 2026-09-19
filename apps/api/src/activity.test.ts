@@ -240,16 +240,16 @@ test("push targets skip users who already decided, muted devices and the request
   ]);
 
   const message = pushMessage(created.approval);
-  expect(message.title).toBe("Approval needed: Withdraw 250,000 USDC");
-  expect(message.body).toBe("Treasury Agent · Production · 0 of 2 approvals collected");
+  expect(message).toEqual({ title: "Approval needed", body: "Withdraw 250,000 USDC" });
 
   const partial = applyDecision(aliceRow, created.approval.id, "approved");
   if ("error" in partial) throw new Error(partial.error);
   expect(partial.becameTerminal).toBe(false);
   expect(pushTargets(partial.approval)).toEqual(["ExponentPushToken[bob]"]);
-  expect(pushMessage(partial.approval).body).toBe(
-    "Treasury Agent · Production · 1 of 2 approvals collected",
-  );
+  expect(pushMessage(partial.approval)).toEqual({
+    title: "Approval needed · 1 of 2 signed",
+    body: "Withdraw 250,000 USDC",
+  });
 
   db.query(`UPDATE devices SET push_enabled = 0 WHERE id = ?`).run(bobSession.device_id);
   expect(pushTargets(partial.approval)).toEqual([]);
