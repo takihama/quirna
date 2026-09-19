@@ -21,8 +21,15 @@ export const store = {
   overview: null,
   // quirna.com's "Start with Team" (?plan=team) and Polar's checkout return
   // (?billing=…) both land on Billing.
-  area: /[?&](plan=team|billing=)/.test(window.location.search) ? "billing" : "policies",
+  area: /[?&](plan=team|billing=)/.test(window.location.search) ? "billing" : "record",
   tab: "People",
+  // Record: the newest requests (GET /v1/dashboard/approvals), the outcome
+  // tab, and the one open in the drawer.
+  records: null,
+  outcomeTab: "All",
+  detail: null,
+  accountOpen: false,
+  exportOpen: false,
   query: "",
   modal: null, // { kind, editId }
   form: {},
@@ -77,11 +84,18 @@ export function isOwner() {
   return Boolean(store.overview?.permissions?.owner);
 }
 
+/** Evidence export is the whole record in one file: admins and auditors, like the API. */
+export function canExport() {
+  const role = store.overview?.me?.role;
+  return role === "admin" || role === "auditor";
+}
+
 export function isPolicyAdmin() {
   return Boolean(store.overview?.permissions?.policyAdmin);
 }
 
 export function canWrite(area, _tab) {
+  if (area === "record") return false;
   if (area === "policies" || area === "groups") return isPolicyAdmin();
   if (area === "users") return isAdmin();
   return isAdmin();

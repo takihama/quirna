@@ -21,6 +21,8 @@ import {
   submitModal,
 } from "./modal.js";
 import { renderAll, renderContent, renderMain } from "./render.js";
+import { renderPanels } from "./render-panels.js";
+import { renderRecordDetail } from "./render-record.js";
 import { renderSidebar } from "./render-sidebar.js";
 import { loadOverview, loginSubmit, signOutLocal } from "./session.js";
 import { applyTheme, canWrite, root, store } from "./store.js";
@@ -31,6 +33,8 @@ export async function reload() {
   await loadOverview();
   renderSidebar();
   renderMain();
+  renderRecordDetail();
+  renderPanels();
 }
 
 export function currentRow(id) {
@@ -85,7 +89,7 @@ export const actions = {
       return;
     }
     store.exporting = true;
-    renderMain();
+    renderPanels();
     try {
       const params = new URLSearchParams({ format, from, to });
       const response = await fetch(`${API}/v1/dashboard/export?${params}`, {
@@ -111,7 +115,7 @@ export const actions = {
       flash(err instanceof Error ? err.message : "Export failed", "error");
     } finally {
       store.exporting = false;
-      renderMain();
+      renderPanels();
     }
   },
   nav(arg) {
@@ -121,6 +125,12 @@ export const actions = {
     renderSidebar();
     renderMain();
   },
+  outcome(arg) {
+    store.outcomeTab = arg;
+    store.detail = null;
+    renderMain();
+    renderRecordDetail();
+  },
   tab(arg) {
     store.tab = arg;
     store.query = "";
@@ -128,6 +138,11 @@ export const actions = {
     renderMain();
   },
   cta() {
+    if (store.area === "record") {
+      store.exportOpen = true;
+      renderPanels();
+      return;
+    }
     const kind =
       store.area === "policies"
         ? "policy"
@@ -139,6 +154,11 @@ export const actions = {
     openModal(kind);
   },
   row(arg) {
+    if (store.area === "record") {
+      store.detail = arg;
+      renderRecordDetail();
+      return;
+    }
     if (!canWrite(store.area, store.tab)) return;
     const { kind } = currentRow(arg);
     openModal(kind, arg);
@@ -146,6 +166,25 @@ export const actions = {
   menu(arg) {
     store.rowMenu = store.rowMenu === arg ? null : arg;
     renderContent();
+  },
+  "record-close"() {
+    store.detail = null;
+    renderRecordDetail();
+  },
+  async "record-copy"() {
+    const record = (store.records ?? []).find((a) => a.id === store.detail);
+    if (!record) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(record, null, 2));
+      flash(`Copied ${record.id}`);
+    } catch {
+      flash("Could not copy", "error");
+    }
+  },
+  "panel-close"() {
+    store.accountOpen = false;
+    store.exportOpen = false;
+    renderPanels();
   },
   "menu-close"() {
     store.rowMenu = null;
@@ -243,7 +282,9 @@ export const actions = {
   },
   "acct-settings"() {
     store.acctOpen = false;
-    actions.nav("settings");
+    store.accountOpen = true;
+    renderSidebar();
+    renderPanels();
   },
   async "acct-switch"() {
     store.acctOpen = false;
@@ -498,7 +539,7 @@ export const actions = {
     const { value } = JSON.parse(arg);
     store.theme = value;
     applyTheme();
-    renderContent();
+    renderPanels();
   },
   "login-back"() {
     store.login = {
@@ -534,7 +575,7 @@ export function bindEvents() {
     const key = event.target.getAttribute?.("data-export");
     if (!key) return;
     store.exportRange = { ...store.exportRange, [key]: event.target.value };
-    renderMain();
+    renderPanels();
   });
 
   root.addEventListener("input", (event) => {

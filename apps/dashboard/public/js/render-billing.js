@@ -46,7 +46,9 @@ function meter(u) {
 }
 
 function button(act, text, { disabled = false, quiet = false } = {}) {
-  return `<button type="button" class="saction ${quiet ? "is-quiet" : ""}" data-act="${act}" ${disabled || store.busy ? "disabled" : ""}>${esc(text)}</button>`;
+  // The upgrade is the one amber button on the page, as the canvas draws it.
+  const cls = act === "billing-checkout" ? "btn-solid" : `saction ${quiet ? "is-quiet" : ""}`;
+  return `<button type="button" class="${cls}" data-act="${act}" ${disabled || store.busy ? "disabled" : ""}>${esc(text)}</button>`;
 }
 
 export function billingHtml() {

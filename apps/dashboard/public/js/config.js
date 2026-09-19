@@ -50,7 +50,7 @@ export const SETTING_EXPIRIES = [
   [0, "No expiry"],
 ];
 export const THEMES = [
-  ["system", "Match system"],
+  ["system", "System"],
   ["light", "Light"],
   ["dark", "Dark"],
 ];

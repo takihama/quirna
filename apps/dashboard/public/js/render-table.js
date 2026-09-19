@@ -3,7 +3,8 @@
    changes between them. */
 
 import { ROLES, TIERS } from "./config.js";
-import { canWrite, isAdmin, isOwner, store } from "./store.js";
+import { OUTCOME_TABS, recordRowHtml, recordRowsFor } from "./render-record.js";
+import { canExport, canWrite, isAdmin, isOwner, store } from "./store.js";
 import {
   esc,
   expiryLabel,
@@ -50,6 +51,15 @@ function fullDate(iso) {
 export function pageMeta() {
   const people = store.tab === "People";
   switch (store.area) {
+    case "record":
+      return {
+        title: "Record",
+        sub: "Every request ends the same way: written down.",
+        cta: "Export",
+        outline: true,
+        searchHint: "Search by ID, action or person",
+        tools: true,
+      };
     case "policies":
       return {
         title: "Policies",
@@ -83,8 +93,8 @@ export function pageMeta() {
       };
     default:
       return {
-        title: "Settings",
-        sub: "Every change here is logged.",
+        title: "Organization settings",
+        sub: "Org admins only. Every change here is written to the record.",
         cta: "",
         tools: false,
       };
@@ -93,8 +103,12 @@ export function pageMeta() {
 
 export function headerHtml() {
   const meta = pageMeta();
-  const showCta = Boolean(meta.cta) && canWrite(store.area, store.tab);
-  const tabs = store.area === "users" ? ["People", "Systems"] : [];
+  const showCta =
+    Boolean(meta.cta) && (store.area === "record" ? canExport() : canWrite(store.area, store.tab));
+  const record = store.area === "record";
+  const tabs = record ? OUTCOME_TABS : store.area === "users" ? ["People", "Systems"] : [];
+  const current = record ? store.outcomeTab : store.tab;
+  const tabAct = record ? "outcome" : "tab";
   const notice = store.overview?.planNotice;
   return `<div class="head" id="head">
     ${deletionNoticeHtml()}
@@ -109,14 +123,13 @@ export function headerHtml() {
     }
     <div class="head-row">
       <div><div class="title">${esc(meta.title)}</div><div class="sub">${esc(meta.sub)}</div></div>
-      ${showCta ? `<button type="button" class="btn-solid" data-act="cta">${esc(meta.cta)}</button>` : ""}
+      ${showCta ? `<button type="button" class="${meta.outline ? "btn-outline" : "btn-solid"}" data-act="cta">${esc(meta.cta)}</button>` : ""}
     </div>
     ${
       meta.tools
         ? `<div class="tools">
-            ${tabs.length ? `<div class="seg">${tabs.map((t) => `<button type="button" class="${store.tab === t ? "is-active" : ""}" data-act="tab" data-arg="${t}">${t}</button>`).join("")}</div>` : ""}
+            ${tabs.length ? `<div class="seg">${tabs.map((t) => `<button type="button" class="${current === t ? "is-active" : ""}" data-act="${tabAct}" data-arg="${t}">${t}</button>`).join("")}</div>` : ""}
             <label class="search"><input id="query" placeholder="${esc(meta.searchHint)}" value="${esc(store.query)}" /></label>
-            <div class="count" id="count"></div>
           </div>`
         : ""
     }
@@ -151,6 +164,7 @@ export function rowsFor() {
   const o = store.overview ?? {};
   const q = store.query.trim().toLowerCase();
   const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
+  if (store.area === "record") return recordRowsFor();
   if (store.area === "policies") {
     const all = [...(o.kindPolicies ?? []), ...defaultPolicyRow(o)];
     const list = all.filter((p) =>
@@ -209,14 +223,25 @@ export function col(label, w, extra = "") {
 }
 
 export function tableHtml() {
+  const o = store.overview ?? {};
   const { list, count, empty, none } = rowsFor();
-  const countEl = document.getElementById("count");
-  if (countEl) countEl.textContent = count;
   let cols = [];
   let rows = [];
   const writable = canWrite(store.area, store.tab);
 
-  if (store.area === "policies") {
+  if (store.area === "record") {
+    cols = [
+      col("Request", "270px"),
+      col("Outcome", "110px"),
+      col("Requested by", "150px"),
+      col("Policy", "auto"),
+      col("Signatures", "90px"),
+      col("When", "130px"),
+    ];
+    cols[4].style += ";text-align:right";
+    cols[5].style += ";text-align:right";
+    rows = list.map((a) => ({ id: a.id, cells: recordRowHtml(a) }));
+  } else if (store.area === "policies") {
     cols = [
       col("Policy", "196px"),
       col("Tier", "92px"),
@@ -309,7 +334,7 @@ export function tableHtml() {
         id: u.id,
         cells: [
           `<div class="name-cell"><span class="tag round">${esc(initials(u.name || u.email))}</span><div style="min-width:0"><div class="name">${esc(u.name || u.email)}</div><div class="name-sub">${esc(u.email)}</div></div></div>`,
-          `<div class="text">${esc(label(ROLES, u.role, u.role))}</div>`,
+          `<div class="text">${esc(label(ROLES, u.role, u.role))}${u.id === o.owner_user_id ? " · Owner" : ""}</div>`,
           `<div class="chips">${chips}</div>`,
           `<div class="dot-cell ${devClass}"><span class="dot"></span><span>${esc(dev.label)}</span></div>`,
           `<div class="mono-cell right">${esc(last)}</div>`,
@@ -371,9 +396,11 @@ export function tableHtml() {
     });
   }
 
+  const foot = `<div class="table-foot"><div>${esc(count)}</div></div>`;
   if (!rows.length) {
+    const nothing = store.query || (store.area === "record" && store.outcomeTab !== "All");
     return `<div class="table"><div class="thead">${cols.map((c) => `<div class="th" style="${c.style}">${esc(c.label)}</div>`).join("")}</div></div>
-      <div class="empty">${esc(store.query ? empty : none)}</div>`;
+      <div class="empty">${esc(nothing ? empty : none)}</div>`;
   }
   return `<div class="table">
     <div class="thead">${cols.map((c) => `<div class="th" style="${c.style}">${esc(c.label)}</div>`).join("")}</div>
@@ -385,7 +412,7 @@ export function tableHtml() {
             .join("")}</div>`,
       )
       .join("")}
-  </div>`;
+  </div>${foot}`;
 }
 
 export function actionsHtml(id, writable, items, idx, total) {

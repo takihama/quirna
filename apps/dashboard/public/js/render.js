@@ -6,10 +6,12 @@ import { renderGoogleButton } from "./google.js";
 import { renderModal } from "./modal.js";
 import { billingHtml } from "./render-billing.js";
 import { renderLogin } from "./render-login.js";
+import { renderPanels } from "./render-panels.js";
+import { renderRecordDetail } from "./render-record.js";
 import { settingsHtml } from "./render-settings.js";
 import { sidebarHtml } from "./render-sidebar.js";
 import { headerHtml, tableHtml } from "./render-table.js";
-import { isOwner, root, store } from "./store.js";
+import { isAdmin, isOwner, root, store } from "./store.js";
 import { renderToast } from "./toast.js";
 
 export function renderContent() {
@@ -26,7 +28,10 @@ export function renderContent() {
 export function renderMain() {
   // ?plan=team or a Polar return can land anyone on Billing; only the owner
   // stays (ADR-0028).
-  if (store.area === "billing" && !isOwner()) store.area = "policies";
+  if (store.area === "billing" && !isOwner()) store.area = "record";
+  // Settings is the admins' page on the canvas; everyone else's part of it
+  // (theme, leaving) is in "Your account".
+  if (store.area === "settings" && !isAdmin()) store.area = "record";
   const el = document.getElementById("main");
   if (el)
     el.innerHTML = `${headerHtml()}<div class="content" id="content"></div><div class="frame-note">Approvals are signed on the approver’s phone, never here.</div>`;
@@ -43,8 +48,10 @@ export function renderAll() {
     document.getElementById("login-orgname")?.focus();
     return;
   }
-  root.innerHTML = `<div class="frame">${sidebarHtml()}<div class="main" id="main"></div></div><div id="modal-host"></div><div id="confirm-host"></div><div id="toast-host"></div>`;
+  root.innerHTML = `<div class="frame">${sidebarHtml()}<div class="main" id="main"></div></div><div id="drawer-host"></div><div id="panel-host"></div><div id="modal-host"></div><div id="confirm-host"></div><div id="toast-host"></div>`;
   renderMain();
+  renderRecordDetail();
+  renderPanels();
   renderModal();
   renderConfirm();
   renderToast();

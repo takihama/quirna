@@ -7,6 +7,7 @@ import { withBusy } from "./busy.js";
 import { KEYS } from "./config.js";
 import { initGoogleSignIn } from "./google.js";
 import { renderAll, renderContent } from "./render.js";
+import { renderRecordDetail } from "./render-record.js";
 import { renderSidebar } from "./render-sidebar.js";
 import { applyTheme, store } from "./store.js";
 import { flash } from "./toast.js";
@@ -14,7 +15,12 @@ import { flash } from "./toast.js";
 let pollTimer = 0;
 
 export async function loadOverview() {
-  store.overview = await api("/v1/dashboard/overview");
+  const [overview, records] = await Promise.all([
+    api("/v1/dashboard/overview"),
+    api("/v1/dashboard/approvals"),
+  ]);
+  store.overview = overview;
+  store.records = records.approvals ?? [];
 }
 
 export function startPolling() {
@@ -25,6 +31,7 @@ export function startPolling() {
       await loadOverview();
       renderContent();
       renderSidebar();
+      renderRecordDetail();
     } catch {
       /* transient */
     }
@@ -40,7 +47,11 @@ export function signOutLocal() {
   store.modal = null;
   store.confirm = null;
   store.acctOpen = false;
-  store.area = "policies";
+  store.accountOpen = false;
+  store.exportOpen = false;
+  store.detail = null;
+  store.records = null;
+  store.area = "record";
   store.query = "";
   store.login = {
     ...store.login,

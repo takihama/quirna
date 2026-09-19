@@ -620,8 +620,20 @@ async function slackDisconnect(
   return json({ ok: true, team_name: result.team_name });
 }
 
-function patchSettings({ orgId, body }: DashboardContext): Response {
-  return json({ settings: updateOrgSettings(orgId, body) });
+/** "Every change here is written to the record" (the Settings subtitle). */
+function patchSettings({ orgId, body, session }: DashboardContext): Response {
+  const before = getOrgSettings(orgId);
+  const settings = updateOrgSettings(orgId, body);
+  const changed = (Object.keys(settings) as (keyof typeof settings)[]).filter(
+    (key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]),
+  );
+  if (changed.length) {
+    audit(orgId, "settings.updated", {
+      user_id: session.user.id,
+      changed: Object.fromEntries(changed.map((key) => [key, settings[key]])),
+    });
+  }
+  return json({ settings });
 }
 
 /* ------------------------------------------------------------ helpers */

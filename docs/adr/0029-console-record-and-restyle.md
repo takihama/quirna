@@ -1,0 +1,109 @@
+# ADR-0029: The Console gets a Record page and the new canvas's look
+
+## Status
+
+accepted — 2026-09-19. Revises the Console half of
+[ADR-0022](./0022-dark-redesign.md) (§1 type and corners, §4). The Owner parts
+of the same canvas are [ADR-0028](./0028-organization-owner.md).
+
+Source of truth: `Quirna Console Dark New.dc.html` in Claude Design project
+`3e320642-3456-4f86-ad26-ff956450302b` (renamed from "Quirna Desktop Dark
+New"; read with `DesignSync get_file`, rendered headless against `support.js`).
+
+## Context
+
+The canvas changed a lot since ADR-0022:
+
+- A new first page, **Record**: every request with its outcome, who asked,
+  the policy, signatures and when; outcome tabs; search; a drawer per request
+  with its signatures and evidence; "Export" in the header.
+- The rail loses its counts; Billing and Settings sit under a line, and only
+  admins see them.
+- Text moves from JetBrains Mono to **Instrument Sans**; Mono stays for ids,
+  numbers and times. Corners come back (6px controls, 8px inputs, 10px cards,
+  14px dialogs). Column headers are sentence case. The count sits under the
+  table. The page CTA is filled amber.
+- "Your account" is a dialog (email, role, approval device, theme).
+- The sign-in's left half is light (`#F3F1EC`) in every theme; the right half
+  stays the dark board.
+- The rail's "Mobile app · Soon" card becomes two dimmed "Download on the …"
+  buttons.
+
+## Decisions
+
+### Record reads what already exists
+
+`GET /v1/dashboard/approvals` (newest 100) feeds it, loaded and polled with
+the overview. Two additive fields: `auto_approved` and `decided_at` on each
+request, `kid` on each decision. Filtering and search are client-side over
+those 100, and the footer says "most recent" once the list is full rather
+than pretending to be everything. Server-side paging is the next step when an
+org outgrows it.
+
+Every role sees Record, as the canvas draws it for an Approver. It is
+read-only: the Console never decides (ADR-0002).
+
+### The drawer shows evidence we hold, nothing we don't
+
+The canvas drawer lists "Shown to signer" (a hash), "Device posture" and
+"Release token". None of those is stored. The drawer shows instead:
+
+- **Signatures** — each decision with who, approve/reject, when and the key id
+  that signed it (ADR-0016); a waiting line with how many are missing; "Approved
+  without asking" for an Auto-approved request; "Nobody signed" for an expired
+  one.
+- **Evidence** — the request's identifiers as sent, Environment, Expiry, and
+  Policy · Tier.
+- "Copy record JSON" copies the request as the API returned it.
+
+Status words follow the canvas: `timed_out` is **Expired**; `cancelled` shows
+under All only. Signatures count every decision, a rejection included, as the
+canvas does ("1 of 2" on a rejected row).
+
+### Export moves to Record
+
+The Evidence export group leaves Settings for a dialog behind Record's
+"Export" button, with the same range, the same two downloads and the same
+role rule (admins and auditors). The canvas's "signed CSV to your inbox" is
+not what exists; the dialog says what does (ADR-0017).
+
+### Settings is the admins' page
+
+Settings leaves the rail for anyone who is not an Org admin, and a direct
+visit lands them on Record. The per-person rows it used to hold — Theme and
+"Delete my account" — move to **Your account**, which everyone reaches from
+the account menu. "Delete this organization" stays in Settings under
+"Closing", for the Owner.
+
+The subtitle is the canvas's — "Org admins only. Every change here is written
+to the record." — and is now true: `PATCH /v1/dashboard/settings` writes a
+`settings.updated` audit event with the keys that actually changed.
+
+Kept out, as ADR-0022 already decided for the same rows: **Single sign-on
+only**, **When nobody responds**, **Require attested devices** (removed in
+ZUR-54; nothing implements them) and the **Audit** group (retention choices,
+`s3://` destination, streaming — ZUR-23, ADR-0014). The canvas's "Owners: A ·
+B" is one Owner (ADR-0028).
+
+### Sign-in
+
+The canvas's copy and layout, with the product's flow: a six-digit code, not
+a link ("Send code", not "Send link"), and Google above the form when a client
+id is configured — rendered with Google's light `outline` theme now that the
+panel behind it is always light. The canvas's "Continue with Okta · SAML"
+stays out: there is no SAML.
+
+### The rail's store buttons stay inert
+
+Neither app is published, so the two "Download on the …" buttons are dimmed
+`div`s with `cursor: not-allowed`, as the canvas draws them; they become
+links when the listings are live (`docs/production-launch-todo.md` §4).
+
+## Consequences
+
+- The light theme still exists (Your account → Theme) and uses the phone's
+  light palette; the canvas draws only dark.
+- `CONTEXT.md` gains **Record** (the Console page) next to **Activity** (the
+  phone's list).
+- Screenshots of every area against the canvas are in
+  `docs/design/2026-09-19/`.

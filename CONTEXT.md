@@ -80,6 +80,10 @@ _Avoid_: Env (in prose), stage
 Display name of who or what asked (`Treasury Agent`). Caller-provided; falls back to the org User with that id/email, then to a humanised email local part. Distinct from Requester, which is the id used for eligibility.
 _Avoid_: Agent name, author
 
+**Record**:
+The Console's first page: every Approval Request of the Organization, newest first, with its outcome, requester, Policy, signatures and time, and a drawer with the Decisions and the request's identifiers. Read-only for every Role. The evidence export starts here.
+_Avoid_: Reports, audit log (that is `audit_events`), history
+
 **Activity**:
 The phone's list of terminal Approval Requests the User was nominated for or decided on, with the outcome and their own Decision. Not the dashboard's Approvals table.
 _Avoid_: History, log, audit (audit is the server-side event table)

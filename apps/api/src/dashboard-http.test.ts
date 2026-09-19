@@ -365,12 +365,19 @@ test("dashboard lists approvals with quorum and who already signed", async () =>
       approved_count: number;
       required_approvals: number;
       requester_id: string;
-      decisions: { email: string; decision: string }[];
+      auto_approved: boolean;
+      decided_at: string | null;
+      decisions: { email: string; decision: string; kid: string | null }[];
       waiting: { email: string }[];
       nominated: { email: string; state: string }[];
     }[];
   };
   const row = data.approvals[0];
+  // What the Console's Record drawer reads: a human was asked, it is still
+  // open, and the one decision so far names the key that signed it.
+  expect(row?.auto_approved).toBe(false);
+  expect(row?.decided_at).toBeNull();
+  expect(row?.decisions[0]?.kid).toMatch(/^k_/);
   expect(row?.requester_id).toBe("support@queue.test");
   expect(row?.required_approvals).toBe(2);
   expect(row?.approved_count).toBe(1);
