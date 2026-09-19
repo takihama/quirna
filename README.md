@@ -12,7 +12,8 @@ Same Wi-Fi. Expo Go **54**. From the repo root:
 bun install
 cp .env.example .env
 cp apps/mobile/.env.example apps/mobile/.env
-ipconfig getifaddr en0   # put that IP in apps/mobile/.env as EXPO_PUBLIC_API_URL
+# bun run mobile points the app at this Mac's current LAN IP by itself
+# whenever apps/mobile/.env names a local API; set it by hand only for a remote one
 ```
 
 `.env.example` ships with `QUIRNA_DEV=1`: OTP codes and enroll links print in the API terminal and the phone pre-fills the dev code. Then:
