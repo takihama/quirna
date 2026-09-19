@@ -288,7 +288,7 @@ export function modalSpec() {
           hint: "https only",
         }),
       ],
-      note: "Requests may then send their callback_url here or anywhere below this path, on this exact host. Deliveries are signed with Quirna’s platform key.",
+      note: "This host and path, or anything under it. Deliveries are signed.",
       submit: "Add endpoint",
     };
   }
