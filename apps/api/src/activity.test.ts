@@ -247,7 +247,7 @@ test("push targets skip users who already decided, muted devices and the request
   expect(partial.becameTerminal).toBe(false);
   expect(pushTargets(partial.approval)).toEqual(["ExponentPushToken[bob]"]);
   expect(pushMessage(partial.approval)).toEqual({
-    title: "Approval needed · 1 of 2 signed",
+    title: "Approval needed",
     body: "Withdraw 250,000 USDC",
   });
 

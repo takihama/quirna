@@ -226,30 +226,20 @@ export function pushTargets(approval: Approval): string[] {
 
 /**
  * One line each, on purpose: the notification only has to say what is being
- * asked. Who asked, the environment and the expiry are on the detail screen,
- * which is where every decision happens anyway — nothing is decided from the
- * notification.
+ * asked. Who asked, the environment, the expiry and how many signatures are in
+ * are on the detail screen, which is where every decision happens anyway —
+ * nothing is decided from the notification.
  *
  *   Approval needed
  *   Withdraw 250,000 USDC
- *
- * A multi-signature request is pushed again after each approval, so that
- * repeat says why it arrived instead of looking like a duplicate:
- *
- *   Approval needed · 1 of 2 signed
  */
 export function pushMessage(approval: Approval): { title: string; body: string } {
-  const required = approval.policy.required_approvals;
-  const title =
-    required > 1 && approval.approved_count > 0
-      ? `Approval needed · ${approval.approved_count} of ${required} signed`
-      : "Approval needed";
-  return { title, body: approval.message };
+  return { title: "Approval needed", body: approval.message };
 }
 
 /**
  * Fire-and-forget. Called on create and again after each non-terminal approve
- * so the remaining approvers see "1 of 2 signed".
+ * so the remaining approvers are reminded.
  */
 export async function notifyPush(approval: Approval): Promise<void> {
   if (approval.status !== "pending") return;
