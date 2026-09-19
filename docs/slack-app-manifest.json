@@ -1,8 +1,10 @@
 {
-  "_comment": "Slack App Manifest for the PRODUCTION Quirna Slack app (api.quirna.com). Created 2026-09-10 via https://api.slack.com/apps → Create New App → From a manifest. Scopes/URLs/shortcuts derived from apps/api/src/slack.ts (SLACK_OAUTH_SCOPES, the `request_approval` message_action handled in handleSlackInteractive) and the routes in apps/api/src/routes/slack.ts. The shortcut was missing here until 2026-09-12 (ZUR-35): the handler existed, the app never declared it, so the third entry point of ADR-0006 could not fire. Not a secret — Client ID/Secret/Signing Secret live only in quirna-api's Coolify env vars, never here.",
+  "_comment": "Slack App Manifest for the PRODUCTION Quirna Slack app (api.quirna.com). Created 2026-09-10 via https://api.slack.com/apps → Create New App → From a manifest. Scopes/URLs/shortcuts derived from apps/api/src/slack.ts (SLACK_OAUTH_SCOPES, the `request_approval` message_action handled in handleSlackInteractive) and the routes in apps/api/src/routes/slack.ts. The shortcut was missing here until 2026-09-12 (ZUR-35): the handler existed, the app never declared it, so the third entry point of ADR-0006 could not fire. Not a secret — Client ID/Secret/Signing Secret live only in quirna-api's Coolify env vars, never here. Display copy rewritten 2026-09-19: Slack requests, the app decides (ADR-0006). The icon can't be set from a manifest: upload apps/mobile/assets/store/icon-512.png by hand under Basic Information → Display Information. Links live in long_description because the URL fields only exist for App Directory listings, which ADR-0015 declines.",
   "display_information": {
     "name": "Quirna",
-    "description": "Create and manage Quirna approvals from Slack"
+    "description": "Request approval from Slack. Nothing moves until someone says yes.",
+    "background_color": "#16130F",
+    "long_description": "Ask for a human decision without leaving the conversation. Mention @Quirna, type /quirna, or use \"Request approval\" on any message: Quirna turns it into a request and sends it to the people allowed to decide.\n\nApprovers get a direct message and decide in the Quirna app on their phone, where the decision is signed into the record. There is no approve button in Slack, on purpose.\n\nThe request's card in the channel updates itself as it moves: waiting, approved, rejected, cancelled or expired, with the detail in its thread.\n\nLearn more: https://quirna.com\nPrivacy: https://quirna.com/privacy\nTerms: https://quirna.com/terms"
   },
   "features": {
     "bot_user": {
@@ -14,14 +16,14 @@
         "name": "Request approval",
         "type": "message",
         "callback_id": "request_approval",
-        "description": "Create a Quirna approval from this message"
+        "description": "Request approval for this message"
       }
     ],
     "slash_commands": [
       {
         "command": "/quirna",
         "url": "https://api.quirna.com/v1/slack/command",
-        "description": "Create a Quirna approval",
+        "description": "Request approval",
         "usage_hint": "[kind=<kind>] [tier=<tier>] [environment=<env>] <message>",
         "should_escape": false
       }
