@@ -18,7 +18,8 @@ export function renderGoogleButton() {
   if (!el) return;
   el.innerHTML = "";
   window.google.accounts.id.renderButton(el, {
-    theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+    // The sign-in's left half is light in every theme (the canvas draws it so).
+    theme: "outline",
     size: "large",
     text: "continue_with",
     width: 356,

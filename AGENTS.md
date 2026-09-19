@@ -18,6 +18,7 @@ Before changing product behavior, read:
 - [`docs/adr/0018-observability-sin-proveedor.md`](./docs/adr/0018-observability-sin-proveedor.md) — no observability vendor before GTM: structured logs on stdout via `log.ts`, `audit()` is not the debug log; uptime and mobile crashes deferred
 - [`docs/adr/0022-dark-redesign.md`](./docs/adr/0022-dark-redesign.md) — the three "Dark New" canvases; shared palette and type; which side won where a canvas and an earlier ADR disagreed (no waitlist, pricing follows `plans.ts`, ZUR-23's audit settings stay out)
 - [`docs/adr/0028-organization-owner.md`](./docs/adr/0028-organization-owner.md) — one Owner per org (a pointer, not a Role): only they see Billing, close the org or transfer it; set at signup
+- [`docs/adr/0029-console-record-and-restyle.md`](./docs/adr/0029-console-record-and-restyle.md) — the Console's Record page, Instrument Sans + rounded corners, Settings admin-only, export on Record; what the canvas drew that we don't hold stays out
 - [`docs/adr/0019-legal-pages.md`](./docs/adr/0019-legal-pages.md) — Terms/Privacy on quirna.com; they describe what the code actually collects, so a new processor or retention change updates `privacy.html` in the same PR
 
 **Infrastructure and security.** [`docs/adr/0027-seguridad-del-vps.md`](./docs/adr/0027-seguridad-del-vps.md) is the living record of how the production VPS is secured: who can reach what, how each layer is configured, and which credentials exist. It is also where to answer "how is X set up?". Rules:

@@ -76,7 +76,7 @@ export function when(iso) {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
   if (sameDay(date, now)) {
-    return `Today ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+    return `Today ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
   }
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);

@@ -1,7 +1,9 @@
-/* The Settings area: org identity, Slack, approval defaults, evidence
-   export and appearance. */
+/* The Settings area — admins only, as the canvas draws it: org identity and
+   ownership, Slack, approval defaults, notifications, and closing the org.
+   Theme and leaving are per person, so they live in "Your account"; the
+   evidence export sits on the Record page. */
 
-import { SETTING_EXPIRIES, THEMES } from "./config.js";
+import { SETTING_EXPIRIES } from "./config.js";
 import { isAdmin, isOwner, store } from "./store.js";
 import { attr, esc, when } from "./ui.js";
 
@@ -23,7 +25,7 @@ export function settingsHtml() {
     `<div class="choices">${list
       .map(
         ([v, l]) =>
-          `<button type="button" class="choice ${String(current) === String(v) ? "is-active" : ""}" data-act="${act}" data-arg="${attr({ key, value: v })}" ${admin || act === "theme" ? "" : "disabled"}>${esc(l)}</button>`,
+          `<button type="button" class="choice ${String(current) === String(v) ? "is-active" : ""}" data-act="${act}" data-arg="${attr({ key, value: v })}" ${admin ? "" : "disabled"}>${esc(l)}</button>`,
       )
       .join("")}</div>`;
   return `<div class="settings">
@@ -57,10 +59,6 @@ export function settingsHtml() {
         toggle("critical_ignore_quiet"),
       ),
     ])}
-    ${group("Appearance", "Your account on this console.", [
-      row("Theme", "Only affects your account.", choice("theme", THEMES, store.theme, "theme")),
-    ])}
-    ${exportGroupHtml(group, row)}
     ${deletionGroupHtml(group, row)}
   </div>`;
 }
@@ -86,47 +84,26 @@ function ownerRowHtml(row, value) {
 }
 
 /**
- * Deleting (ADR-0025). Leaving is offered to everyone — that is the whole
- * requirement — and closing the organization only to admins. Both ask for a
- * confirmation from the mailbox before anything is scheduled, and both leave
- * thirty days to change your mind, which the copy says here rather than
- * making someone find out from the email.
+ * Closing the organization (ADR-0025): only the Owner may start it
+ * (ADR-0028); any admin may stop a pending one. It asks for a confirmation
+ * from the mailbox before anything is scheduled, and leaves thirty days to
+ * change your mind, which the copy says here rather than in the email only.
  */
 export function deletionGroupHtml(group, row) {
   const d = store.overview?.deletion;
-  if (!d) return "";
+  if (!d || d.organization === null) return "";
+  if (!isOwner() && !d.organization) return "";
   const days = d.grace_days ?? 30;
-  const action = (act, label, pending) =>
-    pending
-      ? `<button type="button" class="saction is-quiet" data-act="deletion-cancel" data-arg="${act === "account-delete" ? "account" : "org"}">Cancel deletion</button>`
-      : `<button type="button" class="saction is-danger" data-act="${act}">${esc(label)}</button>`;
-
-  // The owner cannot leave while holding the org (ADR-0028); say so rather
-  // than let the API refuse after a confirm.
-  const rows = [
-    isOwner()
-      ? row(
-          "Delete my account",
-          "You own this organization. Transfer ownership to another Org admin first, or delete the organization.",
-          `<button type="button" class="saction is-danger" disabled>Delete account</button>`,
-        )
-      : row(
-          "Delete my account",
-          `You stop being an approver here. Past decisions keep your name, because they are signed. Nothing happens for ${days} days.`,
-          action("account-delete", "Delete account", d.account),
-        ),
-  ];
-  // Any admin can stop a pending closure; only the owner can start one.
-  if (d.organization !== null && (isOwner() || d.organization)) {
-    rows.push(
-      row(
-        "Delete this organization",
-        `Everything goes: people, policies, systems and the whole approval record. The subscription stops renewing. Export the evidence first — after ${days} days there is nothing left to export.`,
-        action("org-delete", "Delete organization", d.organization),
-      ),
-    );
-  }
-  return group("Deleting", "Leaving, and closing the account for good.", rows);
+  const control = d.organization
+    ? `<button type="button" class="saction is-quiet" data-act="deletion-cancel" data-arg="org">Cancel deletion</button>`
+    : `<button type="button" class="saction is-danger" data-act="org-delete">Delete organization</button>`;
+  return group("Closing", "Ending the account for good.", [
+    row(
+      "Delete this organization",
+      `Everything goes: people, policies, systems and the whole approval record. The subscription stops renewing. Export the evidence first — after ${days} days there is nothing left to export.`,
+      control,
+    ),
+  ]);
 }
 
 /**
@@ -184,44 +161,4 @@ export function slackGroup(group, row, value) {
     );
   }
   return group("Slack", "Where people ask for approval.", rows);
-}
-
-/**
- * Evidence export (ADR-0017). Admins and auditors only, like the API. Every
- * plan downloads the record; only plans with `signed_export` get signatures,
- * and the copy says which one this org gets rather than hiding the button.
- */
-export function exportGroupHtml(group, row) {
-  const o = store.overview ?? {};
-  const role = o.me?.role;
-  if (role !== "admin" && role !== "auditor") return "";
-  const signed = Boolean(o.plan?.limits?.signed_export);
-  const range = store.exportRange;
-  const busy = store.exporting ? "disabled" : "";
-  const dates = `<div class="export-dates">
-      <input type="date" class="export-date" data-export="from" value="${esc(range.from)}" max="${esc(range.to)}" aria-label="From" />
-      <span>to</span>
-      <input type="date" class="export-date" data-export="to" value="${esc(range.to)}" min="${esc(range.from)}" aria-label="To" />
-    </div>`;
-  const download = (format, label) =>
-    `<button type="button" class="btn-solid" data-act="export" data-arg="${format}" ${busy}>${esc(label)}</button>`;
-  return group(
-    "Evidence export",
-    "Every approval, decision and audit event in a range — up to 366 days per file.",
-    [
-      row("Range", "Requests created in these days, inclusive.", dates),
-      row(
-        signed ? "Signed evidence (JSON Lines)" : "Evidence (JSON Lines, unsigned)",
-        signed
-          ? "Signed with Quirna’s platform key. Anyone can check it against the public JWKS with verifyExport from @quirna/sdk."
-          : "The full record, without signatures. Signed, third-party-verifiable exports are included in Team.",
-        download("jsonl", "Download"),
-      ),
-      row(
-        "Spreadsheet (CSV)",
-        "One row per request, for reading. Not evidence: a CSV can be edited without a trace.",
-        download("csv", "Download"),
-      ),
-    ],
-  );
 }

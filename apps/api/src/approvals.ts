@@ -323,6 +323,8 @@ export type DashboardDecision = {
   name: string;
   decision: "approved" | "rejected";
   created_at: string;
+  /** The platform key that signed it (ADR-0016); null only for rows from before signing. */
+  kid: string | null;
 };
 
 export type DashboardApprover = {
@@ -349,8 +351,11 @@ export type DashboardApproval = {
   tier: string;
   policy_name: string;
   status: ApprovalStatus;
+  /** The Policy Condition did not match: approved with no Decision, nobody asked. */
+  auto_approved: boolean;
   created_at: string;
   timeout_at: string;
+  decided_at: string | null;
   required_approvals: number;
   approved_count: number;
   group_name: string | null;
@@ -374,7 +379,7 @@ export function listForOrg(orgId: string): DashboardApproval[] {
   return rows.map((row) => {
     const decisions = db
       .query(
-        `SELECT d.user_id, u.email, u.name, d.decision, d.created_at
+        `SELECT d.user_id, u.email, u.name, d.decision, d.created_at, d.kid
          FROM decisions d
          JOIN users u ON u.id = d.user_id
          WHERE d.approval_id = ?
@@ -424,8 +429,10 @@ export function listForOrg(orgId: string): DashboardApproval[] {
       tier: tierOf(row.tier),
       policy_name: row.policy_name || row.kind,
       status: row.status as ApprovalStatus,
+      auto_approved: row.auto_approved === 1,
       created_at: row.created_at,
       timeout_at: row.timeout_at,
+      decided_at: row.decided_at ?? null,
       required_approvals: row.policy_required_approvals,
       approved_count: decisions.filter((d) => d.decision === "approved").length,
       group_name: row.group_name,

@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { tierLabel } from "@/i18n/strings";
-import { mono, sans, type Tier, tierBg, tierInk } from "@/theme";
+import { sans, type Tier, tierBg, tierInk } from "@/theme";
 import { usePrefs, useTokens } from "@/utils/prefs";
 
 /** White card with the design's 1px ink@8% border. */
@@ -41,7 +41,7 @@ export function Card({
   );
 }
 
-/** JetBrains Mono 10.5/600 uppercase tracking .12em at ink 40%. */
+/** Instrument Sans 13/500 at ink 50%, sentence case (the Dark New canvas). */
 export function SectionLabel({
   children,
   style,
@@ -50,13 +50,7 @@ export function SectionLabel({
   style?: StyleProp<TextStyle>;
 }) {
   const t = useTokens();
-  return (
-    <Text
-      style={[mono(500, 10.5, 1, 0.12), { textTransform: "uppercase", color: t.ink(0.4) }, style]}
-    >
-      {children}
-    </Text>
-  );
+  return <Text style={[sans(500, 13, 1), { color: t.ink(0.5) }, style]}>{children}</Text>;
 }
 
 /** Large screen title, optionally with the design's back chevron. */
@@ -241,33 +235,9 @@ export function TierChip({ tier, filled = false }: { tier: Tier; filled?: boolea
           backgroundColor: ink,
         }}
       />
-      <Text
-        style={[
-          mono(500, 10.5, 1, filled ? 0.09 : 0.11),
-          { textTransform: "uppercase", color: ink },
-        ]}
-      >
+      <Text style={[sans(500, filled ? 12 : 12.5, 1), { color: ink }]}>
         {tierLabel(tier, lang)}
       </Text>
-    </View>
-  );
-}
-
-/** Small grey chip: the policy name under each pending card. */
-export function PolicyChip({ children }: { children: string }) {
-  const t = useTokens();
-  return (
-    <View
-      style={{
-        alignSelf: "flex-start",
-        paddingVertical: 5,
-        paddingHorizontal: 9,
-        borderRadius: 8,
-        borderCurve: "continuous",
-        backgroundColor: t.ink(0.05),
-      }}
-    >
-      <Text style={[sans(500, 11.5, 1), { color: t.ink(0.62) }]}>{children}</Text>
     </View>
   );
 }

@@ -2,7 +2,9 @@
 
 ## Status
 
-accepted — 2026-09-16
+accepted — 2026-09-16. The Console half (§1's Mono-everywhere and square
+corners for the Console, §4) is revised by
+[ADR-0029](./0029-console-record-and-restyle.md) after the canvas changed.
 
 Source of truth: Claude Design project `3e320642-3456-4f86-ad26-ff956450302b`,
 three files read with `DesignSync get_file` (the public URLs return 403 to

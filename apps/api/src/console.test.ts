@@ -8,7 +8,7 @@ import { handle } from "./app";
 import { activityFor, applyDecision, createApproval, inboxFor } from "./approvals";
 import { createInvite } from "./auth";
 import { pushTargets } from "./callbacks";
-import type { UserRow } from "./db";
+import { db, type UserRow } from "./db";
 import { conditionRequiresApproval, resolvePolicy } from "./policy";
 import { resetDb } from "./test-support";
 
@@ -606,6 +606,12 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   expect(settings.sso_only).toBeUndefined();
   expect(settings.require_attested).toBeUndefined();
   expect(settings.nope).toBeUndefined();
+
+  // Settings says every change is written to the record; only what moved is.
+  const events = db
+    .query(`SELECT payload FROM audit_events WHERE type = 'settings.updated'`)
+    .all() as { payload: string }[];
+  expect(events.map((e) => JSON.parse(e.payload).changed)).toEqual([{ remind_half: false }]);
 });
 
 test("approval device: a console login is not a phone; a push token is", async () => {
