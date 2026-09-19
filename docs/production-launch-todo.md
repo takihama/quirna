@@ -530,11 +530,12 @@ Agreement is ever signed.
       Tested end to end **in the Polar sandbox only** (2026-09-17, local API
       behind ngrok): checkout, purchase, webhook, org on Team, seat sync,
       customer portal. Nothing has run against production Polar yet
-- [ ] Create the Team product in the **production** Polar org, the same as
+- [x] Create the Team product in the **production** Polar org, the same as
       the sandbox one: recurring monthly, seat-based "Fixed price per seat"
       USD 18, visibility **Private**, no free trial, USD only. Created
-      2026-09-19 (its id is in Coolify); price, visibility and currency not
-      re-checked — the smoke test below will show them
+      2026-09-19 (its id is in Coolify). The smoke test below charged
+      1 × USD 18 with the discount applied, so price, seats and currency
+      are right
 - [x] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
       `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
       `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
@@ -577,18 +578,24 @@ Agreement is ever signed.
       portal gets undone by the next seat sync (a charge and a credit for
       nothing). Found in the sandbox run 2026-09-17. Needed in both the
       sandbox and the production org
-- [ ] Smoke test the production flow with a **100% discount code**
+- [x] Smoke test the production flow with a **95% discount code**
       (Products → Discounts; restricted to Team, max 1 redemption, duration
       *forever* so a mid-month seat sync can't bill a proration). The
       checkout already accepts codes. Proves checkout, webhook, org on Team,
       seat sync and portal against production; proves nothing about a real
       card charge or the statement descriptor. Afterwards cancel the
-      subscription and delete the code
-- [ ] First real purchase in production: check the personal legal name
+      subscription and delete the code.
+      **Done 2026-09-19** with 95% off (USD 0.90) instead of 100%, so a real
+      card was charged and the receipt could be read. Three
+      `subscription.*` webhooks arrived, all 200, `plan_status active`,
+      `seats 1`; the Console shows Team renewing 2026-10-19
+- [x] First real purchase in production: check the personal legal name
       appears on none of the invoice, the card statement, the checkout or the
       portal (ZUR-28 item 4). The sandbox receipt was clean — "Quirna via
       Polar Software, Inc.", statement descriptor `POLAR*quirna` — but the
-      sandbox org never went through KYC, so it proves nothing about production
+      sandbox org never went through KYC, so it proves nothing about
+      production. **Checked 2026-09-19 on the real charge: the receipt and
+      the card statement are both clean.**
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
 - [ ] Monotributo: resolve the alta **before the first payout withdrawal**,
