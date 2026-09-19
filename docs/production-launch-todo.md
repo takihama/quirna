@@ -532,8 +532,10 @@ Agreement is ever signed.
       customer portal. Nothing has run against production Polar yet
 - [ ] Create the Team product in the **production** Polar org, the same as
       the sandbox one: recurring monthly, seat-based "Fixed price per seat"
-      USD 18, visibility **Private**, no free trial, USD only
-- [ ] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
+      USD 18, visibility **Private**, no free trial, USD only. Created
+      2026-09-19 (its id is in Coolify); price, visibility and currency not
+      re-checked — the smoke test below will show them
+- [x] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
       `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
       `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
       product come from the **production** Polar org, not the sandbox one.
@@ -546,16 +548,25 @@ Agreement is ever signed.
       Variable" unticked, press Save, then Redeploy. 2026-09-19: a redeploy
       came up with no `QUIRNA_POLAR_*` in the container at all — check with
       `curl -X POST https://api.quirna.com/v1/billing/polar/webhook`:
-      503 means the secret never reached the app, 401 means it did
-- [ ] Register the webhook in Polar (Settings → Webhooks):
+      503 means the secret never reached the app, 401 means it did.
+      Done 2026-09-19: the four variables are in the container,
+      `QUIRNA_POLAR_SERVER=production`, and the webhook answers 401. The
+      token has no expiration
+- [x] Register the webhook in Polar (Settings → Webhooks):
       `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, API
       version 2026-04. Events: tick the **Subscription** group only (all
       eleven `subscription.*`); the handler ignores every other type, and
       checkout, customer, order and member events add nothing it uses. Sandbox: done 2026-09-17 against
       an ngrok URL for the local run — that endpoint dies with the tunnel, and
-      production needs its own endpoint and secret
-- [ ] Check Polar's default proration setting (Settings → Billing): it is
-      what applies when an approver is added mid-month
+      production needs its own endpoint and secret. Done 2026-09-19:
+      an unsigned POST to the production endpoint answers 401
+- [x] Polar's proration default (Settings → Subscriptions, not the Billing
+      subpage, which is Quirna's own plan with Polar): **Prorate on next
+      invoice**, checked 2026-09-19. It is what applies when an approver is
+      added mid-month, since `pushSeats` sends no `proration_behavior` of its
+      own. A seat change lands on the next monthly invoice instead of
+      charging the card on the spot. Also on that page: "Allow multiple
+      subscriptions" must stay **off** — an org holds one subscription
 - [ ] Polar customer portal (Settings → Customer portal): **off** for
       "Enable subscription unit changes" (the seat count), "Enable
       subscription plan changes" and "Enable subscription pausing"; also off
