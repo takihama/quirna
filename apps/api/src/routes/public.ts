@@ -1,5 +1,6 @@
 import { config } from "../config";
 import { databaseReachable } from "../db";
+import { confirmDeletion } from "../deletion";
 import { clientIp, error, json, readJson } from "../http/respond";
 import type { Router } from "../http/router";
 import { jwks } from "../keys";
@@ -11,6 +12,27 @@ export function registerPublicRoutes(router: Router): void {
   router.get("/health", () => health());
   router.get("/v1/.well-known/jwks.json", async () => json(await jwks()));
   router.post("/v1/waitlist", ({ req }) => waitlist(req));
+  router.get("/v1/deletion/confirm", ({ url }) => confirmRoute(url));
+}
+
+/**
+ * The link mailed to confirm a deletion (ADR-0025). Public on purpose: it
+ * proves the mailbox, which a Console session does not, so requiring a
+ * session here would test the wrong thing. The token is single-use, expires
+ * in a day, and only ever starts a thirty-day clock that the Console can
+ * stop — so the worst a leaked link does is schedule something visible and
+ * reversible.
+ *
+ * Answers a redirect rather than JSON: a person is reading this in a browser.
+ */
+async function confirmRoute(url: URL): Promise<Response> {
+  const token = url.searchParams.get("token") ?? "";
+  const origin = config.dashboardOrigins[0] ?? "http://localhost:3001";
+  if (!token) return Response.redirect(`${origin}/?deletion=invalid`, 302);
+  const result = await confirmDeletion(token);
+  const query =
+    "error" in result ? "deletion=invalid" : `deletion=scheduled&subject=${result.subject}`;
+  return Response.redirect(`${origin}/?${query}`, 302);
 }
 
 /**

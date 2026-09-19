@@ -215,6 +215,20 @@
             would break that. Removing a user deletes their account, devices and sessions, but the
             decisions they made stay in the record with their identity.
           </li>
+          <li>
+            <strong>A decision keeps the email address it was signed with, and we cannot remove
+            it.</strong> Each decision is signed at the moment it is made so that anyone can verify
+            it later, and the signature covers the approver’s address along with the rest of the
+            decision. Editing that address would invalidate the signature and destroy the record it
+            exists to protect, so we keep signed payloads exactly as they were signed. Deleting the
+            whole Organization deletes these payloads along with everything else.
+          </li>
+          <li>
+            <strong>Deletions wait 30 days.</strong> When you ask to delete your account, or an
+            admin asks to close an Organization, we confirm it by email and then wait 30 days before
+            destroying anything, so a mistake or a locked-out admin can be undone. Either can be
+            cancelled from the Console at any point in that window.
+          </li>
           <li>Sign-in codes expire after 10 minutes; invites and enroll links after 7 days.</li>
           <li>Sessions are deleted on sign-out or when they expire.</li>
           <li>Waitlist entries are kept until you ask us to remove them.</li>
@@ -229,6 +243,12 @@
           Depending on where you live, you may have the right to access, correct, delete or export
           your personal data, or to object to or restrict how we use it. Write to
           <a href="mailto:hello@quirna.com">hello@quirna.com</a> and we will respond within 30 days.
+        </p>
+        <p>
+          You do not have to write to us to leave: you can delete your own account, and an admin can
+          close an entire Organization, from Settings in the Console. How that works, and what it
+          removes, is described at
+          <a href="https://console.quirna.com/delete-account">console.quirna.com/delete-account</a>.
         </p>
         <p>
           For data inside an Organization, we will usually involve its admins, since they control it.

@@ -475,6 +475,17 @@ input {
   background: var(--warn);
 }
 
+/* A scheduled deletion (ADR-0025) reads as danger, not as a warning: the
+   plan notice is something to act on eventually, this one has a date. */
+.plan-notice.is-danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.plan-notice.is-danger .dot {
+  background: var(--bad);
+}
+
 .plan-notice-link {
   flex: none;
   margin-left: auto;
@@ -1049,6 +1060,12 @@ input {
   height: 14px;
   margin-right: 7px;
   vertical-align: -2px;
+}
+
+.saction.is-danger {
+  background: none;
+  border: 1px solid var(--bad);
+  color: var(--bad);
 }
 
 .saction.is-quiet {

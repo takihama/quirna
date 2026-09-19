@@ -60,6 +60,9 @@ export function signOutLocal() {
 export async function boot() {
   applyTheme();
   initGoogleSignIn(handleGoogleCredential);
+  // Before the session check: the confirmation link is usually opened in
+  // whatever browser the email was read in, which has no session at all.
+  deletionReturn();
   if (!store.token) {
     renderAll();
     return;
@@ -73,6 +76,26 @@ export async function boot() {
     return;
   }
   billingReturn();
+}
+
+/**
+ * Back from the emailed confirmation link (ADR-0025). The API has already
+ * done the work and redirected here; this only says which way it went. The
+ * banner, which comes from the overview, is the durable version of it.
+ */
+function deletionReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("deletion");
+  if (!result) return;
+  params.delete("deletion");
+  params.delete("subject");
+  const query = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  flash(
+    result === "scheduled"
+      ? "Deletion confirmed. Nothing is removed for 30 days, and you can cancel it here."
+      : "That deletion link has expired or was already used.",
+  );
 }
 
 /**

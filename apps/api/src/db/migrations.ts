@@ -508,6 +508,34 @@ CREATE TABLE IF NOT EXISTS billing_webhook_events (
 `);
     },
   },
+  {
+    // Deletion, for a person leaving and for an organization closing
+    // (ADR-0025, deletion.ts). The same four columns on both rows: when it
+    // was asked for, by whom, the hashed link that confirms it, and
+    // `delete_after` — set only once confirmed, which is what the purge
+    // looks at, and what a cancel clears. `deletion_reminded_at` keeps the
+    // day-23 reminder from going out twice. On a user, `deleted_at` marks a
+    // row already anonymized: the id stays because signed decisions point
+    // at it.
+    id: "020_account_deletion",
+    up(database) {
+      for (const table of ["orgs", "users"]) {
+        addColumn(database, table, "deletion_requested_at", "TEXT NOT NULL DEFAULT ''");
+        addColumn(database, table, "deletion_requested_by", "TEXT NOT NULL DEFAULT ''");
+        addColumn(database, table, "deletion_confirm_hash", "TEXT NOT NULL DEFAULT ''");
+        addColumn(database, table, "deletion_confirm_expires", "TEXT NOT NULL DEFAULT ''");
+        addColumn(database, table, "delete_after", "TEXT NOT NULL DEFAULT ''");
+        addColumn(database, table, "deletion_reminded_at", "TEXT NOT NULL DEFAULT ''");
+      }
+      addColumn(database, "users", "deleted_at", "TEXT NOT NULL DEFAULT ''");
+      // The purge sweep runs on every tick; without these it is two table
+      // scans every ten seconds, forever, to find nothing.
+      database.exec(`
+CREATE INDEX IF NOT EXISTS idx_orgs_delete_after ON orgs (delete_after) WHERE delete_after <> '';
+CREATE INDEX IF NOT EXISTS idx_users_delete_after ON users (delete_after) WHERE delete_after <> '';
+`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
