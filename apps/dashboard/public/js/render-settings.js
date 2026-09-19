@@ -2,7 +2,7 @@
    export and appearance. */
 
 import { SETTING_EXPIRIES, THEMES } from "./config.js";
-import { isAdmin, store } from "./store.js";
+import { isAdmin, isOwner, store } from "./store.js";
 import { attr, esc, when } from "./ui.js";
 
 /* The label/card layout Settings and Billing share. */
@@ -29,6 +29,7 @@ export function settingsHtml() {
   return `<div class="settings">
     ${group("Organization", "How approvers see your org.", [
       row("Name", "Shown on every request.", value(o.org?.name ?? "")),
+      ownerRowHtml(row, value),
       row(
         "Organization ID",
         "Systems pass this as QUIRNA_ORG_ID next to their signing key.",
@@ -64,6 +65,26 @@ export function settingsHtml() {
   </div>`;
 }
 
+/** Who owns the org, and — for the owner only — the way to hand it on (ADR-0028). */
+function ownerName() {
+  const o = store.overview ?? {};
+  const owner = (o.users ?? []).find((u) => u.id === o.owner_user_id);
+  return owner ? owner.name || owner.email : "";
+}
+
+function ownerRowHtml(row, value) {
+  const name = ownerName();
+  if (!name) return "";
+  if (!isOwner()) {
+    return row("Owner", "Holds billing and can close the organization.", value(name));
+  }
+  return row(
+    "Owner",
+    "You. Billing and closing the organization are yours; hand them to another Org admin here.",
+    `<div class="srow-actions">${value(name)}<button type="button" class="saction is-quiet" data-act="owner-transfer">Transfer</button></div>`,
+  );
+}
+
 /**
  * Deleting (ADR-0025). Leaving is offered to everyone — that is the whole
  * requirement — and closing the organization only to admins. Both ask for a
@@ -80,14 +101,23 @@ export function deletionGroupHtml(group, row) {
       ? `<button type="button" class="saction is-quiet" data-act="deletion-cancel" data-arg="${act === "account-delete" ? "account" : "org"}">Cancel deletion</button>`
       : `<button type="button" class="saction is-danger" data-act="${act}">${esc(label)}</button>`;
 
+  // The owner cannot leave while holding the org (ADR-0028); say so rather
+  // than let the API refuse after a confirm.
   const rows = [
-    row(
-      "Delete my account",
-      `You stop being an approver here. Past decisions keep your name, because they are signed. Nothing happens for ${days} days.`,
-      action("account-delete", "Delete account", d.account),
-    ),
+    isOwner()
+      ? row(
+          "Delete my account",
+          "You own this organization. Transfer ownership to another Org admin first, or delete the organization.",
+          `<button type="button" class="saction is-danger" disabled>Delete account</button>`,
+        )
+      : row(
+          "Delete my account",
+          `You stop being an approver here. Past decisions keep your name, because they are signed. Nothing happens for ${days} days.`,
+          action("account-delete", "Delete account", d.account),
+        ),
   ];
-  if (d.organization !== null) {
+  // Any admin can stop a pending closure; only the owner can start one.
+  if (d.organization !== null && (isOwner() || d.organization)) {
     rows.push(
       row(
         "Delete this organization",

@@ -15,6 +15,7 @@ import { db } from "./db";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 import { log } from "./log";
 import { sendMail } from "./mail";
+import { isOwner } from "./orgs";
 
 /** How long a confirmed deletion waits before anything is destroyed. */
 export const GRACE_DAYS = 30;
@@ -147,6 +148,13 @@ function guardRequest(
       .query(`SELECT role FROM users WHERE id = ? AND org_id = ?`)
       .get(subjectId, orgId) as { role: string } | undefined;
     if (!user) return { error: "not found", status: 404 };
+    if (isOwner(orgId, subjectId)) {
+      return {
+        error:
+          "you own this organization: transfer ownership to another Org admin first, or delete the organization",
+        status: 409,
+      };
+    }
     if (user.role === "admin") {
       const { n } = db
         .query(

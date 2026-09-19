@@ -109,6 +109,9 @@ Stored in the existing `users.role` TEXT column. Console permissions
 `canApprove(role)` (shared) gates eligibility, push targets, nominated lists and
 the "member count" check in `resolvePolicy`. The last admin cannot be demoted.
 
+One Org admin is also the **Owner**, who alone holds Billing, closing the
+organization and handing it on — see [ADR-0028](./0028-organization-owner.md).
+
 ### 7. People belong to many groups
 
 `group_memberships` was already many-to-many; the console now edits the set

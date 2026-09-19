@@ -37,6 +37,8 @@ export function openModal(kind, editId = null) {
       environment: s?.environment ?? environments()[0] ?? "",
       kinds: s?.kinds?.slice() ?? [],
     };
+  } else if (kind === "owner") {
+    store.form = { to: ownerCandidates()[0]?.[0] ?? "" };
   } else if (kind === "group") {
     const g = editId ? (o.groups ?? []).find((x) => x.id === editId) : null;
     store.form = { name: g?.name ?? "", purpose: g?.purpose ?? "" };
@@ -62,6 +64,14 @@ export function openModal(kind, editId = null) {
   // A fresh dialog always mounts from scratch (title, width, entrance animation).
   document.getElementById("modal-host")?.replaceChildren();
   renderModal();
+}
+
+/** Who the owner may hand the org to: every other Org admin (ADR-0028). */
+export function ownerCandidates() {
+  const o = store.overview ?? {};
+  return (o.users ?? [])
+    .filter((u) => u.role === "admin" && u.id !== o.me?.id)
+    .map((u) => [u.id, u.name || u.email, u.email]);
 }
 
 export function closeModal() {
@@ -256,6 +266,20 @@ export function modalSpec() {
       submit: editing ? "Save system" : "Register system",
     };
   }
+  if (m.kind === "owner") {
+    const candidates = ownerCandidates();
+    return {
+      width: "w520",
+      title: "Transfer ownership",
+      fields: candidates.length
+        ? [selectField("to", "New owner", candidates)]
+        : [
+            `<div class="modal-empty">Only another Org admin can own the organization. Make someone an Org admin first, from Users.</div>`,
+          ],
+      note: "You stay an Org admin. Billing and closing the organization move to them.",
+      submit: "Transfer ownership",
+    };
+  }
   if (m.kind === "group") {
     return {
       width: "w520",
@@ -389,6 +413,17 @@ export async function submitModal() {
       token: created.token,
     };
     return "System registered";
+  }
+  if (m.kind === "owner") {
+    if (!f.to) throw new Error("Make someone else an Org admin first");
+    await api("/v1/dashboard/org/owner", {
+      method: "POST",
+      body: JSON.stringify({ user_id: f.to }),
+    });
+    const name = ownerCandidates().find(([id]) => id === f.to)?.[1] ?? "them";
+    // Billing is no longer ours to show.
+    if (store.area === "billing") store.area = "settings";
+    return `${name} owns the organization now`;
   }
   if (m.kind === "group") {
     if (!f.name.trim()) throw new Error("Enter a group name");

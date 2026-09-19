@@ -17,8 +17,12 @@ What a User may do: Org admin (everything), Policy admin (policies and groups), 
 _Avoid_: Permission level, access level
 
 **Admin**:
-Short for Org admin — a User who may manage people, groups, policies, Systems and Settings for their Organization in the Console.
-_Avoid_: Owner (except informally for “first signup”)
+Short for Org admin — a User who may manage people, groups, policies, Systems and Settings for their Organization in the Console. Billing and closing the Organization are the Owner's.
+_Avoid_: Owner (that is one specific Org admin)
+
+**Owner**:
+The one Org admin who holds an Organization: set at signup, moved only by the Owner handing it to another Org admin. Only the Owner sees Billing, closes the Organization or transfers it; the Owner cannot be demoted or deleted, nor delete their own account, while they hold it. Not a Role — an Owner is an Org admin in every other way (ADR-0028).
+_Avoid_: Creator, super admin, primary admin
 
 **Approver**:
 A User who may decide Approval Requests they are eligible for. Default role when invited. Auditors and Viewers can never approve, even when in a nominated Group.
