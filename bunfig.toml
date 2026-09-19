@@ -1,0 +1,4 @@
+# Tests run against the same empty environment CI has. See scripts/test-env.ts
+# for why, and .github/workflows/ci.yml for the promise it keeps.
+[test]
+preload = ["./scripts/test-env.ts"]
