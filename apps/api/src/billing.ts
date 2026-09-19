@@ -91,11 +91,10 @@ export async function createCheckout(
   orgId: string,
   email: string,
 ): Promise<{ url: string } | { error: string; status: number }> {
-  if (!billingConfigured()) {
-    return { error: "billing is not configured on this Quirna instance", status: 503 };
-  }
-  // Selling a subscription to an org that is scheduled to be deleted would
-  // charge a card for something set to disappear (ADR-0025). Cancelling the
+  // Checked before billing is, not after: whether this org is on its way out
+  // is a fact about the org, true whether or not Polar is configured on this
+  // instance (ADR-0025). Selling a subscription to an org set to disappear
+  // would charge a card for something that will not be there; cancelling the
   // deletion in the Console is the way back to a checkout.
   const scheduled = db.query(`SELECT delete_after FROM orgs WHERE id = ?`).get(orgId) as
     | { delete_after: string }
@@ -105,6 +104,9 @@ export async function createCheckout(
       error: "this organization is scheduled for deletion; cancel that first",
       status: 409,
     };
+  }
+  if (!billingConfigured()) {
+    return { error: "billing is not configured on this Quirna instance", status: 503 };
   }
   const plan = getPlan(orgId);
   if (plan.effective === "team") {
