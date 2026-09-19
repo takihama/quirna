@@ -129,13 +129,16 @@ export function conditionRequiresApproval(
   }
   const actualNorm = actual.trim().toLowerCase();
   if (condition.op === "is") return actualNorm === expected.toLowerCase();
-  // `in`: the value names a comma-separated set; match any item as a token.
+  // `in`: the value names a comma-separated set. The identifier may carry
+  // several things at once ("customers.profile · pii"), so match whole
+  // tokens of it, never a bare substring: `dan` must not catch `jordan`.
   const items = expected
     .split(/[,\n]/)
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
   if (!items.length) return true;
-  return items.some((item) => actualNorm === item || actualNorm.includes(item));
+  const tokens = new Set([actualNorm, ...actualNorm.split(/[\s,;|·]+/).filter(Boolean)]);
+  return items.some((item) => tokens.has(item));
 }
 
 /* ------------------------------------------------------------- resolution */
