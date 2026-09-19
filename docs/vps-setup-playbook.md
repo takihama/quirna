@@ -210,7 +210,10 @@ as of 2026-09-10:
 - GitHub App connected successfully once the callback had a real
   domain+443 to hit — confirms the step-8 diagnosis (GitHub redirecting to
   a blocked public IP:8000) was correct.
-- Cloudflare Access now sits in front of the Coolify panel (Zero Trust
+- **Superseded 2026-09-19 by ADR-0027:** Access could be bypassed by
+  hitting the origin IP directly. The panel is now Tailscale-only, and
+  `docs/adr/0027-seguridad-del-vps.md` is the current state. Original note:
+  Cloudflare Access now sits in front of the Coolify panel (Zero Trust
   Free plan) — proxy on, SSL/TLS Full (strict), three self-hosted Access
   apps (GitHub webhook IP bypass, ACME challenge bypass, email-gated
   root). Verified end to end: root redirects to the Access login (never

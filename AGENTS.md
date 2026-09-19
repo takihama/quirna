@@ -19,6 +19,12 @@ Before changing product behavior, read:
 - [`docs/adr/0022-dark-redesign.md`](./docs/adr/0022-dark-redesign.md) — the three "Dark New" canvases; shared palette and type; which side won where a canvas and an earlier ADR disagreed (no waitlist, pricing follows `plans.ts`, ZUR-23's audit settings stay out)
 - [`docs/adr/0019-legal-pages.md`](./docs/adr/0019-legal-pages.md) — Terms/Privacy on quirna.com; they describe what the code actually collects, so a new processor or retention change updates `privacy.html` in the same PR
 
+**Infrastructure and security.** [`docs/adr/0027-seguridad-del-vps.md`](./docs/adr/0027-seguridad-del-vps.md) is the living record of how the production VPS is secured: who can reach what, how each layer is configured, and which credentials exist. It is also where to answer "how is X set up?". Rules:
+
+- Any change to the VPS, Coolify, Traefik, the firewalls (UpCloud or host), SSH, Tailscale, Cloudflare, or any credential or user updates ADR-0027 **in the same PR**. A change made from a panel with no code gets its own PR that updates the ADR, the same day.
+- Every rule in ADR-0027 has a check in `scripts/security-scan.sh`. A new rule means a new check in the same PR.
+- The server is the source of truth. Before repeating something from the ADR as fact, run `scripts/security-scan.sh` or check the host. If they disagree, fix the ADR.
+
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
 
 Checks: `bun run check` (Biome), `bun run typecheck`, `bun run typecheck:mobile`, `bun test`.

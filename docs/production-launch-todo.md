@@ -65,7 +65,9 @@ state of *this* provisioning run.
       once out of trial, tightening the UpCloud firewall to Cloudflare's
       IP ranges (see below) is the only network-level protection available
       — there's no OS-level firewall backing it up yet.
-- [x] Locked down the Coolify panel with Cloudflare Access (see "Coolify
+- [x] Locked down the Coolify panel. **Now Tailscale-only, see ADR-0027.**
+      The Cloudflare Access setup below could be bypassed via the origin IP.
+      Original: locked down with Cloudflare Access (see "Coolify
       panel access control" below for the full setup and verification) —
       Free plan (50 users, self-hosted Access apps included). `dbboardly`
       auto-generated team name renamed to `takihama` for readability
