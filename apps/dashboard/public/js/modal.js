@@ -178,7 +178,7 @@ export function ruleField() {
   const f = store.form;
   return `<div>${fieldLabel("Require approval when")}
     <div class="rule">
-      <div class="input"><input data-bind="subject" placeholder="parameter, e.g. amount or recipients" value="${esc(f.subject)}" /></div>
+      <div class="input"><input data-bind="subject" placeholder="amount" value="${esc(f.subject)}" /></div>
       <div class="ops">${OPS.map(([v, t]) => `<button type="button" class="${f.op === v ? "is-active" : ""}" data-act="op" data-arg="${v}">${esc(t)}</button>`).join("")}</div>
       <div class="input short"><input data-bind="value" placeholder="value" value="${esc(f.value)}" /></div>
     </div></div>`;
