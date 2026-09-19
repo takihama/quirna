@@ -224,42 +224,22 @@ export function pushTargets(approval: Approval): string[] {
     .filter(Boolean);
 }
 
-function minutesLeft(approval: Approval): string {
-  const ms = Date.parse(approval.timeout_at) - Date.now();
-  if (ms <= 0) return "expired";
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 60) return `${Math.max(minutes, 1)}m`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours}h ${String(rest).padStart(2, "0")}m` : `${hours}h`;
-}
-
 /**
- * Push body mirrors the phone's lock-screen card:
- *   Approval needed: Withdraw 250,000 USDC
- *   Treasury Agent · Production · 1 of 2 approvals collected
- * Actions are never performed from the notification; tapping opens the request.
+ * One line each, on purpose: the notification only has to say what is being
+ * asked. Who asked, the environment, the expiry and how many signatures are in
+ * are on the detail screen, which is where every decision happens anyway —
+ * nothing is decided from the notification.
+ *
+ *   Approval needed
+ *   Withdraw 250,000 USDC
  */
-export function pushMessage(approval: Approval): {
-  title: string;
-  body: string;
-  subtitle: string;
-} {
-  const parts = [approval.requester_name];
-  if (approval.environment) parts.push(approval.environment);
-  parts.push(
-    `${approval.approved_count} of ${approval.policy.required_approvals} approvals collected`,
-  );
-  return {
-    title: `Approval needed: ${approval.message}`,
-    body: parts.join(" · "),
-    subtitle: `Expires in ${minutesLeft(approval)}`,
-  };
+export function pushMessage(approval: Approval): { title: string; body: string } {
+  return { title: "Approval needed", body: approval.message };
 }
 
 /**
  * Fire-and-forget. Called on create and again after each non-terminal approve
- * so the remaining approvers see "1 of 2 approvals collected".
+ * so the remaining approvers are reminded.
  */
 export async function notifyPush(approval: Approval): Promise<void> {
   if (approval.status !== "pending") return;
@@ -275,7 +255,6 @@ export async function notifyPush(approval: Approval): Promise<void> {
         tokens.map((to) => ({
           to,
           title: message.title,
-          subtitle: message.subtitle,
           body: message.body,
           data: { approvalId: approval.id, tier: approval.tier },
           sound: "default",
