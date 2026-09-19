@@ -70,6 +70,16 @@ expect_status 403 GET /terminal/ws "terminal /terminal/ws"
 expect_status 403 GET /webhooks/../login "traversal /webhooks/../login"
 expect_status 200 POST /webhooks/source/github/events "GitHub webhook (must stay open)"
 
+echo "== Internet → Polar webhook (ADR-0027 §3)"
+# Unsigned on purpose: 401 means the secret is loaded and checked. 503 means
+# billing is off (no secret in the container); 2xx would mean no check at all.
+got=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -X POST -d '{}' https://api.quirna.com/v1/billing/polar/webhook)
+case "$got" in
+	401) pass "unsigned Polar webhook → 401" ;;
+	503) warn "Polar webhook → 503: billing not configured in prod" ;;
+	*) fail "unsigned Polar webhook → $got (expected 401)" ;;
+esac
+
 echo "== Tailnet → panel (ADR-0027 §1)"
 if nc -z -G 4 "$TAILNET_IP" 8000 2>/dev/null; then
 	got=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://$TAILNET_IP:8000/login")
