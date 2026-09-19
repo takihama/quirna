@@ -174,6 +174,17 @@ export function kindOptions() {
   }));
 }
 
+/**
+ * Kind policies left on the plan, or null when the plan has no limit. The
+ * API enforces this (plans.ts); the Console just stops asking for a form it
+ * knows will be refused.
+ */
+export function policiesLeft() {
+  const m = store.overview?.usage?.policies;
+  if (!m || m.limit === null || m.limit === undefined) return null;
+  return Math.max(0, m.limit - m.used);
+}
+
 export function ruleField() {
   const f = store.form;
   return `<div>${fieldLabel("Require approval when")}
@@ -359,8 +370,17 @@ export function modalSpec() {
     ],
     preview: policyPreview(),
     note: "",
+    banner:
+      !editing && policiesLeft() === 0
+        ? `${planName()} is limited to ${store.overview.usage.policies.limit} policies. Upgrade to Team for unlimited.`
+        : "",
+    blocked: !editing && policiesLeft() === 0,
     submit: editing ? "Save policy" : "Create policy",
   };
+}
+
+function planName() {
+  return store.overview?.plan?.effective === "team" ? "Team" : "Free";
 }
 
 export function renderModal() {
@@ -383,7 +403,7 @@ export function renderModal() {
     body.innerHTML = bodyHtml;
     body.scrollTop = scrollTop;
     const submit = host.querySelector('[data-act="modal-submit"]');
-    if (submit) submit.disabled = store.busy;
+    if (submit) submit.disabled = store.busy || Boolean(spec.blocked);
     host.querySelector("[data-picker-search]")?.focus();
     return;
   }
@@ -392,12 +412,13 @@ export function renderModal() {
     <div class="modal ${spec.width}">
       <div class="modal-head"><div class="modal-title">${esc(spec.title)}</div></div>
       <div class="modal-body" id="modal-body">
+        ${spec.banner ? `<div class="plan-notice is-danger" role="status"><span class="dot"></span><span>${esc(spec.banner)}</span></div>` : ""}
         ${bodyHtml}
       </div>
       <div class="modal-foot">
         <div class="modal-note">${esc(spec.note)}</div>
         <button type="button" class="btn-ghost" data-act="modal-close">Cancel</button>
-        <button type="button" class="btn-fill" data-act="modal-submit" ${store.busy ? "disabled" : ""}>${esc(spec.submit)}</button>
+        <button type="button" class="btn-fill" data-act="modal-submit" ${store.busy || spec.blocked ? "disabled" : ""}>${esc(spec.submit)}</button>
       </div>
     </div>
   </div>`;
