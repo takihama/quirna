@@ -176,11 +176,14 @@ export function kindOptions() {
 
 export function ruleField() {
   const f = store.form;
+  // `always` needs human approval whatever the request carries, so the
+  // condition is never read (see conditionRequiresApproval).
+  const unused = f.op === "always" ? " disabled" : "";
   return `<div>${fieldLabel("Require approval when")}
     <div class="rule">
-      <div class="input"><input data-bind="subject" placeholder="amount" value="${esc(f.subject)}" /></div>
+      <div class="input"><input data-bind="subject" placeholder="amount" value="${esc(f.subject)}"${unused} /></div>
       <div class="ops">${OPS.map(([v, t]) => `<button type="button" class="${f.op === v ? "is-active" : ""}" data-act="op" data-arg="${v}">${esc(t)}</button>`).join("")}</div>
-      <div class="input short"><input data-bind="value" placeholder="value" value="${esc(f.value)}" /></div>
+      <div class="input short"><input data-bind="value" placeholder="value" value="${esc(f.value)}"${unused} /></div>
     </div></div>`;
 }
 
