@@ -35,6 +35,8 @@ export async function reload() {
 
 export function currentRow(id) {
   const o = store.overview ?? {};
+  if (store.area === "policies" && id === "default")
+    return { kind: "default-policy", item: o.defaultPolicy };
   if (store.area === "policies")
     return { kind: "policy", item: (o.kindPolicies ?? []).find((x) => x.id === id) };
   if (store.area === "groups")

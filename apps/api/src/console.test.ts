@@ -607,3 +607,26 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   expect(settings.require_attested).toBeUndefined();
   expect(settings.nope).toBeUndefined();
 });
+
+test("approval device: a console login is not a phone; a push token is", async () => {
+  const org = createOrg("Devices");
+  createInvite(org.id, "admin@d.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@d.test");
+  const device = async () => {
+    const res = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
+    const data = (await res.json()) as { users: { device: { label: string; state: string } }[] };
+    return data.users[0]!.device;
+  };
+
+  expect(await device()).toEqual({ label: "No device enrolled", state: "missing" });
+
+  const registered = await handle(
+    new Request("http://quirna.test/v1/devices", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ push_token: "ExponentPushToken[d]", push_enabled: true }),
+    }),
+  );
+  expect(registered.status).toBe(200);
+  expect(await device()).toEqual({ label: "Enrolled", state: "enrolled" });
+});

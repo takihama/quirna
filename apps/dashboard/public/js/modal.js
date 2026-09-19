@@ -37,6 +37,15 @@ export function openModal(kind, editId = null) {
       environment: s?.environment ?? environments()[0] ?? "",
       kinds: s?.kinds?.slice() ?? [],
     };
+  } else if (kind === "default-policy") {
+    const d = o.defaultPolicy ?? {};
+    store.form = {
+      tier: d.tier ?? "routine",
+      group_id: d.group_id ?? (o.groups ?? [])[0]?.id ?? "",
+      n: d.required_approvals ?? 1,
+      requester_can_approve: d.requester_can_approve === 1 || d.requester_can_approve === true,
+      timeout: d.timeout_seconds ?? 14400,
+    };
   } else if (kind === "owner") {
     store.form = { to: ownerCandidates()[0]?.[0] ?? "" };
   } else if (kind === "group") {
@@ -292,6 +301,26 @@ export function modalSpec() {
       submit: editing ? "Save group" : "Create group",
     };
   }
+  if (m.kind === "default-policy") {
+    const f = store.form;
+    const groups = (store.overview?.groups ?? []).map((g) => [g.id, g.name]);
+    const counts = [1, 2, 3, 4, 5].map((n) => [n, String(n)]);
+    return {
+      width: "w520",
+      title: "Edit default policy",
+      fields: [
+        selectField("tier", "Risk tier", TIERS, {
+          tinted: true,
+          hint: "how the request is presented on device",
+        }),
+        selectField("group_id", "Approver group", groups),
+        selectField("n", "Approvals required", counts),
+        selectField("timeout", "Expires after", expiryOptions(f.timeout)),
+      ],
+      note: "Applies to any action no other policy matches. It can't be deleted.",
+      submit: "Save policy",
+    };
+  }
   const envs = [...environments().map((e) => [e, e]), ["", "All"]];
   return {
     width: "w640",
@@ -439,6 +468,20 @@ export async function submitModal() {
       body: JSON.stringify({ name: f.name.trim(), purpose: f.purpose.trim() }),
     });
     return "Group created";
+  }
+  if (m.kind === "default-policy") {
+    if (!f.group_id) throw new Error("Pick an approver group");
+    await api("/v1/dashboard/policies/default", {
+      method: "POST",
+      body: JSON.stringify({
+        group_id: f.group_id,
+        required_approvals: Number(f.n),
+        requester_can_approve: f.requester_can_approve,
+        timeout_seconds: Number(f.timeout),
+        tier: f.tier,
+      }),
+    });
+    return "Saved default policy";
   }
   // policy
   if (!f.name.trim()) throw new Error("Enter a policy name");

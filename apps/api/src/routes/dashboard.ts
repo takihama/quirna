@@ -733,18 +733,18 @@ function deviceFor(
   role: string | undefined,
 ): { label: string; state: DeviceState } {
   if (!canApprove(role)) return { label: "Cannot approve", state: "cannot_approve" };
+  // Only the phone registers a push token; a console login also creates a
+  // device row, and must not pass for an approval device.
   const device = db
     .query(
-      `SELECT d.name, d.push_token FROM devices d
+      `SELECT d.name FROM devices d
        JOIN sessions s ON s.device_id = d.id
-       WHERE d.user_id = ? AND s.expires_at > ?
+       WHERE d.user_id = ? AND s.expires_at > ? AND d.push_token IS NOT NULL
        ORDER BY s.created_at DESC LIMIT 1`,
     )
-    .get(userId, nowIso()) as { name: string; push_token: string | null } | undefined;
+    .get(userId, nowIso()) as { name: string } | undefined;
   if (!device) return { label: "No device enrolled", state: "missing" };
-  const label =
-    device.name?.trim() || (device.push_token ? "Enrolled · push on" : "Enrolled · push off");
-  return { label, state: "enrolled" };
+  return { label: device.name?.trim() || "Enrolled", state: "enrolled" };
 }
 
 function overview(orgId: string, session: AuthedUser, perms: ReturnType<typeof permissions>) {
