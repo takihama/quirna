@@ -97,6 +97,6 @@ export function isPolicyAdmin() {
 export function canWrite(area, _tab) {
   if (area === "record") return false;
   if (area === "policies" || area === "groups") return isPolicyAdmin();
-  if (area === "users") return isAdmin();
+  if (area === "users" || area === "webhooks") return isAdmin();
   return isAdmin();
 }

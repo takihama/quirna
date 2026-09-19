@@ -7,6 +7,9 @@ import {
   type Tier,
   type UserRole,
 } from "@quirna/shared";
+import { matchesPrefix, normalizePrefix } from "./allowlist";
+import { audit } from "./audit";
+import { config } from "./config";
 import { db, type GroupRow, type OrgRow, type PolicyRow, type UserRow } from "./db";
 import { id, nowIso } from "./ids";
 import { isOwner } from "./orgs";
@@ -534,9 +537,126 @@ export function updateKindPolicy(
   return { ok: true };
 }
 
-export function addAllowlist(orgId: string, urlPrefix: string): void {
+/**
+ * Allowlist a webhook destination (ZUR-66). Validated and normalized here,
+ * where it is saved, rather than only when a request first uses it — an
+ * entry that could never match is a support ticket waiting to happen.
+ */
+export function addAllowlist(
+  orgId: string,
+  urlPrefix: string,
+  options: { label?: string; actorId?: string } = {},
+): { ok: true; id: string; url_prefix: string } | { error: string; status: number } {
+  const normalized = normalizePrefix(urlPrefix, config.allowInsecureCallbacks);
+  if (!normalized.ok) return { error: normalized.error, status: 400 };
+  const existing = db
+    .query(`SELECT id, url_prefix FROM endpoint_allowlist WHERE org_id = ?`)
+    .all(orgId) as { id: string; url_prefix: string }[];
+  // Older rows were stored as typed; compare them normalized too.
+  if (
+    existing.some((row) => {
+      const n = normalizePrefix(row.url_prefix, true);
+      return n.ok && n.prefix === normalized.prefix;
+    })
+  ) {
+    return { error: "that URL is already on the allowlist", status: 409 };
+  }
+  const entryId = id("ep");
+  const label = (options.label ?? "").trim().slice(0, 80);
   db.query(
-    `INSERT INTO endpoint_allowlist (id, org_id, url_prefix, created_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(id("ep"), orgId, urlPrefix, nowIso());
+    `INSERT INTO endpoint_allowlist (id, org_id, url_prefix, label, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(entryId, orgId, normalized.prefix, label, nowIso());
+  audit(orgId, "allowlist.added", {
+    id: entryId,
+    url_prefix: normalized.prefix,
+    user_id: options.actorId ?? null,
+  });
+  return { ok: true, id: entryId, url_prefix: normalized.prefix };
+}
+
+export function removeAllowlist(
+  orgId: string,
+  entryId: string,
+  actorId?: string,
+): { ok: true } | { error: string; status: number } {
+  const row = db
+    .query(`SELECT url_prefix FROM endpoint_allowlist WHERE id = ? AND org_id = ?`)
+    .get(entryId, orgId) as { url_prefix: string } | undefined;
+  if (!row) return { error: "not found", status: 404 };
+  db.query(`DELETE FROM endpoint_allowlist WHERE id = ? AND org_id = ?`).run(entryId, orgId);
+  audit(orgId, "allowlist.removed", {
+    id: entryId,
+    url_prefix: row.url_prefix,
+    user_id: actorId ?? null,
+  });
+  return { ok: true };
+}
+
+export type AllowlistView = {
+  id: string;
+  url_prefix: string;
+  label: string;
+  created_at: string;
+  /** The newest request whose callback_url fell under this entry, if any. */
+  last_delivery: {
+    approval_id: string;
+    at: string;
+    state: "delivered" | "retrying" | "failed" | "waiting";
+  } | null;
+};
+
+/** Requests looked at for "last delivery": plenty for a row, bounded per page load. */
+const DELIVERY_LOOKBACK = 200;
+
+export function listAllowlist(orgId: string): AllowlistView[] {
+  const entries = db
+    .query(
+      `SELECT id, url_prefix, label, created_at FROM endpoint_allowlist
+       WHERE org_id = ? ORDER BY created_at ASC`,
+    )
+    .all(orgId) as Omit<AllowlistView, "last_delivery">[];
+  if (!entries.length) return [];
+  const recent = db
+    .query(
+      `SELECT id, callback_url, created_at, callback_delivered_at, callback_attempts,
+              callback_exhausted, status
+       FROM approval_requests
+       WHERE org_id = ? AND callback_url <> ''
+       ORDER BY created_at DESC LIMIT ?`,
+    )
+    .all(orgId, DELIVERY_LOOKBACK) as {
+    id: string;
+    callback_url: string;
+    created_at: string;
+    callback_delivered_at: string | null;
+    callback_attempts: number;
+    callback_exhausted: number;
+    status: string;
+  }[];
+  return entries.map((entry) => {
+    const hit = recent.find((r) => {
+      try {
+        return matchesPrefix(new URL(r.callback_url), entry.url_prefix);
+      } catch {
+        return false;
+      }
+    });
+    if (!hit) return { ...entry, last_delivery: null };
+    const state = hit.callback_delivered_at
+      ? "delivered"
+      : hit.callback_exhausted
+        ? "failed"
+        : hit.callback_attempts > 0
+          ? "retrying"
+          : "waiting";
+    return {
+      ...entry,
+      last_delivery: {
+        approval_id: hit.id,
+        at: hit.callback_delivered_at ?? hit.created_at,
+        state,
+      },
+    };
+  });
 }

@@ -180,8 +180,9 @@ function kindPolicyRoute({ body, str, requesterCanApprove }: AdminContext): Resp
 }
 
 function allowlistRoute({ str }: AdminContext): Response {
-  addAllowlist(str("org_id"), str("url_prefix"));
-  return Response.json({ ok: true });
+  const result = addAllowlist(str("org_id"), str("url_prefix"), { label: str("label") });
+  if ("error" in result) return Response.json({ error: result.error }, { status: result.status });
+  return Response.json(result);
 }
 
 function apiKeyRoute({ body, str }: AdminContext): Response {

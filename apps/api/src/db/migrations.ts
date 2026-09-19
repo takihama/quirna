@@ -556,6 +556,14 @@ WHERE owner_user_id = '';
 `);
     },
   },
+  {
+    // A name for each webhook allowlist entry, shown in the Console's
+    // Webhooks page (ZUR-66). Optional; old rows show their URL alone.
+    id: "022_allowlist_label",
+    up(database) {
+      addColumn(database, "endpoint_allowlist", "label", "TEXT NOT NULL DEFAULT ''");
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

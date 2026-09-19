@@ -33,10 +33,16 @@ export function sidebarHtml() {
     ["groups", "Groups"],
     ["users", "Users"],
   ];
-  // Below the line: Billing is the Owner's (ADR-0028), Settings the admins'.
+  // Below the line: Billing is the Owner's (ADR-0028); Webhooks and Settings
+  // the admins'.
   const org = [
     ...(isOwner() ? [["billing", "Billing"]] : []),
-    ...(isAdmin() ? [["settings", "Settings"]] : []),
+    ...(isAdmin()
+      ? [
+          ["webhooks", "Webhooks"],
+          ["settings", "Settings"],
+        ]
+      : []),
   ];
   const me = o.me ?? {};
   const name = me.name || me.email || "";
