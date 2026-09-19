@@ -125,25 +125,35 @@ state of *this* provisioning run.
       let something bypass all the Cloudflare-side protections below
 - [x] Backup strategy for `data/quirna.sqlite` *decided* (ADR-0021, see §2):
       app-level `VACUUM INTO` snapshots, which is the SQLite-aware story that
-      UpCloud's whole-disk add-on was never a substitute for. **Decided and
-      written, but not running in production** — see the red item in §2
-- [ ] **Disk is at 83% and it's all Docker build junk** (measured 2026-09-17:
-      39GB of 50 used, 8.4GB free). `docker system df` says 28.73GB of images
-      with 23.58GB reclaimable — 40 images for 9 running containers — plus
-      9.69GB of build cache that is 100% reclaimable. Every Coolify deploy
-      rebuilds from the Dockerfile and leaves the previous image behind.
+      UpCloud's whole-disk add-on was never a substitute for. **Running in
+      production** from host cron since 2026-09-17 (last snapshot checked
+      2026-09-19 16:17 UTC) — see §2 and `docs/backup-runbook.md`
+- [x] **Disk is kept in check by Coolify's own Docker cleanup — verified
+      2026-09-19: 24GB of 50 used (50%), 24GB free**, after a day of
+      deploys. It was 83% on 2026-09-17 (39GB used, 40 images for 9
+      containers, 9.69GB of build cache); every deploy builds a new image
+      per app and keeps the previous ones.
 
-      `docker system prune -a --filter "until=168h"` should return ~33GB.
-      **Without `--volumes`** — that flag would take the database with it.
+      What holds it down is Coolify's server setting, read from
+      `server_settings` in `coolify-db`: `docker_cleanup_frequency` =
+      `0 0 * * *` (daily, midnight UTC), `force_docker_cleanup` = true (runs
+      below the threshold too), `docker_cleanup_threshold` = 80, and
+      `delete_unused_volumes` = **false** — the one that matters, because a
+      volume prune would take the database with it. Keep it false.
+
+      After a day of deploys `docker system df` showed 25 images at 11.5GB
+      (6 tags each for api, site and dashboard — ~1.06GB listed apiece but
+      sharing layers) and 10GB of build cache. No manual prune needed. If it
+      ever is: `docker system prune -a --filter "until=168h"`, **never with
+      `--volumes`**.
 
       Two things ruled out while looking, so nobody re-investigates them:
       container logs are trivial (largest `*-json.log` is 2.4MB, so no log
-      rotation needed yet) and volumes total 75MB, nearly all `coolify-db`.
+      rotation needed yet) and volumes total ~80MB, nearly all `coolify-db`.
 
-      Worth making durable rather than manual: a scheduled prune in Coolify,
-      and disk in whatever uptime monitoring §8 eventually gets. A full disk
-      stops SQLite writing, which means a human's approve is not recorded —
-      the one failure this product cannot have.
+      Still open: disk in whatever uptime monitoring §8 eventually gets. A
+      full disk stops SQLite writing, which means a human's approve is not
+      recorded — the one failure this product cannot have.
 - [x] **Memory is a non-issue, checked 2026-09-17.** 1.9GB available of
       3.8GB, swap untouched. Largest consumer is `dockerd` itself (751MB RSS);
       the Coolify stack (Laravel/php-fpm, Postgres, Redis, Soketi, Traefik)
