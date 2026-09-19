@@ -288,7 +288,7 @@ export function modalSpec() {
           hint: "https only",
         }),
       ],
-      note: "This host and path, or anything under it. Deliveries are signed.",
+      note: "This path or below, same host. Signed deliveries.",
       submit: "Add endpoint",
     };
   }
