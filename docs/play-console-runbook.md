@@ -7,6 +7,18 @@ icon).
 
 ## Where this stands
 
+**Updated 2026-09-20: the app is on Play internal testing and push works.**
+
+Build `v3` — profile `production`, distribution `STORE`, finished 2026-09-19
+00:17 — was installed from Play on a real device and received an approval
+notification. That settles the first unknown this runbook wrote down for
+itself: push is now proven end to end on a standalone build, not in Expo Go.
+Which also means the FCM V1 service account key is uploaded to EAS, since a
+standalone build has no Firebase project to borrow.
+
+So steps 1, 2, 3 and 7 are done. They stay written because they are needed
+again the day the Firebase project, the package name or the keystore changes.
+
 Done in the repo:
 
 - Icons, splash and store art — `apps/mobile/assets/images/`,
@@ -16,13 +28,15 @@ Done in the repo:
   `http://127.0.0.1:3000` and every request fails on the device.
 - `submit.production.android` points at `./play-service-account.json`
   (gitignored) and the `internal` track.
+- `apps/mobile/google-services.json`, committed, with `app.json` pointing at it
+  through `android.googleServicesFile`.
 
 Done outside the repo: developer account created with `hello@quirna.com`, USD
-25 paid, identity verification completed.
+25 paid, identity verification completed. FCM V1 key uploaded to EAS. App
+created in Play Console, with an AAB released to the internal testing track.
 
-Still missing, and each one needs a browser: **FCM credentials**, **the app in
-Play Console**, **the store listing**, **the Data safety form**, **the service
-account key**, **12 testers**.
+Still missing: **the Data safety form** and **the tester list**. Neither stops
+an install today — internal testing is already serving one.
 
 ## Order of operations
 
@@ -32,6 +46,9 @@ build runs.
 ```
 FCM credentials → build → create app in Play → listing + Data safety → upload → testers
 ```
+
+That path has been walked once, to a device with working push. What follows is
+the reference for walking it again, not a queue of open work.
 
 ## 1. FCM credentials (blocks push, not the build)
 
@@ -260,11 +277,16 @@ So the calendar floor for a public listing is 14 days + review, counted from
 the day the twelfth tester opts in — not from the day the build lands. Internal
 testing has no such rule and is the right track for the first installs.
 
+That is also what the private beta runs on, and why publishing `@quirna/mcp`
+does not wait for a public listing (ZUR-69): someone installs the package,
+reads that the app is in private beta, writes to `hello@quirna.com`, and their
+address joins the tester list — which internal testing allows up to 100 of.
+
 ## What could still surprise us
 
-- **Push**: nothing in this runbook proves push works end to end on a
-  standalone build. First real test is a build with FCM configured, installed
-  on a real device, receiving a request created from the CLI (ZUR-13).
+- ~~**Push**: nothing in this runbook proves push works end to end on a
+  standalone build.~~ Settled 2026-09-20: build `v3` installed from Play
+  received an approval notification on a real device.
 - **Deep links**: the scheme is `quirna://`. Approval notifications that open a
   specific request depend on it surviving the standalone build; verify on the
   device, not the emulator.
