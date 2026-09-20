@@ -1052,6 +1052,18 @@ p {
   text-transform: uppercase;
   color: var(--dim);
 }
+/* On the first stage the meta is the package the code imports, so it links to
+   its README on npm. Not in the canvas — see ADR-0008, "Deliberate
+   deviations". */
+.code-meta.is-link {
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 2px;
+  transition: border-color 0.2s ease;
+}
+.code-meta.is-link:hover {
+  border-bottom-color: var(--amber);
+}
 .code {
   margin-top: 24px;
   font: 400 13px / 1.8 var(--mono);
@@ -1458,7 +1470,8 @@ p {
 }
 .foot-links {
   display: flex;
-  gap: 22px;
+  flex-wrap: wrap;
+  gap: 10px 22px;
 }
 .foot-links a,
 .foot-in a {

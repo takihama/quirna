@@ -131,6 +131,16 @@ read `prefers-color-scheme`; the Console and the phone keep theirs.
   story on their own.
 - The hold gesture uses pointer events (mouse + touch in one path) and also
   answers Space/Enter for keyboard users.
+- **The site links to the packages it names** (added 2026-09-20). The canvas
+  draws no outbound link, and the walkthrough printed `@quirna/sdk` and
+  `npx -y @quirna/mcp` as dead text: the reader evaluating us — the only reader
+  ADR-0013's self-serve motion has — could read the package name and had
+  nowhere to click. Both are published, and until `docs.quirna.com` exists
+  (ZUR-50) their README on npm *is* the documentation (ADR-0012), so the first
+  stage's `code-meta` is a link to it and the footer carries "SDK ↗" and
+  "MCP ↗". Slack is deliberately not linked: it is installed from the Console
+  and has no listing or package to read (ADR-0015), so there is nothing public
+  to point at.
 
 ## Consequences
 
