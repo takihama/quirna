@@ -27,13 +27,19 @@ is different in three ways that matter once it is not just you at the terminal:
 Nothing to install: the config below runs it on demand with `npx`. To pin it,
 `npm install -g @quirna/mcp` and use `quirna-mcp` as the command.
 
-## Get a key
+## Before you start
 
-In the [Console](https://console.quirna.com), open **Users → Systems** and
-register a System for the agent. You get a key (`ck_…`), shown once.
+Three things, all set up once in the [Console](https://console.quirna.com):
 
-You also need at least one **Policy**, which decides who approves a given kind
-of request and how many of them are needed.
+1. **A System key.** Open **Users → Systems** and register one for this agent.
+   You get a key (`ck_…`), shown once.
+2. **A Policy**, which decides who approves a given kind of request and how
+   many of them are needed.
+3. **The Quirna app**, on the phone of whoever will approve. This is not
+   optional and it is not a convenience: decisions are made on the phone and
+   nowhere else. The Console configures policies and never decides one, so an
+   approval request with no app behind it simply waits until it expires. Get
+   it from [quirna.com](https://quirna.com).
 
 ## Configure your agent
 

@@ -1,0 +1,109 @@
+name: MCP
+
+# The release button, and the only thing that ever writes to the public mirror
+# quirna/quirna-mcp. Same shape as sdk.yml and for the same reason
+# (docs/adr/0020-sdk-release.md): npm requires the publishing workflow's
+# repository to match `repository.url`, and never generates provenance for a
+# private repo. Deliberately not on push — see ADR-0030.
+#
+# One press: copy packages/mcp into the mirror as a snapshot commit, then tag
+# it v<package.json version>. That tag is what makes the mirror's own
+# publish.yml publish to npm with provenance.
+#
+# To release: bump `version` in packages/mcp/package.json and `SERVER_VERSION`
+# in src/server.ts, merge, wait for CI, then press the button on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two presses at once would both commit to the mirror.
+concurrency:
+  group: mcp-mirror
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release to quirna/quirna-mcp
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::releases are cut from main only (got $GITHUB_REF)"
+          exit 1
+
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Release check
+        run: packages/mcp/scripts/release-check.sh
+
+      - name: Resolve version
+        id: version
+        run: echo "version=$(node -p 'require("./packages/mcp/package.json").version')" >> "$GITHUB_OUTPUT"
+
+      # Fail before touching the mirror, with a message that says what to do.
+      - name: Version not yet published
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if npm view "@quirna/mcp@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::@quirna/mcp@$VERSION is already on npm. Bump version in packages/mcp/package.json and SERVER_VERSION in src/server.ts, merge, and release again."
+            exit 1
+          fi
+
+      # Snapshot commits only, never `git subtree split`: monorepo history
+      # carries internal references (issue ids, session links).
+      - uses: actions/checkout@v5
+        with:
+          repository: quirna/quirna-mcp
+          ssh-key: ${{ secrets.QUIRNA_MCP_DEPLOY_KEY }}
+          path: mirror
+          fetch-depth: 0
+
+      - name: Copy packages/mcp into the mirror
+        run: |
+          rsync -a --delete \
+            --exclude .git --exclude node_modules --exclude dist --exclude '*.tgz' \
+            packages/mcp/ mirror/
+
+      - name: Commit, tag and push
+        working-directory: mirror
+        env:
+          SHA: ${{ github.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "mirror already matches packages/mcp@${SHA::7}"
+          else
+            git commit -m "sync: packages/mcp@${SHA::7}"
+            git push origin HEAD:main
+          fi
+
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::tag v$VERSION already exists on quirna/quirna-mcp but the version is not on npm. Check that repo's Publish run; re-run it rather than re-tagging."
+            exit 1
+          fi
+
+          git tag -a "v$VERSION" -m "@quirna/mcp $VERSION"
+          # Pushed with the deploy key, not GITHUB_TOKEN, so it does
+          # trigger the mirror's publish workflow.
+          git push origin "v$VERSION"
+          echo "### Tagged v$VERSION — npm publish runs in https://github.com/quirna/quirna-mcp/actions" >> "$GITHUB_STEP_SUMMARY"

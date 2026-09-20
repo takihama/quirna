@@ -127,6 +127,40 @@ Claude Code y Cursor, que es exactamente lo que este paquete existe para evitar.
 Las dependencias quedan externas en el bundle (`--packages external`), así que
 el paquete publicado pesa ~16 KB.
 
+### Cómo se publica: igual que el SDK, con su propio mirror
+
+Publicar un servidor MCP **es** publicar un paquete npm: lo que lo hace
+instalable en una línea es el `bin`, que el cliente del agente corre con
+`npx -y @quirna/mcp`. No hay nada que subir a ningún lado central.
+
+Se replica la maquinaria de [ADR-0020](./0020-sdk-release.md) tal cual, porque
+las restricciones son las mismas: npm exige que el repo del workflow coincida
+con `repository.url`, y no genera provenance para repos privados. **El monorepo
+sincroniza y taggea; el mirror publica.**
+
+- `.github/workflows/mcp.yml` — `workflow_dispatch` únicamente, corre el
+  release check, se niega si no es `main` o si la versión ya está en npm,
+  rsyncea `packages/mcp/` a `quirna/quirna-mcp` y taggea `v<version>`.
+- `packages/mcp/.github/workflows/publish.yml` — inerte en el monorepo, activo
+  en el mirror; publica con `--provenance` al ver el tag.
+- Deploy key propia (`QUIRNA_MCP_DEPLOY_KEY`), write solo sobre ese repo.
+- `packages/mcp/scripts/release-check.sh` — corre de los dos lados.
+
+**El release check no verifica un import, verifica el ejecutable.** Es la
+diferencia con el del SDK y es donde está el valor: empaqueta el tarball, lo
+instala en un proyecto Node pelado, typechequea la superficie de librería con
+`nodenext`, comprueba que sin `QUIRNA_API_KEY` sale distinto de cero nombrando
+la variable, y después **levanta `quirna-mcp` por stdio como lo hace Claude
+Code** y exige las dos tools con sus schemas de entrada y salida. Un `import`
+que funciona no prueba nada acá: los modos de falla son un shebang que se
+perdió, una dependencia que se empaquetó de más o de menos, un `bin` que apunta
+a la nada, o un servidor que se muere en el handshake.
+
+Consecuencia de la regla de autocontención, que mordió dos veces: `prebuild`
+construye el SDK **solo si `../sdk` existe**. En el workspace hace falta porque
+el symlink apunta al fuente sin construir; en el mirror ese directorio no
+existe y `@quirna/sdk` viene de npm con su `dist/` ya hecho.
+
 ## Consequences
 
 - **Un paquete publicado tiene que ser autocontenido, y eso gana sobre "no
