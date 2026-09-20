@@ -42,8 +42,31 @@ Two constraints shape where publishing can happen:
   `GITHUB_TOKEN` its pushes do trigger the mirror's workflows.
 - npm auth is **trusted publishing**: no long-lived npm token anywhere. npm
   only lets you configure a trusted publisher on a package that already exists,
-  so the first release uses a short-lived `NPM_TOKEN` secret on the mirror,
-  which is deleted once trusted publishing is configured.
+  so something has to create the package first. See the correction below for
+  what that something actually was.
+
+### Correction (2026-09-20): the bootstrap was a hand-published placeholder
+
+This ADR used to say the first release ran on "a short-lived `NPM_TOKEN` secret
+on the mirror, deleted once trusted publishing is configured". That is not what
+happened here, and it cannot happen now. The registry records it:
+
+```
+@quirna/sdk@0.0.0  →  takihama <danielcalderonuns@gmail.com>   (no provenance)
+@quirna/sdk@0.1.0  →  GitHub Actions <npm-oidc-no-reply@…>     (provenance)
+```
+
+`0.0.0` was published **by hand, from a laptop**, purely so the name would
+exist. Trusted publishing was configured on it, and every version since has
+come from CI over OIDC. No token ever published this package.
+
+Writing it down matters because `@quirna/mcp` repeated the wrong version of the
+story: its wizard asked for a token, and the token failed with `EOTP`. npm has
+restricted tokens from bypassing 2FA for publishing, and a CI runner cannot
+answer an OTP prompt — so the token path is not merely unnecessary, it is
+closed. The bootstrap for any new package in this scope is: publish a `0.0.0`
+placeholder by hand, configure the trusted publisher (ticking **Allow
+`npm publish`**, or it may only stage), and never create a token at all.
 
 **One release check, run on both sides.** `packages/sdk/scripts/release-check.sh`
 runs the tests, builds, packs the tarball, installs it into a bare Node project,

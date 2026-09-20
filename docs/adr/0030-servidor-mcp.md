@@ -146,9 +146,45 @@ sincroniza y taggea; el mirror publica.**
 - Deploy key propia (`QUIRNA_MCP_DEPLOY_KEY`), write solo sobre ese repo.
 - `packages/mcp/scripts/release-check.sh` — corre de los dos lados.
 - `scripts/publish-mcp-setup.sh` — el wizard que hace la preparación de una
-  sola vez (crear el mirror, la deploy key, el token temporal de npm, el
-  primer release y el pasaje a trusted publishing). Después de correrlo, un
-  release es bump de versión, merge y apretar el botón.
+  sola vez: crear **y sembrar** el mirror, la deploy key, el placeholder
+  publicado a mano, y el trusted publishing. Después de correrlo, un release es
+  bump de versión, merge y apretar el botón.
+
+### Lo que el primer release enseñó (2026-09-20)
+
+`0.1.0` salió al cuarto intento. Ninguna de las cuatro fallas fue del código
+del servidor, y las cuatro estaban tapadas por la anterior. Quedan escritas
+porque la mitad venía de suponer que lo del SDK había sido como decía el ADR.
+
+1. **Un mirror vacío no se puede clonar.** `actions/checkout` corre
+   `git ls-remote --exit-code --symref <url> HEAD`, que sale 2 cuando no hay
+   refs. El wizard decía de crear el repo *empty, no README*, y después el
+   workflow no lo toleraba. El mirror del SDK no había nacido vacío —alguien lo
+   sembró a mano— y eso nunca se escribió. **Ahora lo siembra el wizard.**
+
+2. **El `bun.lock` del monorepo escondía un conflicto de dependencias.**
+   `@quirna/mcp` pedía `zod: ^3.25.0` y `@modelcontextprotocol/sdk` pide
+   `^3.25 || ^4.0`. Con el lockfile las dos se aplastan en una sola copia; sin
+   él —el mirror, y **cualquier usuario que instale**— el SDK se resuelve su
+   propio Zod 4 y los tipos dejan de ser asignables. El release check pasaba de
+   un lado y fallaba del otro, con el tag ya pusheado. Se arregló pidiendo
+   `^4.0.0`, y el check ahora **compila primero como compilaría un clon nuevo**,
+   así que la próxima divergencia de este tipo se cae antes de que exista el tag.
+
+3. **Un token de npm no puede hacer el primer publish.** npm dejó de permitir
+   que los tokens saltéen 2FA, así que CI come `EOTP` y un runner no tiene cómo
+   contestar un OTP. El paquete se crea publicando un `0.0.0` **a mano**, y
+   recién sobre un paquete que existe se puede configurar trusted publishing.
+   Es exactamente lo que había pasado con `@quirna/sdk@0.0.0` y nadie lo había
+   anotado. El wizard pedía un token que nunca iba a servir.
+
+4. **Al trusted publisher hay que tildarle `Allow npm publish`.** Sin ese tilde
+   solo puede *stagear*, y `publish.yml` corre `npm publish` directo.
+
+El estado final no tiene ninguna credencial de larga vida: el mirror no guarda
+ningún secret de npm y publica por OIDC. Se verifica con
+`npm view @quirna/mcp@<v> _npmUser`, que tiene que decir
+`GitHub Actions <npm-oidc-no-reply@github.com>`.
 
 **El release check no verifica un import, verifica el ejecutable.** Es la
 diferencia con el del SDK y es donde está el valor: empaqueta el tarball, lo
