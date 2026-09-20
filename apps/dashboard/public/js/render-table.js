@@ -109,6 +109,14 @@ export function pageMeta() {
   }
 }
 
+/** "2 of 2 used" beside New policy, so the limit is known before the form. */
+function ctaCountHtml() {
+  if (store.area !== "policies") return "";
+  const m = store.overview?.usage?.policies;
+  if (!m || m.limit === null || m.limit === undefined) return "";
+  return `<span class="head-count">${m.used} of ${m.limit} used</span>`;
+}
+
 export function headerHtml() {
   const meta = pageMeta();
   const showCta =
@@ -131,7 +139,7 @@ export function headerHtml() {
     }
     <div class="head-row">
       <div><div class="title">${esc(meta.title)}</div><div class="sub">${esc(meta.sub)}</div></div>
-      ${showCta ? `<button type="button" class="${meta.outline ? "btn-outline" : "btn-solid"}" data-act="cta">${esc(meta.cta)}</button>` : ""}
+      ${showCta ? `<div class="head-cta">${ctaCountHtml()}<button type="button" class="${meta.outline ? "btn-outline" : "btn-solid"}" data-act="cta">${esc(meta.cta)}</button></div>` : ""}
     </div>
     ${
       meta.tools
