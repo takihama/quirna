@@ -28,7 +28,6 @@ export const store = {
   records: null,
   outcomeTab: "All",
   detail: null,
-  accountOpen: false,
   exportOpen: false,
   query: "",
   modal: null, // { kind, editId }

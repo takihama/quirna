@@ -47,7 +47,6 @@ export function signOutLocal() {
   store.modal = null;
   store.confirm = null;
   store.acctOpen = false;
-  store.accountOpen = false;
   store.exportOpen = false;
   store.detail = null;
   store.records = null;

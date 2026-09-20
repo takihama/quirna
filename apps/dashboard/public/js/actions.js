@@ -215,7 +215,6 @@ export const actions = {
     }
   },
   "panel-close"() {
-    store.accountOpen = false;
     store.exportOpen = false;
     renderPanels();
   },
@@ -315,9 +314,8 @@ export const actions = {
   },
   "acct-settings"() {
     store.acctOpen = false;
-    store.accountOpen = true;
-    renderSidebar();
-    renderPanels();
+    store.area = "account";
+    renderAll();
   },
   async "acct-switch"() {
     store.acctOpen = false;

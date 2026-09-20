@@ -1,16 +1,12 @@
-/* The two read-mostly dialogs the canvas adds: "Your account" (from the
-   account menu) and Export (the Record page's header button). Neither is a
-   create/edit form, so they live here rather than in modal.js. */
+/* Export (the Record page's header button): a dialog that is not a
+   create/edit form, so it lives here rather than in modal.js. "Your account"
+   used to sit here too and is a page now — see render-account.js. */
 
-import { ROLES, THEMES } from "./config.js";
-import { canExport, isOwner, store } from "./store.js";
-import { attr, esc, label } from "./ui.js";
+import { canExport, store } from "./store.js";
+import { esc } from "./ui.js";
 
 const row = (l, n, control) =>
   `<div class="prow"><div class="srow-text"><div class="l">${esc(l)}</div><div class="n">${esc(n)}</div></div>${control}</div>`;
-
-const value = (text, dot = "") =>
-  `<div class="svalue">${dot ? `<span class="dot ${dot}"></span>` : ""}${esc(text)}</div>`;
 
 function panel(title, sub, rows, foot) {
   return `<div class="overlay">
@@ -21,56 +17,6 @@ function panel(title, sub, rows, foot) {
       <div class="modal-foot">${foot}</div>
     </div>
   </div>`;
-}
-
-/**
- * "Your account": who you are here, which phone signs for you, how this
- * console looks — and leaving, which is everyone's right (ADR-0025) except
- * the Owner's while they hold the org (ADR-0028).
- */
-function accountHtml() {
-  const o = store.overview ?? {};
-  const me = o.me ?? {};
-  const self = (o.users ?? []).find((u) => u.id === me.id);
-  const device = self?.device ?? { label: "—", state: "missing" };
-  const deviceDot =
-    device.state === "enrolled" ? "c-ok" : device.state === "missing" ? "c-warn" : "c-muted";
-  const role = label(ROLES, me.role, me.role);
-  const days = o.deletion?.grace_days ?? 30;
-  const pending = o.deletion?.account;
-  const theme = `<div class="choices">${THEMES.map(
-    ([v, l]) =>
-      `<button type="button" class="choice ${store.theme === v ? "is-active" : ""}" data-act="theme" data-arg="${attr({ key: "theme", value: v })}">${esc(l)}</button>`,
-  ).join("")}</div>`;
-  const leave = pending
-    ? `<button type="button" class="saction is-quiet" data-act="deletion-cancel" data-arg="account">Cancel deletion</button>`
-    : `<button type="button" class="saction is-danger" data-act="account-delete" ${isOwner() ? "disabled" : ""}>Delete account</button>`;
-  return panel(
-    "Your account",
-    "Only affects you.",
-    [
-      row("Email", "Where sign-in codes go.", value(me.email ?? "")),
-      row(
-        "Role",
-        me.is_owner
-          ? "You own this organization: billing and closing it are yours."
-          : me.role === "admin"
-            ? "You can change organization settings."
-            : "Ask an org admin to change settings.",
-        value(me.is_owner ? `${role} · Owner` : role),
-      ),
-      row("Approval device", "The phone that signs for you.", value(device.label, deviceDot)),
-      row("Theme", "This console only.", theme),
-      row(
-        "Delete my account",
-        isOwner()
-          ? "You own this organization. Transfer ownership in Settings first, or delete the organization."
-          : `You stop being an approver here. Past decisions keep your name, because they are signed. Nothing happens for ${days} days.`,
-        leave,
-      ),
-    ],
-    `<div class="modal-note"></div><button type="button" class="btn-ghost" data-act="panel-close">Close</button>`,
-  );
 }
 
 /**
@@ -115,9 +61,5 @@ function exportHtml() {
 export function renderPanels() {
   const host = document.getElementById("panel-host");
   if (!host) return;
-  host.innerHTML = store.accountOpen
-    ? accountHtml()
-    : store.exportOpen && canExport()
-      ? exportHtml()
-      : "";
+  host.innerHTML = store.exportOpen && canExport() ? exportHtml() : "";
 }
