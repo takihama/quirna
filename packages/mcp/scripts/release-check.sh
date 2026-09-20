@@ -26,6 +26,16 @@ if ! grep -q "export const SERVER_VERSION = \"$version\";" src/server.ts; then
   exit 1
 fi
 
+# npm only generates provenance, and only accepts a trusted publisher, when the
+# repository running the publish equals `repository.url` (ADR-0020). The publish
+# runs in the mirror, so this must name the mirror and not the monorepo's other
+# mirror — which is exactly what it said when this check was written.
+repo_url="$(node -p 'require("./package.json").repository.url')"
+if [ "$repo_url" != "git+https://github.com/quirna/quirna-mcp.git" ]; then
+  echo "::error::package.json repository.url must be the mirror this package publishes from (quirna/quirna-mcp); got $repo_url"
+  exit 1
+fi
+
 # A release nobody wrote down is a release nobody can read. The heading must
 # exist before the tag does, because after the tag it never gets written.
 if ! grep -q "^## \\[$version\\]" CHANGELOG.md; then

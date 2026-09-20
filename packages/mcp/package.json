@@ -6,7 +6,7 @@
   "homepage": "https://quirna.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/quirna/quirna-node.git"
+    "url": "git+https://github.com/quirna/quirna-mcp.git"
   },
   "keywords": [
     "mcp",
@@ -54,6 +54,6 @@
     "node": ">=20"
   },
   "bugs": {
-    "url": "https://github.com/quirna/quirna-node/issues"
+    "url": "https://github.com/quirna/quirna-mcp/issues"
   }
 }
