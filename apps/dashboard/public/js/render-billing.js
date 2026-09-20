@@ -42,7 +42,7 @@ function statusLine(plan) {
 
 function meter(u) {
   if (!u) return "—";
-  return u.limit === null ? `${u.used} · unlimited` : `${u.used} of ${u.limit}`;
+  return u.limit === null ? `${u.used}` : `${u.used} of ${u.limit}`;
 }
 
 function button(act, text, { disabled = false, quiet = false } = {}) {
@@ -82,7 +82,7 @@ export function billingHtml() {
 
   return `<div class="settings">
     ${group("Plan", "What this organization is on.", planRows)}
-    ${group("Usage", "Against the plan’s limits.", usageRows)}
+    ${group("Usage", onTeam ? "No limits on Team." : "Against the plan’s limits.", usageRows)}
     ${paymentGroup(plan, billing, admin, onTeam, price)}
   </div>`;
 }
