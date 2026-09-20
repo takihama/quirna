@@ -540,10 +540,11 @@ Agreement is ever signed.
       Tested end to end **in the Polar sandbox only** (2026-09-17, local API
       behind ngrok): checkout, purchase, webhook, org on Team, seat sync,
       customer portal. Nothing has run against production Polar yet
-- [ ] Create the Team product in the **production** Polar org, the same as
+- [x] Create the Team product in the **production** Polar org, the same as
       the sandbox one: recurring monthly, seat-based "Fixed price per seat"
-      USD 18, visibility **Private**, no free trial, USD only
-- [ ] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
+      USD 18, visibility **Private**, no free trial, USD only. Done — the
+      production purchase of 2026-09-20 went through it
+- [x] **Production Polar env** in Coolify: `QUIRNA_POLAR_ACCESS_TOKEN`,
       `QUIRNA_POLAR_PRODUCT_ID`, `QUIRNA_POLAR_WEBHOOK_SECRET` and
       `QUIRNA_POLAR_SERVER=production` (it defaults to sandbox). The token and
       product come from the **production** Polar org, not the sandbox one.
@@ -556,16 +557,20 @@ Agreement is ever signed.
       Variable" unticked, press Save, then Redeploy. 2026-09-19: a redeploy
       came up with no `QUIRNA_POLAR_*` in the container at all — check with
       `curl -X POST https://api.quirna.com/v1/billing/polar/webhook`:
-      503 means the secret never reached the app, 401 means it did
-- [ ] Register the webhook in Polar (Settings → Webhooks):
+      503 means the secret never reached the app, 401 means it did.
+      Resolved: that probe returns **401** as of 2026-09-20, and the
+      production purchase the same day exercised checkout, webhook and seat
+      sync, so the token carries `subscriptions:write` as well
+- [x] Register the webhook in Polar (Settings → Webhooks):
       `https://api.quirna.com/v1/billing/polar/webhook`, format Raw, API
       version 2026-04. Events: tick the **Subscription** group only (all
       eleven `subscription.*`); the handler ignores every other type, and
       checkout, customer, order and member events add nothing it uses. Sandbox: done 2026-09-17 against
       an ngrok URL for the local run — that endpoint dies with the tunnel, and
-      production needs its own endpoint and secret
-- [ ] Check Polar's default proration setting (Settings → Billing): it is
-      what applies when an approver is added mid-month
+      production needs its own endpoint and secret. Production: done — the
+      2026-09-20 purchase moved the org onto Team, which only the webhook does
+- [x] Check Polar's default proration setting (Settings → Billing): it is
+      what applies when an approver is added mid-month. Checked 2026-09-20
 - [x] Polar customer portal (Settings → Customer portal): **off** for
       "Enable subscription unit changes" (the seat count), "Enable
       subscription plan changes" and "Enable subscription pausing"; also off
@@ -577,18 +582,24 @@ Agreement is ever signed.
       nothing). Found in the sandbox run 2026-09-17. Done in production
       2026-09-19. Needed in both the
       sandbox and the production org
-- [ ] Smoke test the production flow with a **100% discount code**
-      (Products → Discounts; restricted to Team, max 1 redemption, duration
-      *forever* so a mid-month seat sync can't bill a proration). The
-      checkout already accepts codes. Proves checkout, webhook, org on Team,
-      seat sync and portal against production; proves nothing about a real
-      card charge or the statement descriptor. Afterwards cancel the
-      subscription and delete the code
-- [ ] First real purchase in production: check the personal legal name
-      appears on none of the invoice, the card statement, the checkout or the
-      portal (ZUR-28 item 4). The sandbox receipt was clean — "Quirna via
-      Polar Software, Inc.", statement descriptor `POLAR*quirna` — but the
-      sandbox org never went through KYC, so it proves nothing about production
+- [x] Smoke test the production flow **and** the first real purchase, done as
+      one run on 2026-09-20 with the **95%** `QUIRNATEST` code and a real card.
+      Better than the 100% code planned here: 95% still charges ~$0.90, so it
+      proves the card charge and the statement descriptor, which a free
+      checkout cannot. Checkout, webhook, org on Team, seat sync and portal all
+      exercised against production
+- [x] First real purchase in production: the personal legal name appears on
+      none of the invoice, the card statement, the checkout or the portal
+      (ZUR-28 item 4) — confirmed 2026-09-20 on the purchase above, this time
+      against an org that **has** been through KYC, which is what the sandbox
+      run could not prove
+- [ ] **Cancel the 2026-09-20 test subscription** and clean up the org it put
+      on Team. `QUIRNATEST` is 95% off, not 100%: if the discount's duration is
+      *once*, the next renewal charges the full USD 18 to a personal card; if
+      it is *forever*, production keeps an org sitting on Team that never pays.
+      Cancel with `cancel_at_period_end` (the same `subscriptions:write` path
+      the deletion flow uses, ZUR-63), and check which duration the code has
+      while you are in there
 - [ ] Set `QUIRNA_OPERATOR_NOTIFY_TO` in Coolify. Without it the fair-use
       notice (ADR-0009) falls back to `QUIRNA_WAITLIST_NOTIFY_TO` and lands
       among the waitlist signups. That notice is the only instrument for the
@@ -598,10 +609,10 @@ Agreement is ever signed.
       nav link to it. The "no pricing copy at all" note was from 2026-09-12
       and went stale; checked again 2026-09-19
 - [ ] The `QUIRNATEST` discount (95%, Team only) cannot be deleted or edited
-      in Polar once it has been redeemed, and the production smoke test
-      redeemed it. Two of its three redemptions are still open. Low risk —
-      the code is private and the product is Private — but if Polar ever
-      offers Archive on it, use that. Don't reuse the code
+      in Polar once it has been redeemed, and the production purchases redeemed
+      it twice (2026-09-19 and 2026-09-20). One of its three redemptions is
+      still open. Low risk — the code is private and the product is Private —
+      but if Polar ever offers Archive on it, use that. Don't reuse the code
 - [ ] Monotributo: resolve the alta **before the first payout withdrawal**,
       not before opening checkout (decided 2026-09-18). Polar is the merchant
       of record and holds the balance, so a customer can pay before the alta
