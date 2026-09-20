@@ -1335,6 +1335,14 @@ input {
 
 .input input:disabled {
   color: rgba(var(--ink-rgb), 0.5);
+  cursor: not-allowed;
+}
+
+/* A field the current choice makes irrelevant. Opacity rather than a tint:
+   a tint that recedes on the light theme comes forward on the dark one. */
+.input.is-off {
+  opacity: 0.45;
+  border-style: dashed;
 }
 
 .input input::placeholder,
