@@ -18,7 +18,7 @@ import { api } from "@/utils/api";
 import { auth } from "@/utils/auth";
 import { useAuth } from "@/utils/auth-context";
 import { usePrefs, useTokens } from "@/utils/prefs";
-import { registerForPush } from "@/utils/push";
+import { enrollDevice } from "@/utils/push";
 
 type Org = { id: string; name: string };
 
@@ -49,7 +49,7 @@ export function LoginScreen() {
   async function finish(result: { token: string; user: { email: string } }) {
     await auth.setToken(result.token);
     await auth.setEmail(result.user.email);
-    await registerForPush().catch(() => undefined);
+    await enrollDevice({ ask: true }).catch(() => undefined);
     const next = await session.signIn();
     router.replace((next.pinSet ? "/" : "/setup-pin") as Href);
   }

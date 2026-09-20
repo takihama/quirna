@@ -46,6 +46,7 @@ import {
 import { billingView, createCheckout, createPortalSession, syncSeats } from "../billing";
 import { type ApiKeyRow, db } from "../db";
 import { cancelDeletion, state as deletionState, GRACE_DAYS, requestDeletion } from "../deletion";
+import { MOBILE_PLATFORM } from "../devices";
 import { buildCsvExport, buildJsonlExport, parseExportRange } from "../evidence-export";
 import { error, json } from "../http/respond";
 import type { RouteHandler, Router } from "../http/router";
@@ -752,25 +753,33 @@ function listSystems(orgId: string): SystemView[] {
   });
 }
 
-type DeviceState = "enrolled" | "missing" | "cannot_approve";
+type DeviceState = "enrolled" | "push_off" | "missing" | "cannot_approve";
 
 function deviceFor(
   userId: string,
   role: string | undefined,
 ): { label: string; state: DeviceState } {
   if (!canApprove(role)) return { label: "Cannot approve", state: "cannot_approve" };
-  // Only the phone registers a push token; a console login also creates a
-  // device row, and must not pass for an approval device.
+  // A console login also creates a device row and must not pass for an approval
+  // device, so only rows the phone claimed (`platform`) count. Pre-023 rows
+  // never claimed one: a push token is the old proof that they were a phone.
+  // Push is how a request reaches the phone, not how it approves — a phone that
+  // was denied notifications is enrolled, and says so with a warning.
   const device = db
     .query(
-      `SELECT d.name FROM devices d
+      `SELECT d.name, d.push_token FROM devices d
        JOIN sessions s ON s.device_id = d.id
-       WHERE d.user_id = ? AND s.expires_at > ? AND d.push_token IS NOT NULL
-       ORDER BY s.created_at DESC LIMIT 1`,
+       WHERE d.user_id = ? AND s.expires_at > ?
+         AND (d.platform = ? OR d.push_token IS NOT NULL)
+       ORDER BY (d.push_token IS NOT NULL) DESC, s.created_at DESC LIMIT 1`,
     )
-    .get(userId, nowIso()) as { name: string } | undefined;
+    .get(userId, nowIso(), MOBILE_PLATFORM) as
+    | { name: string; push_token: string | null }
+    | undefined;
   if (!device) return { label: "No device enrolled", state: "missing" };
-  return { label: device.name?.trim() || "Enrolled", state: "enrolled" };
+  const name = device.name?.trim() || "Enrolled";
+  if (!device.push_token) return { label: `${name} · push off`, state: "push_off" };
+  return { label: name, state: "enrolled" };
 }
 
 function overview(orgId: string, session: AuthedUser, perms: ReturnType<typeof permissions>) {

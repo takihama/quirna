@@ -123,7 +123,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decision, nonce }),
     }),
-  registerDevice: (body: { push_token?: string | null; push_enabled?: boolean }) =>
+  registerDevice: (body: {
+    platform?: "mobile";
+    push_token?: string | null;
+    push_enabled?: boolean;
+  }) =>
     request<{ ok: true; push_enabled: boolean; push_registered: boolean }>("/v1/devices", {
       method: "POST",
       body: JSON.stringify(body),

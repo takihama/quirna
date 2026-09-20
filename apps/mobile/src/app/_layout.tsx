@@ -9,7 +9,7 @@ import { LockScreen } from "@/screens/lock";
 import { useDesignFonts } from "@/theme";
 import { AuthProvider, useAuth } from "@/utils/auth-context";
 import { PrefsProvider, usePrefs } from "@/utils/prefs";
-import { approvalIdFrom, configureNotifications } from "@/utils/push";
+import { approvalIdFrom, configureNotifications, enrollDevice } from "@/utils/push";
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -54,6 +54,19 @@ function useNotificationTaps(enabled: boolean) {
   }, [enabled]);
 }
 
+/**
+ * Claim this device row as the phone once per launch, so an install that
+ * predates `platform` — or one whose push registration failed at login — stops
+ * reading as "No device enrolled" in the Console. Never prompts: it only sends
+ * up a token the OS has already granted.
+ */
+function useDeviceEnrollment(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    void enrollDevice().catch(() => undefined);
+  }, [enabled]);
+}
+
 function RootStack() {
   const { ready, signedIn, pinSet, unlocked } = useAuth();
   const prefs = usePrefs();
@@ -66,6 +79,7 @@ function RootStack() {
   }, [booted]);
 
   useNotificationTaps(booted && signedIn);
+  useDeviceEnrollment(booted && signedIn);
 
   if (!booted) return null;
 

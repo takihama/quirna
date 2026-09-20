@@ -2,6 +2,14 @@ import { db } from "./db";
 
 export type DeviceState = { push_enabled: boolean; push_registered: boolean };
 
+/**
+ * The only client that claims a platform is the phone. A console login also
+ * creates a device row and never calls this route, so anything else is ignored
+ * and stays "" — see `deviceFor` in routes/dashboard.ts, which reads this to
+ * tell an approval device from a browser.
+ */
+export const MOBILE_PLATFORM = "mobile";
+
 export type DevicePatch = {
   /** Expo push token; null forgets it. Absent leaves it alone. */
   push_token?: string | null;
@@ -9,6 +17,8 @@ export type DevicePatch = {
   push_enabled?: boolean;
   /** Human label ("iPhone 16 Pro") shown in the console. */
   name?: string;
+  /** "mobile" marks this row as an approval device. Anything else is ignored. */
+  platform?: string;
 };
 
 /** What the phone needs to render its push toggle. Unknown devices read as enabled. */
@@ -28,6 +38,9 @@ export function updateDevice(deviceId: string, patch: DevicePatch): DeviceState 
       patch.name.trim().slice(0, 80),
       deviceId,
     );
+  }
+  if (patch.platform === MOBILE_PLATFORM) {
+    db.query(`UPDATE devices SET platform = ? WHERE id = ?`).run(MOBILE_PLATFORM, deviceId);
   }
   if ("push_token" in patch) {
     db.query(`UPDATE devices SET push_token = ? WHERE id = ?`).run(

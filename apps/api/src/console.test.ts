@@ -633,7 +633,7 @@ test("dashboard: invites carry a name, role and several groups; settings persist
   expect(events.map((e) => JSON.parse(e.payload).changed)).toEqual([{ remind_half: false }]);
 });
 
-test("approval device: a console login is not a phone; a push token is", async () => {
+test("approval device: a console login is not a phone; the phone says it is", async () => {
   const org = createOrg("Devices");
   createInvite(org.id, "admin@d.test", { role: "admin" });
   const headers = await adminSession(org.id, "admin@d.test");
@@ -642,16 +642,40 @@ test("approval device: a console login is not a phone; a push token is", async (
     const data = (await res.json()) as { users: { device: { label: string; state: string } }[] };
     return data.users[0]!.device;
   };
+  const register = async (body: Record<string, unknown>) => {
+    const res = await handle(
+      new Request("http://quirna.test/v1/devices", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+    );
+    expect(res.status).toBe(200);
+  };
 
   expect(await device()).toEqual({ label: "No device enrolled", state: "missing" });
 
-  const registered = await handle(
-    new Request("http://quirna.test/v1/devices", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ push_token: "ExponentPushToken[d]", push_enabled: true }),
-    }),
-  );
-  expect(registered.status).toBe(200);
+  // A phone the OS never gave a push token is enrolled, and says push is off.
+  await register({ platform: "mobile" });
+  expect(await device()).toEqual({ label: "Enrolled · push off", state: "push_off" });
+
+  await register({ platform: "mobile", push_token: "ExponentPushToken[d]", push_enabled: true });
   expect(await device()).toEqual({ label: "Enrolled", state: "enrolled" });
+
+  await register({ name: "iPhone 16 Pro" });
+  expect(await device()).toEqual({ label: "iPhone 16 Pro", state: "enrolled" });
+});
+
+test("approval device: a row from before platforms counts as a phone if it has a token", async () => {
+  const org = createOrg("Legacy devices");
+  createInvite(org.id, "admin@l.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@l.test");
+
+  // What migration 023 backfills, and what a pre-023 client still writes: a
+  // push token with no platform.
+  db.query(`UPDATE devices SET push_token = 'ExponentPushToken[old]', platform = ''`).run();
+
+  const res = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
+  const data = (await res.json()) as { users: { device: { label: string; state: string } }[] };
+  expect(data.users[0]!.device).toEqual({ label: "Enrolled", state: "enrolled" });
 });

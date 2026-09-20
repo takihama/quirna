@@ -564,6 +564,21 @@ WHERE owner_user_id = '';
       addColumn(database, "endpoint_allowlist", "label", "TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    // What kind of client owns a device row. Both a console login and a phone
+    // create one, and until now the only thing telling them apart was the push
+    // token — so a phone that could approve fine but never registered for push
+    // (permission denied, Expo Go) read as "No device enrolled" in the Console.
+    // The phone now says so itself; rows that already carry a push token were
+    // a phone by definition, so they are backfilled.
+    id: "023_device_platform",
+    up(database) {
+      addColumn(database, "devices", "platform", "TEXT NOT NULL DEFAULT ''");
+      database.exec(
+        `UPDATE devices SET platform = 'mobile' WHERE platform = '' AND push_token IS NOT NULL`,
+      );
+    },
+  },
 ];
 
 export function migrate(database: Database): void {
