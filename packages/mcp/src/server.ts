@@ -8,7 +8,7 @@ import {
 } from "@quirna/sdk";
 import { z } from "zod";
 import type { ServerConfig } from "./config";
-import { describe, type ToolResult } from "./outcome";
+import { describe, OUTPUT_SCHEMA, type ToolResult } from "./outcome";
 
 /**
  * The two tools, and nothing else.
@@ -118,6 +118,7 @@ export function createServer(config: ServerConfig, client: ApprovalsClient): Mcp
               "only raise it, never lower it.",
           ),
       },
+      outputSchema: OUTPUT_SCHEMA,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -159,6 +160,7 @@ export function createServer(config: ServerConfig, client: ApprovalsClient): Mcp
           .min(1)
           .describe('The id from an earlier request_approval result, such as "apr_7x2k9m".'),
       },
+      outputSchema: OUTPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,

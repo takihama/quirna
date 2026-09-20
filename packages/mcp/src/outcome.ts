@@ -1,4 +1,11 @@
-import type { Approval } from "@quirna/sdk";
+import {
+  APPROVAL_STATUSES,
+  type Approval,
+  type ApprovalStatus,
+  TIERS,
+  type Tier,
+} from "@quirna/sdk";
+import { z } from "zod";
 
 /**
  * Turning an Approval into what the model reads.
@@ -41,6 +48,45 @@ export type ToolResult = {
 };
 
 /**
+ * The declared shape of `structuredContent`, shared by both tools.
+ *
+ * Declaring it is what turns the JSON half from something a client may render
+ * if it feels like it into a contract it can type against — worth having for a
+ * package whose job is to live inside someone else's client.
+ *
+ * It comes with a sharp edge: when a tool declares an output schema, the MCP
+ * SDK validates the result on **every call** and throws `McpError` if the
+ * shape does not match. A drift between this and `structured()` would turn an
+ * approval a human already answered into a protocol error the model reads as
+ * an opaque failure — the one outcome this package must never produce.
+ *
+ * So the drift is made impossible rather than merely tested for: `structured()`
+ * is typed as `z.infer` of this schema, which makes a mismatch a compile error
+ * instead of a runtime one. A test over every status covers what types cannot,
+ * namely that the values really satisfy it. (The error path is safe either
+ * way — the SDK skips validation when `isError` is set.)
+ */
+export const OUTPUT_SCHEMA = {
+  approval_id: z.string().describe("The Quirna id for this request."),
+  status: z.enum([...APPROVAL_STATUSES] as [ApprovalStatus, ...ApprovalStatus[]]),
+  authorized: z
+    .boolean()
+    .describe("True only when the action may proceed. The one field worth branching on."),
+  kind: z.string(),
+  message: z.string(),
+  tier: z.enum([...TIERS] as [Tier, ...Tier[]]),
+  environment: z.string().nullable(),
+  auto_approved: z
+    .boolean()
+    .describe("True when a Policy condition did not match and no human was asked."),
+  decided_by: z.string().nullable().describe("User id of the decider, not a name (ZUR-68)."),
+  decided_at: z.string().nullable(),
+  approved_count: z.number(),
+  policy: z.string().describe("Name of the Policy that governed this request."),
+  timeout_at: z.string().describe("When the request expires if still undecided."),
+};
+
+/**
  * The machine-readable half, identical across every outcome.
  *
  * `decided_by` is a user id (`usr_…`), not a name — the wire `Approval` has no
@@ -50,7 +96,10 @@ export type ToolResult = {
  * naming nobody while sounding like it had named someone. Printing the real
  * name needs `decided_by_name` on the wire first (ZUR-68).
  */
-function structured(approval: Approval, authorized: boolean): Record<string, unknown> {
+function structured(
+  approval: Approval,
+  authorized: boolean,
+): z.infer<z.ZodObject<typeof OUTPUT_SCHEMA>> {
   return {
     approval_id: approval.id,
     status: approval.status,

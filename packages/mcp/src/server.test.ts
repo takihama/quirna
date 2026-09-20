@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { type Approval, type CreateApprovalInput, QuirnaError } from "@quirna/sdk";
+import {
+  APPROVAL_STATUSES,
+  type Approval,
+  type CreateApprovalInput,
+  QuirnaError,
+} from "@quirna/sdk";
+import { z } from "zod";
 import { ConfigError, DEFAULT_WAIT_MS, readConfig, type ServerConfig } from "./config";
-import { describe as describeOutcome } from "./outcome";
+import { describe as describeOutcome, OUTPUT_SCHEMA } from "./outcome";
 import { type ApprovalsClient, createServer } from "./server";
 
 function approval(overrides: Partial<Approval> = {}): Approval {
@@ -120,7 +126,7 @@ test("an approved request reads as authorized and is not an error", async () => 
   await mcp.close();
 });
 
-test("a rejection is an error result that tells the model not to proceed", async () => {
+test("a rejection is a successful call that tells the model not to proceed", async () => {
   const mcp = await connect(fakeClient({ wait: async () => approval({ status: "rejected" }) }));
 
   const result = await mcp.callTool({
@@ -311,6 +317,32 @@ test("every non-approved status opens with NOT AUTHORIZED and is still a success
     expect(outcome.content[0]?.text).toContain("Do NOT perform the action");
     expect(outcome.content[0]?.text).toContain("apr_7x2k");
   }
+});
+
+test("every outcome satisfies the declared output schema", () => {
+  // With an outputSchema declared, the SDK validates on every call and throws
+  // McpError on a mismatch — which would turn an answered approval into an
+  // opaque protocol failure. Types stop the shape drifting; this stops the
+  // values doing it.
+  const schema = z.object(OUTPUT_SCHEMA);
+  for (const status of APPROVAL_STATUSES) {
+    const parsed = schema.safeParse(describeOutcome(approval({ status })).structuredContent);
+    expect(parsed.success).toBe(true);
+  }
+  // Auto-approved carries a null decider, the one shape a human decision never has.
+  const auto = approval({ status: "approved", auto_approved: true, decided_by: null });
+  expect(schema.safeParse(describeOutcome(auto).structuredContent).success).toBe(true);
+});
+
+test("a tool call round-trips structuredContent through a real client", async () => {
+  const mcp = await connect(fakeClient({ wait: async () => approval({ status: "approved" }) }));
+  const result = await mcp.callTool({
+    name: "request_approval",
+    arguments: { kind: "deploy", message: "Deploy" },
+  });
+  // Reaching here at all means the SDK's output validation passed end to end.
+  expect(z.object(OUTPUT_SCHEMA).safeParse(result.structuredContent).success).toBe(true);
+  await mcp.close();
 });
 
 test("only a call that never got an answer is a tool error", () => {
