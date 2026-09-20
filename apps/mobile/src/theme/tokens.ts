@@ -44,9 +44,8 @@ export function buildTokens(scheme: Scheme) {
     /** Sweep colors inside the hold buttons (`--ok-fill` / `--bad-fill`). */
     okFill: light ? "#1F5C46" : "#2C7A58",
     badFill: light ? "#8E2B1C" : "#A8402E",
-    /** Glows behind the Launch mark and the receipt badge (`--halo-*`). */
-    haloAmber: light ? "rgba(224,163,62,.55)" : "rgba(224,163,62,.22)",
-    haloAmberSoft: light ? "rgba(224,163,62,.18)" : "rgba(224,163,62,.06)",
+    /** Glow behind the receipt badge (`--halo-*`). The Launch mark draws a
+        ring instead, in `warn`/`ok`. */
     haloOk: light ? "rgba(47,99,80,.4)" : "rgba(127,191,158,.24)",
     haloOkSoft: light ? "rgba(47,99,80,.14)" : "rgba(127,191,158,.07)",
     haloBad: light ? "rgba(142,43,28,.3)" : "rgba(224,141,124,.12)",

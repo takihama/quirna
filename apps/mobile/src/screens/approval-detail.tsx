@@ -8,7 +8,7 @@ import { ConfirmPin } from "@/components/confirm-pin";
 import { HoldButton } from "@/components/hold-button";
 import { BackButton, Card, SectionLabel, SolidButton, TierChip } from "@/components/ui";
 import { useNow } from "@/hooks/use-now";
-import { Halo } from "@/screens/lock";
+import { Halo } from "@/components/halo";
 import { mono, sans } from "@/theme";
 import { type Approval, api } from "@/utils/api";
 import { initials, parameterRows, receiptStamp } from "@/utils/approval-copy";
