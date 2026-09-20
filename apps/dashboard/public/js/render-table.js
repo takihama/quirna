@@ -60,6 +60,14 @@ export function pageMeta() {
         searchHint: "Search by ID, action or person",
         tools: true,
       };
+    case "account":
+      return {
+        title: "Your account",
+        sub: "Only affects you.",
+        cta: "",
+        searchHint: "",
+        tools: false,
+      };
     case "policies":
       return {
         title: "Policies",

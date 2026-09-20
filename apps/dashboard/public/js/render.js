@@ -4,6 +4,7 @@
 import { renderConfirm } from "./confirm.js";
 import { renderGoogleButton } from "./google.js";
 import { renderModal } from "./modal.js";
+import { accountHtml } from "./render-account.js";
 import { billingHtml } from "./render-billing.js";
 import { renderLogin } from "./render-login.js";
 import { renderPanels } from "./render-panels.js";
@@ -22,7 +23,9 @@ export function renderContent() {
       ? settingsHtml()
       : store.area === "billing"
         ? billingHtml()
-        : tableHtml();
+        : store.area === "account"
+          ? accountHtml()
+          : tableHtml();
 }
 
 export function renderMain() {
