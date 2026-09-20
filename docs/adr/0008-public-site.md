@@ -112,23 +112,31 @@ read `prefers-color-scheme`; the Console and the phone keep theirs.
 
 ## Deliberate deviations from the canvas
 
-- The canvas computes a `nav` (Product / Contact) it never renders; the site
-  renders none either. The logo scrolls to top, "Join waitlist" scrolls to the
-  form — both as the canvas's handlers do.
-- The form is a real `<form>` (Enter submits, `type="email"` keyboard on
-  phones) and the submit button is disabled while the request is in flight.
-  Failure shows the canvas's toast with the API error, or "Could not reach us —
-  email hello@quirna.com instead" when the API is unreachable.
-- Below 640 px the five stage tabs scroll sideways (the canvas is a desktop
-  artboard; five columns do not fit in 320 px), and the three
-  `minmax(340px, 1fr)` grids use `min(340px, 100%)` so nothing overflows the
-  viewport.
+- The header nav is rendered (revised 2026-09-20). The first canvas computed a
+  `nav` (Product / Contact) it never rendered, and this list used to say the
+  site rendered none either; the dark canvas's header is on the page and has
+  been since ADR-0022: five section links (How it works, Product, Why it
+  matters, Pricing, Contact), "Sign in", and "Start free". The logo still
+  scrolls to top.
+- There is no form on the page (revised 2026-09-20). This list used to
+  describe one — a real `<form>`, a disabled button in flight, the canvas's
+  toast on failure. The waitlist went with the dark redesign and both CTAs go
+  to the Console (ADR-0013, ADR-0022). `POST /v1/waitlist` and
+  `GET /v1/admin/waitlist` stay in the API as §3 describes them, with nothing
+  on the site calling them.
 - Below 1024 px the walkthrough shows one path (backend · webhook): the
-  origin and wait pickers, the stage fact tables, the "step n of 5" counter
+  origin and wait pickers, the stage fact tables, the "step n of 4" counter
   and the notes under the code are hidden, and the stage copy is set in sans
   instead of mono. Stacked on a phone, the full artboard was a wall of
   uppercase mono; the stages, the copy, the phone and the code carry the
   story on their own.
+- There is no 640 px breakpoint (revised 2026-09-20). This list used to say
+  the five stage tabs scrolled sideways below it and that three
+  `minmax(340px, 1fr)` grids used `min(340px, 100%)`; neither survives in
+  `styles.css`. The stage strip is a four-column grid that shrinks — it was
+  still `repeat(5, 1fr)` until today, which left the strip and its rule ending
+  a fifth short of the panel — and the only breakpoints left are 1023 px and
+  480 px, where the hero's counter wraps.
 - The hold gesture uses pointer events (mouse + touch in one path) and also
   answers Space/Enter for keyboard users.
 - **The site links to the packages it names** (added 2026-09-20). The canvas

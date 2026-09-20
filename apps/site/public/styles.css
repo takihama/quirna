@@ -862,7 +862,10 @@ p {
 .stages {
   margin-top: 36px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* Four, not five: the "Decision signed" stage went with the inventions it
+     was made of (ADR-0008, "§2, reversed"). The grid kept five columns, so
+     the strip stopped a fifth short of the panel it sits above. */
+  grid-template-columns: repeat(4, 1fr);
 }
 .stage {
   position: relative;
