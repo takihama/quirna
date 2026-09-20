@@ -139,11 +139,10 @@ function tierInk(tier) {
   return tier === "Critical" ? NO : tier === "Routine" ? DIM : AMBER;
 }
 
-/* What actually comes back, in the two shapes. The poll shape is the Approval
-   row (`status` is one of APPROVAL_STATUSES); the webhook shape is WebhookBody,
-   whose `decision` is only ever "approved" or "rejected" — a request nobody
-   answered is delivered as "rejected", because a callback that fails closed is
-   the only safe way to read silence. Both are trimmed, never invented. */
+/* What actually comes back, in the two shapes. Both carry `status` from
+   APPROVAL_STATUSES; the webhook adds `decision`, the go/no-go binary that
+   collapses every not-approved into "rejected" so a handler branching on it
+   fails closed. Both are trimmed, never invented. */
 function polledFor(kind, outcome) {
   const decided = outcome === "timed_out" ? "null" : '"usr_a1b2···"';
   const count = outcome === "approved" ? "2" : "1";
@@ -153,7 +152,7 @@ function polledFor(kind, outcome) {
 function webhookFor(kind, outcome) {
   const decision = outcome === "approved" ? "approved" : "rejected";
   const decided = outcome === "timed_out" ? "null" : '"usr_a1b2···"';
-  return `POST ${CALLBACK}\nx-quirna-signature: ···\nx-quirna-event-id: evt_7c1a···\n\n{\n  "approval_id": "apr_8f2c···",\n  "kind": "${kind}",\n  "decision": "${decision}",\n  "decided_by": ${decided},\n  "decided_at":\n    "2026-09-06T09:47:12Z",\n  "event_id": "evt_7c1a···",\n  "tier": "elevated"\n}`;
+  return `POST ${CALLBACK}\nx-quirna-signature: ···\nx-quirna-event-id: evt_7c1a···\n\n{\n  "approval_id": "apr_8f2c···",\n  "kind": "${kind}",\n  "decision": "${decision}",\n  "status": "${outcome}",\n  "decided_by": ${decided},\n  "decided_at":\n    "2026-09-06T09:47:12Z",\n  "event_id": "evt_7c1a···"\n}`;
 }
 
 /** The four stages of the walkthrough for the current origin, wait mode and outcome. */
@@ -239,7 +238,7 @@ function stageData(state) {
       codeNote: poll
         ? "Same answer by webhook if you would rather not wait."
         : state.outcome === "timed_out"
-          ? "A request nobody answered arrives as rejected: the callback fails closed."
+          ? "decision is the go/no-go and fails closed; status says it was nobody answering, not a no."
           : "Verify the Ed25519 signature before you act on it — verifyCallback() does it for you.",
       nextLabel: "Start over",
     },
