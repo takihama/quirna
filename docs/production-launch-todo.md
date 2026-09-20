@@ -595,7 +595,8 @@ Agreement is ever signed.
       org that **has** been through KYC, which is what the sandbox run could
       not prove
 - [ ] **Cancel the 2026-09-19 test subscription** (`org_668235e7…`, renewing
-      2026-10-19) and clean up the org it put on Team. `QUIRNATEST` is 95% off, not 100%: if the discount's duration is
+      2026-10-19) and clean up the org it put on Team. `QUIRNATEST` is 95%
+      off, not 100%: if the discount's duration is
       *once*, the next renewal charges the full USD 18 to a personal card; if
       it is *forever*, production keeps an org sitting on Team that never pays.
       Cancel with `cancel_at_period_end` (the same `subscriptions:write` path
