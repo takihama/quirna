@@ -23,10 +23,20 @@ function storesHtml() {
   return `<div class="stores">${storeButton(APPLE_ICON, "App Store")}${storeButton(PLAY_ICON, "Play Store")}</div>`;
 }
 
+/* The plan rides on the Billing item: always visible, and one click from
+   the only screen where it can be changed. Team is the accented one; Free
+   is grey, so the difference reads without a word of explanation. */
+function planChipHtml() {
+  const plan = store.overview?.plan;
+  if (!plan) return "";
+  const team = plan.effective === "team";
+  return `<span class="plan-chip ${team ? "is-team" : ""}">${team ? "Team" : "Free"}</span>`;
+}
+
 export function sidebarHtml() {
   const o = store.overview ?? {};
   const item = ([key, text]) =>
-    `<button type="button" class="nav-item ${store.area === key ? "is-active" : ""}" data-act="nav" data-arg="${key}">${text}</button>`;
+    `<button type="button" class="nav-item ${store.area === key ? "is-active" : ""}" data-act="nav" data-arg="${key}">${text}${key === "billing" ? planChipHtml() : ""}</button>`;
   const nav = [
     ["record", "Record"],
     ["policies", "Policies"],

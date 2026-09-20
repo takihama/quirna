@@ -798,6 +798,23 @@ input {
   border-radius: 6px;
 }
 
+.plan-chip {
+  margin-left: auto;
+  padding: 3px 7px;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: rgba(var(--ink-rgb), 0.5);
+  background: rgba(var(--ink-rgb), 0.06);
+  border-radius: 5px;
+}
+
+.plan-chip.is-team {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+
 .req {
   display: flex;
   flex-direction: column;
