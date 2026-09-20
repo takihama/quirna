@@ -187,6 +187,30 @@ hacia ese volumen cruza la marca semanas antes y se reprecia a mano; un loop
 desbocado recorre la misma distancia en minutos. Si una org paga y llega al
 techo por una razón legítima, el que falló fue el que no tuvo la conversación.
 
+### Cuándo se vuelve a discutir el eje de precio (2026-09-19)
+
+"Se revisa con datos" no se ejecuta solo, así que el gatillo queda escrito:
+
+- **Cuándo:** con **10 organizaciones pagas**, o antes si llegan **tres**
+  avisos de uso justo de orgs distintas en una misma ventana de 30 días.
+- **Qué se mira:** la distribución de `requests_per_approver`, que el aviso
+  ya calcula y loguea (`plans.recordFairUse`). Es el número que esta decisión
+  no tenía: cobramos por Approver y entregamos requests, y nadie sabe todavía
+  cómo se mueven juntos.
+- **Qué se decide:** si la mediana de requests por Approver crece mientras la
+  cantidad de Approvers no, el precio se está desacoplando del valor —
+  el cliente que más rutea por Quirna es el que menos paga. La respuesta a
+  eso **no es overage** (ver la sección siguiente, que sigue vigente): es un
+  escalón por arriba vendido por otra cosa (retención del rastro, SSO,
+  ambientes, soporte).
+- **Qué no es gatillo:** una sola org ruidosa. Para eso está la conversación
+  comercial que el aviso dispara.
+
+El aviso es el único instrumento para juntar esa distribución, así que tiene
+que llegar a una casilla que se lea: `QUIRNA_OPERATOR_NOTIFY_TO`. Si no está
+seteada cae a `QUIRNA_WAITLIST_NOTIFY_TO` y la señal se mezcla con las altas
+de la waitlist. En producción, al 2026-09-19, está sin setear.
+
 ### Por qué no hay cobro por request excedente
 
 Se evaluó explícitamente (2026-09-17) poner un tope de 5k en Team con cargo por

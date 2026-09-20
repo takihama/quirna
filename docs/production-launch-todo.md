@@ -588,6 +588,10 @@ Agreement is ever signed.
       portal (ZUR-28 item 4). The sandbox receipt was clean — "Quirna via
       Polar Software, Inc.", statement descriptor `POLAR*quirna` — but the
       sandbox org never went through KYC, so it proves nothing about production
+- [ ] Set `QUIRNA_OPERATOR_NOTIFY_TO` in Coolify. Without it the fair-use
+      notice (ADR-0009) falls back to `QUIRNA_WAITLIST_NOTIFY_TO` and lands
+      among the waitlist signups. That notice is the only instrument for the
+      pricing review, so it needs an inbox that gets read
 - [ ] Site has to show the price — `apps/site` currently has no pricing
       copy at all (grepped 2026-09-12)
 - [ ] Monotributo: resolve the alta **before the first payout withdrawal**,
