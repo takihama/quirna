@@ -1,4 +1,4 @@
-# ADR-0022: Los primeros usuarios se consiguen a mano — beta cerrada, discovery 1:1, y tres segmentos a prueba
+# ADR-0031: Los primeros usuarios se consiguen a mano — beta cerrada, discovery 1:1, y tres segmentos a prueba
 
 ## Status
 
