@@ -1748,6 +1748,9 @@ input {
 }
 
 .secret {
+  /* A key is an id, which this console sets in mono everywhere else — and it
+     now sits directly above a mono code block, where sans read as a slip. */
+  font-family: "JetBrains Mono", ui-monospace, monospace;
   margin-top: 12px;
   padding: 12px 14px;
   background: var(--card);
@@ -1799,6 +1802,9 @@ input {
   line-height: 1.6;
   white-space: pre;
   overflow-x: auto;
+  /* JetBrains Mono draws === as one glyph; in sample code the operator has
+     to be readable as what the reader will type. */
+  font-variant-ligatures: none;
 }
 
 .code-row .copy {
