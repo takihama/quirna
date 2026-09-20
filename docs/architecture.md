@@ -38,6 +38,7 @@ through `workspace:*` symlinks — which is why the Dockerfiles copy the whole r
 | `apps/cli` | Dev seed / bootstrap against `/v1/admin/*`. Not a product path. | — |
 | `packages/shared` | Wire types and pure helpers used by more than one app. **No I/O, no Bun APIs.** | — |
 | `packages/sdk` | The caller SDK (`create`, `get`, `wait`, `verifyCallback`). Public surface: keep it small and typed. | `shared` |
+| `packages/mcp` | The MCP server (`quirna-mcp`): two tools over stdio so an agent asks for approval with no code — ADR-0030. | `sdk` |
 | `packages/static-server` | `staticSite()` — the one static file server. | — |
 | `examples/` | Runnable scripts against a local API. | `sdk`, `shared` |
 
