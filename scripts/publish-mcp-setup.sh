@@ -201,6 +201,24 @@ MONOREPO="takihama/quirna"
 MIRROR="quirna/quirna-mcp"
 PKG_DIR="packages/mcp"
 
+# A wizard is a human driving a browser. With no terminal there is no human:
+# `pause` is `read -r _ || true`, which returns instantly on EOF, so every
+# "Continue?" silently answers itself and the stages run unattended. That is
+# not hypothetical — on 2026-09-20 this script was run without stdin and
+# created a public repository and a write-scoped deploy key with nobody
+# pressing Enter. Only stage 4 stopped it, and only because an empty token is
+# fatal. Refuse up front instead.
+if [[ ! -t 0 ]]; then
+  echo "publish-mcp-setup.sh needs a terminal." >&2
+  echo >&2
+  echo "It asks you to confirm each stage and to paste values from the browser." >&2
+  echo "With no stdin every prompt auto-answers and the stages — which create a" >&2
+  echo "public repo, a deploy key and an npm release — run unattended." >&2
+  echo >&2
+  echo "Run it from a real terminal: bash scripts/publish-mcp-setup.sh" >&2
+  exit 1
+fi
+
 banner "Publish @quirna/mcp"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
@@ -262,13 +280,31 @@ say "The monorepo pushes to the mirror with a deploy key, not your personal"
 say "token: it never expires, it can't reach any other repo, and unlike"
 say "GITHUB_TOKEN its pushes DO trigger the mirror's publish workflow."
 
+KEY_TITLE="monorepo sync (write)"
+
+# Unlike stage 2, this stage is not naturally idempotent: it mints a new
+# keypair every time. Re-running it would add a SECOND write-capable key to the
+# mirror whose private half is gone — it only ever lived in a mktemp dir — and
+# a write key nobody holds is a key nobody can rotate. So check for the pair
+# before making one.
+if gh repo deploy-key list --repo "$MIRROR" 2>/dev/null | grep -qF "$KEY_TITLE" &&
+   gh secret list --repo "$MONOREPO" 2>/dev/null | grep -q '^QUIRNA_MCP_DEPLOY_KEY'; then
+  printf '  %s✓%s deploy key and QUIRNA_MCP_DEPLOY_KEY are both in place, leaving them alone\n' \
+    "$GREEN" "$RESET"
+  note "to rotate: delete the key on $MIRROR and the secret on $MONOREPO, then re-run"
+else
+  if gh repo deploy-key list --repo "$MIRROR" 2>/dev/null | grep -qF "$KEY_TITLE"; then
+    warn "a key titled '$KEY_TITLE' exists but the secret does not; the old one is now orphaned"
+    step "Delete it afterwards: https://github.com/$MIRROR/settings/keys"
+  fi
+
 KEYDIR=$(mktemp -d)
 trap 'rm -rf "$KEYDIR"' EXIT
 ssh-keygen -t ed25519 -N "" -C "$MONOREPO sync → $MIRROR" -f "$KEYDIR/key" >/dev/null 2>&1
 printf '  %s✓%s generated a fresh ed25519 keypair\n' "$GREEN" "$RESET"
 
 if gh repo deploy-key add "$KEYDIR/key.pub" --repo "$MIRROR" \
-     --title "monorepo sync (write)" --allow-write >/dev/null 2>&1; then
+     --title "$KEY_TITLE" --allow-write >/dev/null 2>&1; then
   printf '  %s✓%s public half installed on %s with write access\n' "$GREEN" "$RESET" "$MIRROR"
 else
   warn "couldn't add the deploy key automatically."
@@ -290,6 +326,7 @@ else
 fi
 rm -rf "$KEYDIR"
 note "the private key is now only in GitHub's secret store, nowhere on this machine"
+fi
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
 stage "npm token (temporary)"
