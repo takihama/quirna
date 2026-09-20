@@ -129,10 +129,25 @@ el paquete publicado pesa ~16 KB.
 
 ## Consequences
 
-- **`scripts/fix-dts-extensions.ts` se movió** de `packages/sdk/scripts/` a la
-  raíz y toma el directorio como argumento: los dos paquetes publicados lo
-  necesitan y la guía del repo prohíbe copiar código entre paquetes. El build
-  del SDK cambió en consecuencia.
+- **Un paquete publicado tiene que ser autocontenido, y eso gana sobre "no
+  copiar código".** `@quirna/mcp` tiene el mismo problema de extensiones en los
+  `.d.ts` que [ADR-0020](./0020-sdk-release.md) documenta para el SDK. El
+  primer intento fue mover `fix-dts-extensions.ts` a `scripts/` en la raíz y
+  compartirlo. **Estaba mal y habría roto el release del SDK**: el workflow
+  hace `rsync -a --delete packages/sdk/ mirror/`, así que al mirror solo viaja
+  ese directorio y `../../scripts/…` no existe ahí — el `prepublishOnly` habría
+  fallado en el próximo release.
+
+  La salida no fue duplicar el script sino no necesitarlo: `@quirna/mcp`
+  escribe los specifiers relativos ya con `.js` en el fuente
+  (`from "./config.js"`). El SDK no puede hacer eso porque Metro lee su `src/`
+  a través de la condición `react-native` y no mapea `.js` a `.ts`; este
+  paquete es un CLI de Node que Metro nunca toca. `packages/sdk` queda
+  **exactamente como estaba**, sin script de post-proceso nuevo y sin tocar su
+  ruta de publicación.
+
+  La regla general que queda: cualquier paquete que se sincronice solo a un
+  mirror no puede depender de nada fuera de su directorio.
 - **`@quirna/mcp` depende de `@quirna/sdk` por versión** (`^0.1.0`), no por
   `workspace:*`: es la que se publica, y la que un consumidor de npm instala.
   Su `prebuild` construye el SDK porque el emit de tipos resuelve contra el

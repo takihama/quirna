@@ -7,8 +7,8 @@ import {
   type Tier,
 } from "@quirna/sdk";
 import { z } from "zod";
-import type { ServerConfig } from "./config";
-import { describe, OUTPUT_SCHEMA, type ToolResult } from "./outcome";
+import type { ServerConfig } from "./config.js";
+import { describe, OUTPUT_SCHEMA, type ToolResult } from "./outcome.js";
 
 /**
  * The two tools, and nothing else.

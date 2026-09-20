@@ -6,20 +6,9 @@
 // The fix can't live in src/: writing "./types.js" there would break Metro,
 // which reads src/ through the `react-native` condition and doesn't map .js to
 // .ts. So the published declarations are rewritten after emit instead.
-//
-// Shared by every published package (`@quirna/sdk`, `@quirna/mcp`), which pass
-// their own dist directory as the one argument.
 import { readdir } from "node:fs/promises";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
-const target = process.argv[2];
-if (!target) {
-  console.error("usage: bun scripts/fix-dts-extensions.ts <dist-dir>");
-  process.exit(1);
-}
-
-const dist = pathToFileURL(`${resolve(target)}/`);
+const dist = new URL("../dist/", import.meta.url);
 
 for (const name of await readdir(dist)) {
   if (!name.endsWith(".d.ts")) continue;

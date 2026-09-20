@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Quirna } from "@quirna/sdk";
-import { ConfigError, readConfig } from "./config";
-import { createServer } from "./server";
+import { ConfigError, readConfig } from "./config.js";
+import { createServer } from "./server.js";
 
 /**
  * The executable: read the env, open stdio, serve.

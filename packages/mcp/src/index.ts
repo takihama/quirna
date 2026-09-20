@@ -11,6 +11,6 @@ export {
   type Env,
   readConfig,
   type ServerConfig,
-} from "./config";
-export { describe, type ToolResult } from "./outcome";
-export { type ApprovalsClient, createServer, SERVER_NAME, SERVER_VERSION } from "./server";
+} from "./config.js";
+export { describe, type ToolResult } from "./outcome.js";
+export { type ApprovalsClient, createServer, SERVER_NAME, SERVER_VERSION } from "./server.js";

@@ -8,9 +8,9 @@ import {
   QuirnaError,
 } from "@quirna/sdk";
 import { z } from "zod";
-import { ConfigError, DEFAULT_WAIT_MS, readConfig, type ServerConfig } from "./config";
-import { describe as describeOutcome, OUTPUT_SCHEMA } from "./outcome";
-import { type ApprovalsClient, createServer } from "./server";
+import { ConfigError, DEFAULT_WAIT_MS, readConfig, type ServerConfig } from "./config.js";
+import { describe as describeOutcome, OUTPUT_SCHEMA } from "./outcome.js";
+import { type ApprovalsClient, createServer } from "./server.js";
 
 function approval(overrides: Partial<Approval> = {}): Approval {
   const status = overrides.status ?? "pending";
