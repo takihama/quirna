@@ -10,6 +10,10 @@ still holds for the walkthrough, but the pricing table, the record note and
 two walkthrough facts now follow the code — see ADR-0022 §3. §4 ("light only")
 is superseded: the site is dark only.
 
+**Revised 2026-09-20.** §2 is reversed: the walkthrough's payloads are now
+this repo's API, and the invented features are gone from the whole page. See
+"§2, reversed" below.
+
 ## Context
 
 Claude Design canvas `Quirna Site.dc.html` (project
@@ -44,6 +48,42 @@ rewriting it to today's endpoints would turn a landing page into an API
 reference that goes stale with every release. A future reader must not "fix"
 the site to match `routes.ts`; if the story and the product drift too far the
 canvas is what changes first, then the site.
+
+#### §2, reversed — 2026-09-20
+
+The reasoning above was about *drift*: an API reference on a landing page goes
+stale with every release. What happened instead is worse than stale. The
+canvas did not only rename endpoints, it named **features that do not exist
+and never did**: a single-use `release_token`, a `params_hash` binding the
+decision to the parameters, an attested device, and a `quirna/gate@v1` GitHub
+Action. `release_token` and `params_hash` appear nowhere in this repo;
+`console.test.ts` asserts that org settings promising attestation stay
+`undefined`; the Action was never built.
+
+So the page was not describing the product in older words — it was selling
+four things we do not have, to the one reader who checks: a developer.
+Meanwhile the *real* story reads better. Quirna's guarantee is not a token
+that proves parameters were approved; it is that **only `approved` means go**,
+and that the decision comes back signed. That is shorter to tell, which is
+also why the section was overloaded: the invented middle (a "Decision signed"
+pane built out of `params_hash` and device posture) was one whole stage.
+
+What this changes:
+
+- Payloads come from `packages/sdk/src/types.ts`. When a shape changes there
+  and the site still shows the old one, the site is wrong and gets fixed. That
+  cost is accepted; the alternative was being wrong permanently.
+- Four origins, not five: the CI one was the Action, and without it it is the
+  Backend pane again. Four stages, not five.
+- The AI-agent origin is the MCP server (ADR-0030), which is real.
+- "Attested" is gone from the hero, the Product section, the walkthrough and
+  the ledger. Face ID stays: the API refuses a decision without a fresh
+  biometric challenge. The ledger's device column is now the decision's
+  signature, because `decisions` stores who, what, when and a signature — no
+  posture.
+- The canvas and the site now disagree here. The canvas is no longer the
+  authority on what the payloads say; the code is. It stays the authority on
+  everything else the page looks like.
 
 ### 3. Waitlist rows live in the API's SQLite, outside any Organization
 

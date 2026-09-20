@@ -1,15 +1,22 @@
 /* Quirna site. Implements the Claude Design canvas "Quirna Site Dark New.dc.html":
-   the timeline rail, the hero hold-to-approve, the five-stage walkthrough per
+   the timeline rail, the hero hold-to-approve, the four-stage walkthrough per
    origin (webhook or poll), the surfaces, the before/after table, the ledger
    and the two plans. No build step, no form: both CTAs go to the Console.
+
+   The walkthrough's payloads are this repo's real API, which is a change of
+   policy from ADR-0008 §2 — see the data section below and ADR-0008, revised.
    See docs/adr/0022-dark-redesign.md and docs/adr/0008-public-site.md. */
 
 const CONSOLE = window.QUIRNA_CONSOLE_URL ?? "http://127.0.0.1:3001";
 
 // ---------------------------------------------------------------- data
-// Walkthrough copy and sample payloads are verbatim from the canvas: they are
-// the product story, not the API reference (ADR-0008 §2). The pricing rows and
-// the record note follow apps/api/src/plans.ts and ADR-0014 instead.
+// Every payload below is the API this repo actually serves — see ADR-0008 §2,
+// revised. The canvas's invented ones (`POST /v1/requests`, `sk_live_`,
+// `release_token`, `params_hash`, an attested device, a `quirna/gate@v1`
+// Action) named features that do not exist, so the one code a developer could
+// read here was code that could not run. Shapes come from
+// packages/sdk/src/types.ts; the pricing rows and the record note follow
+// apps/api/src/plans.ts and ADR-0014.
 
 const OK = "rgba(127,191,158,.9)";
 const NO = "rgba(224,141,124,.9)";
@@ -19,11 +26,13 @@ const INK = "#E8EAF0";
 const DIM = "rgba(232,234,240,.6)";
 const CALLBACK = "https://your-app/hooks/quirna";
 
-const ORIGIN_ORDER = ["api", "agent", "deploy", "access", "slack"];
+/* Four origins, not the canvas's five. The CI one was a `quirna/gate@v1`
+   Action that does not exist; as "run the SDK in a step" it is the Backend
+   pane again, so it earned nothing but length. */
+const ORIGIN_ORDER = ["api", "agent", "access", "slack"];
 const ORIGIN_LABELS = {
   api: "Backend",
   agent: "AI agent",
-  deploy: "CI pipeline",
   access: "Internal tool",
   slack: "Slack",
 };
@@ -31,29 +40,42 @@ const WAITS = [
   ["webhook", "Webhook"],
   ["poll", "Poll"],
 ];
+/* Four stages, not five. The canvas's "Decision signed" pane existed to show
+   a signature record made of `params_hash` and device posture — neither of
+   which Quirna stores (decisions keep who, what, when and a signature). With
+   the invention gone the pane showed the same phone as the one before it. */
 const STAGES = [
   ["01", "Request received"],
   ["02", "Policy evaluated"],
-  ["03", "Approvers reached"],
-  ["04", "Decision signed"],
-  ["05", "Result returned"],
+  ["03", "Approvers decide"],
+  ["04", "Result returned"],
 ];
+/* `timed_out`, not the canvas's "expired": these are the literal values of
+   `status` in APPROVAL_STATUSES, and the payloads below print them. */
 const OUTCOMES = [
   ["approved", "Approved", OK],
   ["rejected", "Rejected", NO],
-  ["expired", "Expired", AUTO],
+  ["timed_out", "Timed out", AUTO],
 ];
-const OUT_LABEL = { approved: "Approved", rejected: "Rejected", expired: "Expired" };
-const OUT_INK = { approved: OK, rejected: NO, expired: DIM };
+const OUT_LABEL = { approved: "Approved", rejected: "Rejected", timed_out: "Timed out" };
+const OUT_INK = { approved: OK, rejected: NO, timed_out: DIM };
 
+/* One SDK call per origin, in the two shapes the README names: `require`
+   blocks until a human answers, `create` + `callback_url` returns at once and
+   Quirna posts the decision back. `identifiers` is Record<string, string>, so
+   the amounts below are strings — the canvas had them as cents. */
 function originData(state) {
-  const cb = state.wait === "poll" ? "" : `,\n  "callback_url":\n    "${CALLBACK}"`;
+  const poll = state.wait === "poll";
+  const call = poll
+    ? "const decision = await quirna.approvals.require({"
+    : "await quirna.approvals.create({";
+  const cb = poll ? "" : `,\n  callback_url:\n    "${CALLBACK}"`;
   const o = {
     api: {
-      chip: "REST call",
+      chip: "SDK call",
       title: "Refund 2,500.00 USD",
       sub: "Ledger · order #124",
-      action: "payments.refund",
+      kind: "payments.refund",
       tier: "Elevated",
       policy: "Customer Refund · amount > 1,000 USD",
       requires: "1 of Support Leads and 1 of Finance",
@@ -61,14 +83,14 @@ function originData(state) {
         ["amount", "2,500.00 USD"],
         ["order", "#124"],
       ],
-      body: "The backend posts the intent and blocks on the webhook. Money never moves on its own.",
-      code: `POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "payments.refund",\n  "environment": "production",\n  "params": {\n    "amount": 250000,\n    "currency": "USD",\n    "order": "124"\n  },\n  "requested_by": "usr_dana"${cb}\n}`,
+      body: "The backend asks before it moves money, and moves it only on an approval.",
+      code: `import { Quirna } from "@quirna/sdk";\n\n${call}\n  kind: "payments.refund",\n  message:\n    "Refund 2,500.00 USD to Ledger",\n  identifiers: {\n    amount: "2500.00",\n    currency: "USD",\n    order: "124"\n  },\n  requester_id: "billing-api",\n  environment: "Production"${cb}\n});`,
     },
     agent: {
-      chip: "Tool call",
+      chip: "MCP server",
       title: "Delete 42 customer records",
       sub: "Support agent · cleanup task",
-      action: "data.bulk_delete",
+      kind: "data.bulk_delete",
       tier: "Critical",
       policy: "Destructive Data · rows > 10",
       requires: "1 of Data Owners and 1 of Security Leads",
@@ -76,44 +98,29 @@ function originData(state) {
         ["rows", "42"],
         ["scope", "customers"],
       ],
-      body: "The agent has the credential, not the authority. Quirna is the tool it calls first.",
-      code: 'POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "data.bulk_delete",\n  "environment": "production",\n  "params": { "table": "customers", "rows": 42 },\n  "requested_by": "agent_support_v3",\n  "context": { "prompt_id": "run_8812" }\n}',
-    },
-    deploy: {
-      chip: "Deploy gate",
-      title: "Deploy api@4.19.0",
-      sub: "production · 14 migrations",
-      action: "deploy.release",
-      tier: "Elevated",
-      policy: "Production Deploy · migrations > 0",
-      requires: "1 of Platform Admins",
-      rows: [
-        ["version", "4.19.0"],
-        ["migrations", "14"],
-      ],
-      body: "The pipeline stops at a gate. Green means someone signed.",
-      code: "# .ci/release.yml\n- name: Human gate\n  uses: quirna/gate@v1\n  with:\n    action: deploy.release\n    environment: production\n    params: |\n      version=4.19.0\n      migrations=14\n    block: true",
+      body: "The agent has the credential, not the authority. Quirna is a tool it must call first — and you write none of it.",
+      code: '{\n  "mcpServers": {\n    "quirna": {\n      "command": "npx",\n      "args": ["-y", "@quirna/mcp"],\n      "env": {\n        "QUIRNA_API_KEY": "ck_···"\n      }\n    }\n  }\n}\n\n→ The agent calls request_approval\n  on its own, and waits.',
     },
     access: {
       chip: "Backoffice",
       title: "Grant admin on billing-db",
       sub: "4 hours · read-write",
-      action: "iam.grant_temporary",
+      kind: "iam.grant_temporary",
       tier: "Critical",
-      policy: "Privileged Access · scope in pii",
+      policy: "Privileged Access · role is admin",
       requires: "1 of Security Leads",
       rows: [
         ["role", "admin"],
         ["window", "4 h"],
       ],
       body: "The admin panel keeps its button. It opens a request, not a session.",
-      code: 'POST /v1/requests\nAuthorization: Bearer sk_live_···\n\n{\n  "action": "iam.grant_temporary",\n  "environment": "production",\n  "params": {\n    "target": "billing-db",\n    "role": "admin",\n    "ttl_seconds": 14400\n  },\n  "requested_by": "usr_mira"\n}',
+      code: `import { Quirna } from "@quirna/sdk";\n\n${call}\n  kind: "iam.grant_temporary",\n  message:\n    "Grant admin on billing-db, 4 h",\n  identifiers: {\n    target: "billing-db",\n    role: "admin",\n    ttl: "4h"\n  },\n  requester_id: "backoffice",\n  environment: "Production"${cb}\n});`,
     },
     slack: {
       chip: "Mention",
       title: "Refund 2,500.00 USD",
       sub: "Ledger · order #124",
-      action: "payments.refund",
+      kind: "payments.refund",
       tier: "Elevated",
       policy: "Customer Refund · amount > 1,000 USD",
       requires: "1 of Support Leads and 1 of Finance",
@@ -122,7 +129,7 @@ function originData(state) {
         ["order", "#124"],
       ],
       body: "Started by a person, in the channel where the problem lives. Slack can open a request. It can never decide one.",
-      code: '@quirna request approval for a\n$2,500 refund for order #124\n\n→ Quirna parses the message,\n  asks for the one field the policy\n  needs, and posts a single request\n  card in-channel.\n\n  origin: "slack:C0292"',
+      code: "@quirna refund 2,500 USD on\norder #124\n\n→ Quirna reads the message and,\n  when the policy needs a field it\n  was not given, asks for it in a\n  draft only you can see. Then one\n  request card, in-channel.",
     },
   };
   return o[state.origin] ?? o.api;
@@ -132,125 +139,108 @@ function tierInk(tier) {
   return tier === "Critical" ? NO : tier === "Routine" ? DIM : AMBER;
 }
 
-function resultBody(action, outcome) {
-  const head = `{\n  "event": "request.${outcome}",\n  "id": "req_4471",\n  "action": "${action}",\n`;
-  if (outcome === "approved") {
-    return `${head}  "signatures": [\n    { "user": "usr_alice", "at": "09:44:02Z",\n      "device": "attested" },\n    { "user": "usr_mateo", "at": "09:47:12Z",\n      "device": "attested" }\n  ],\n  "release_token": "rel_9f2c···"\n}`;
-  }
-  if (outcome === "rejected") {
-    return `${head}  "rejected_by": "usr_mateo",\n  "at": "09:46:31Z",\n  "release_token": null\n}`;
-  }
-  return `${head}  "signatures_collected": 1,\n  "signatures_required": 2,\n  "release_token": null\n}`;
+/* What actually comes back, in the two shapes. The poll shape is the Approval
+   row (`status` is one of APPROVAL_STATUSES); the webhook shape is WebhookBody,
+   whose `decision` is only ever "approved" or "rejected" — a request nobody
+   answered is delivered as "rejected", because a callback that fails closed is
+   the only safe way to read silence. Both are trimmed, never invented. */
+function polledFor(kind, outcome) {
+  const decided = outcome === "timed_out" ? "null" : '"usr_a1b2···"';
+  const count = outcome === "approved" ? "2" : "1";
+  return `await quirna.approvals.wait(id)\n\n{\n  "id": "apr_8f2c···",\n  "kind": "${kind}",\n  "status": "${outcome}",\n  "decided_by": ${decided},\n  "approved_count": ${count},\n  "policy": {\n    "name": "Customer Refund",\n    "required_approvals": 2\n  }\n}`;
 }
 
-function webhookFor(action, outcome) {
-  return `POST ${CALLBACK}\n\n${resultBody(action, outcome)}`;
+function webhookFor(kind, outcome) {
+  const decision = outcome === "approved" ? "approved" : "rejected";
+  const decided = outcome === "timed_out" ? "null" : '"usr_a1b2···"';
+  return `POST ${CALLBACK}\nx-quirna-signature: ···\nx-quirna-event-id: evt_7c1a···\n\n{\n  "approval_id": "apr_8f2c···",\n  "kind": "${kind}",\n  "decision": "${decision}",\n  "decided_by": ${decided},\n  "decided_at":\n    "2026-09-06T09:47:12Z",\n  "event_id": "evt_7c1a···",\n  "tier": "elevated"\n}`;
 }
 
-function polledFor(action, outcome) {
-  return `GET /v1/requests/req_4471\n\n200 OK\n\n${resultBody(action, outcome).replace(
-    `"event": "request.${outcome}"`,
-    `"status": "${outcome}"`,
-  )}`;
-}
-
-/** The five stages of the walkthrough for the current origin, wait mode and outcome. */
+/** The four stages of the walkthrough for the current origin, wait mode and outcome. */
 function stageData(state) {
   const d = originData(state);
   const poll = state.wait === "poll";
+  const mcp = state.origin === "agent";
   const outLabel = OUT_LABEL[state.outcome];
+  const approved = state.outcome === "approved";
   return [
     {
       leftLabel: `Origin · ${d.chip}`,
       leftHead: d.title,
       leftBody: d.body,
       facts: [
-        ["action", d.action, INK],
-        ["environment", "production", INK],
+        ["kind", d.kind, INK],
+        ["environment", "Production", INK],
         ["risk tier", d.tier, tierInk(d.tier)],
-        ["requested by", state.origin === "agent" ? "agent_support_v3" : "Dana Kessler", INK],
+        ["requested by", mcp ? "support-agent" : "Dana Kessler", INK],
       ],
       codeLabel: "What you send",
-      codeMeta:
-        state.origin === "deploy"
-          ? "ci config"
-          : state.origin === "slack"
-            ? "in channel"
-            : "https api",
+      codeMeta: mcp ? "mcp config" : state.origin === "slack" ? "in channel" : "@quirna/sdk",
       code: d.code,
-      codeNote: poll
-        ? "Your code describes the action, then polls for the answer."
-        : "Your code describes the action and moves on. We call you back.",
+      codeNote: mcp
+        ? "The tool call waits for the human. None of this is code you maintain."
+        : poll
+          ? "require() blocks until someone answers, up to 15 minutes by default."
+          : "create() returns at once, and Quirna posts the decision back to you.",
       nextLabel: "Evaluate policy",
     },
     {
       leftLabel: "Policy · matched",
       leftHead: d.policy,
-      leftBody: "No matching policy, no request. Rejected, never quietly allowed.",
+      leftBody:
+        "Nothing falls through. A kind with no Policy of its own lands on the org default, which has no condition and always asks a person (ADR-0026).",
       facts: [
         ["requires", d.requires, AMBER],
         ["expires after", "45 min", INK],
         ["self-approval", "not allowed", INK],
       ],
       codeLabel: "Immediate response",
-      codeMeta: "202 accepted",
-      code: '202 Accepted\n\n{\n  "id": "req_4471",\n  "status": "pending",\n  "signatures_required": 2,\n  "expires_at": "2026-09-06T10:24:00Z"\n}',
+      codeMeta: "201 created",
+      code: '201 Created\n\n{\n  "id": "apr_8f2c···",\n  "status": "pending",\n  "tier": "elevated",\n  "timeout_at":\n    "2026-09-06T10:24:00Z",\n  "policy": {\n    "name": "Customer Refund",\n    "required_approvals": 2\n  }\n}',
       codeNote: "Returns in milliseconds. Nothing has run yet.",
-      nextLabel: "Notify approvers",
+      nextLabel: "Ask the approvers",
     },
     {
-      leftLabel: "Approvers · reached",
-      leftHead: "On their own devices, not in your app",
-      leftBody: "Approvers see the parameters and the risk tier — never who else was asked.",
-      phone: true,
-      phoneFoot: "Hold to sign · Face ID",
-      nextLabel: "Sign the decision",
-      codeLabel: "While it is pending",
-      codeMeta: poll ? "you poll" : "you wait",
-      code: poll
-        ? 'GET /v1/requests/req_4471\n\n{\n  "status": "pending",\n  "signatures_collected": 0,\n  "signatures_required": 2\n}\n\n# Poll every few seconds. No\n# release_token yet, nothing to run.'
-        : `# Nothing to do. Your handler\n# returned 202 and moved on.\n\n# Quirna will POST to\n# ${CALLBACK}\n# the moment a decision is signed\n# — or the window expires.`,
-      codeNote: "There is no approve endpoint. A decision can only come from an enrolled device.",
-    },
-    {
-      leftLabel: "Decision · signed",
-      leftHead: `${outLabel} on an attested device`,
+      leftLabel: "Approvers · decide",
+      leftHead: "On their own phones, not in your app",
       leftBody:
-        "Hold, then Face ID. Quirna stores the signature, device posture and a hash of what was shown.",
+        "Approvers see the parameters and the risk tier — never who else was asked. Hold, then Face ID.",
       phone: true,
       outcomes: true,
-      phoneFoot:
-        state.outcome === "approved"
-          ? "Signed 9:47 · device posture recorded"
-          : state.outcome === "rejected"
-            ? "Signed 9:46 · device posture recorded"
-            : "Expired · the window closed before anyone signed",
+      phoneFoot: approved
+        ? "Signed 9:47 · 2 of 2"
+        : state.outcome === "rejected"
+          ? "Declined 9:46 · nothing runs"
+          : "Nobody answered before the window closed",
       nextLabel: "Return the result",
-      codeLabel: "Signature record",
-      codeMeta: "immutable",
-      code: `{\n  "request": "req_4471",\n  "outcome": "${state.outcome}",\n  "signatures": ${state.outcome === "approved" ? "2" : "1"},\n  "device": {\n    "attested": true,\n    "biometric": true\n  },\n  "params_hash": "sha256:7c1a···"\n}`,
-      codeNote: "Change the amount afterwards and the token no longer matches.",
+      codeLabel: "While it is pending",
+      codeMeta: poll ? "you wait" : "you carry on",
+      code: poll
+        ? '// require() is already doing this\n// for you: it polls until the\n// request leaves "pending", then\n// returns the decision.\n\nawait quirna.approvals.get(id)\n// → { "status": "pending",\n//     "approved_count": 0 }'
+        : `// Nothing to do. create() already\n// returned and your handler moved\n// on.\n\n// Quirna will POST to\n// ${CALLBACK}\n// the moment it is decided — or\n// the window closes.`,
+      codeNote:
+        "An API key cannot decide. A decision needs an enrolled phone and a fresh biometric challenge, or the API refuses it.",
     },
     {
       leftLabel: `Result · ${outLabel.toLowerCase()}`,
-      leftHead:
-        state.outcome === "approved" ? "Your system executes, once" : "Your system does nothing",
-      leftBody:
-        state.outcome === "approved"
-          ? "The webhook carries a single-use release token. Quirna never touches your systems."
-          : "No token, nothing runs. The attempt is still recorded.",
+      leftHead: approved ? "Your code continues" : "Your code does nothing",
+      leftBody: approved
+        ? "Only approved means go. Quirna never touches your systems — it answers, you act."
+        : "Rejected, timed out and cancelled are all not-approved. The attempt is recorded either way.",
       outcomes: true,
       facts: [
         ["outcome", outLabel, OUT_INK[state.outcome]],
         ["record", "kept while your org exists", INK],
         ["export", "jsonl · signed", INK],
       ],
-      codeLabel: poll ? "Your next poll" : "Webhook to your app",
-      codeMeta: poll ? "200 · final" : "signed payload",
-      code: poll ? polledFor(d.action, state.outcome) : webhookFor(d.action, state.outcome),
+      codeLabel: poll ? "What require() returns" : "Webhook to your app",
+      codeMeta: poll ? "the decision" : "signed · verify it",
+      code: poll ? polledFor(d.kind, state.outcome) : webhookFor(d.kind, state.outcome),
       codeNote: poll
-        ? "Same payload by webhook if you prefer not to poll."
-        : "Same payload by GET if you prefer to poll.",
+        ? "Same answer by webhook if you would rather not wait."
+        : state.outcome === "timed_out"
+          ? "A request nobody answered arrives as rejected: the callback fails closed."
+          : "Verify the Ed25519 signature before you act on it — verifyCallback() does it for you.",
       nextLabel: "Start over",
     },
   ];
@@ -263,15 +253,19 @@ const CONSOLE_ROWS = [
   ["Key Rotation", "staging only", "1 of Platform Admins", "Routine", DIM],
 ];
 
+/* The fourth column is the decision's signature, not a device: the decisions
+   table keeps who, what, when, `signed_payload`, `signature` and `kid` — no
+   posture, no attestation. An Auto-approved row has no human decision, so it
+   has nothing to sign. */
 const LEDGER = [
-  ["09:47", "payments.refund", "usr_alice · usr_mateo", "attested · biometric", "approved"],
-  ["09:46", "data.bulk_delete", "usr_mateo", "attested · biometric", "rejected"],
+  ["09:47", "payments.refund", "usr_alice · usr_mateo", "signed · kid_3f2a", "approved"],
+  ["09:46", "data.bulk_delete", "usr_mateo", "signed · kid_3f2a", "rejected"],
   ["09:44", "deploy.release", "—", "—", "pending"],
   ["09:38", "iam.grant_temporary", "policy · auto", "—", "auto"],
-  ["09:31", "payments.refund", "—", "—", "expired"],
+  ["09:31", "payments.refund", "—", "—", "timed_out"],
 ];
-const LEDGER_DOT = { approved: OK, rejected: NO, pending: AMBER, auto: AUTO, expired: AUTO };
-const LEDGER_INK = { approved: OK, rejected: NO, pending: AMBER, auto: DIM, expired: DIM };
+const LEDGER_DOT = { approved: OK, rejected: NO, pending: AMBER, auto: AUTO, timed_out: AUTO };
+const LEDGER_INK = { approved: OK, rejected: NO, pending: AMBER, auto: DIM, timed_out: DIM };
 
 // Limits are the plan ladder in apps/api/src/plans.ts (ADR-0009); retention is
 // ADR-0014's "records are never deleted"; export is ADR-0017's signed JSONL.
@@ -364,13 +358,13 @@ function renderStages() {
     </button>`;
   }).join("");
   $("stage-name").textContent = STAGES[state.stage][1];
-  const counter = `step ${state.stage + 1} of 5`;
+  const counter = `step ${state.stage + 1} of ${STAGES.length}`;
   $("counter").textContent = counter;
   $("counter-m").textContent = counter;
 }
 
 function phoneHtml(d, st) {
-  const signed = state.stage >= 3;
+  const signed = Boolean(st.outcomes);
   const rejected = signed && state.outcome === "rejected";
   const approved = signed && state.outcome === "approved";
   return `<div class="mini">
@@ -600,7 +594,7 @@ document.addEventListener("click", (event) => {
     state.outcome = target.dataset.outcome;
     renderPanes();
   } else if (action === "next") {
-    state.stage = state.stage >= 4 ? 0 : state.stage + 1;
+    state.stage = state.stage >= STAGES.length - 1 ? 0 : state.stage + 1;
     renderStages();
     renderPanes();
   } else if (action === "prev") {
