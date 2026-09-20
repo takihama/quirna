@@ -40,7 +40,16 @@ export type ToolResult = {
   isError: boolean;
 };
 
-/** The machine-readable half, identical across every outcome. */
+/**
+ * The machine-readable half, identical across every outcome.
+ *
+ * `decided_by` is a user id (`usr_…`), not a name — the wire `Approval` has no
+ * display name for the decider, only for the requester. It stays here, where a
+ * caller can resolve it, and deliberately never reaches the text: an agent that
+ * told its user "authorized by usr_dcb66f1118d8409f8732b1af6d471ccd" would be
+ * naming nobody while sounding like it had named someone. Printing the real
+ * name needs `decided_by_name` on the wire first (ZUR-68).
+ */
 function structured(approval: Approval, authorized: boolean): Record<string, unknown> {
   return {
     approval_id: approval.id,
@@ -90,25 +99,22 @@ export function describe(approval: Approval): ToolResult {
             "condition did not match this request, so no human was asked. You may proceed.",
         );
       }
-      const who = approval.decided_by ? ` by ${approval.decided_by}` : "";
       const when = approval.decided_at ? ` at ${approval.decided_at}` : "";
       return result(
         approval,
         true,
-        `APPROVED (${approval.id}). Authorized${who}${when} under the ` +
+        `APPROVED (${approval.id}). Authorized by an approver${when} under the ` +
           `"${approval.policy.name}" policy. You may proceed with: ${approval.message}`,
       );
     }
 
-    case "rejected": {
-      const who = approval.decided_by ? ` by ${approval.decided_by}` : "";
+    case "rejected":
       return result(
         approval,
         false,
-        `NOT AUTHORIZED — REJECTED (${approval.id}). A human explicitly denied this${who}. ` +
+        `NOT AUTHORIZED — REJECTED (${approval.id}). A human explicitly denied this. ` +
           DO_NOT_PROCEED,
       );
-    }
 
     case "timed_out":
       return result(

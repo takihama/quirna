@@ -23,7 +23,10 @@ function approval(overrides: Partial<Approval> = {}): Approval {
     created_at: "2026-09-19T14:00:00.000Z",
     timeout_at: "2026-09-19T14:15:00.000Z",
     decided_at: status === "pending" ? null : "2026-09-19T14:02:00.000Z",
-    decided_by: status === "pending" ? null : "ana@acme.com",
+    // A user id, which is what the API actually sends — not an email. An
+    // earlier fake used "ana@acme.com" and hid the fact that putting this in
+    // the text names nobody while sounding like it names someone.
+    decided_by: status === "pending" ? null : "usr_dcb66f1118d8409f8732b1af6",
     approved_count: status === "approved" ? 1 : 0,
     policy: {
       group_id: "grp_1",
@@ -107,7 +110,8 @@ test("an approved request reads as authorized and is not an error", async () => 
 
   expect(result.isError).toBeFalsy();
   expect(textOf(result)).toContain("APPROVED");
-  expect(textOf(result)).toContain("ana@acme.com");
+  // The id is machine-readable state, never prose: it would read as a name.
+  expect(textOf(result)).not.toContain("usr_");
   expect(result.structuredContent).toMatchObject({
     approval_id: "apr_7x2k",
     status: "approved",
