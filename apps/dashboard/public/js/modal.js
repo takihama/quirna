@@ -12,6 +12,7 @@ import {
   expiryOptions,
   label,
   ruleText,
+  sdkSnippet,
   tierClass,
 } from "./ui.js";
 
@@ -481,10 +482,17 @@ export async function submitModal() {
       method: "POST",
       body: JSON.stringify(body),
     });
+    // A system that may request anything still gets a real `kind`: one this
+    // org already has a policy for, so the sample lands somewhere.
     store.secret = {
       title: `Signing key for ${body.name}`,
       body: "Shown once. Put it in the system's QUIRNA_API_KEY; rotate it from the row menu if it leaks.",
       token: created.token,
+      snippet: sdkSnippet({
+        identifier: body.identifier,
+        environment: body.environment,
+        kind: body.kinds[0] ?? kindOptions()[0]?.value,
+      }),
     };
     return "System registered";
   }

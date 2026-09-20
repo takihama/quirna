@@ -20,6 +20,7 @@ Bun workspaces under `apps/` and `packages/`, plus `examples/`.
 | `apps/mobile` | Expo app (Expo Go 54 / SDK notes in `apps/mobile/AGENTS.md`) |
 | `apps/cli` | Admin bootstrap / seed (optional; not required for the product loop) |
 | `packages/sdk` | Caller SDK (`create`, `wait`, `verifyCallback`) |
+| `packages/mcp` | MCP server (`@quirna/mcp`): `request_approval` / `check_approval` over stdio — see `docs/adr/0030-servidor-mcp.md` |
 | `packages/shared` | Shared wire types and pure helpers |
 | `packages/static-server` | The static file server behind `apps/dashboard` and `apps/site` |
 | `examples/` | Local scripts (`example:wait`, `example:webhook`, `example:approve`) — replaced `apps/demo` |

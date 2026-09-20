@@ -109,3 +109,30 @@ export function ruleText(paths, groupName) {
     .map((path) => path.map((line) => `${line.n} of ${groupName(line.group_id)}`).join(" and "))
     .join(", or ");
 }
+
+/* The first call a newly registered system can make, written with that
+   system's own identifier, environment and first allowed action. Generic
+   sample code would be worse than none here: a `kind` the system is not
+   allowed to request comes back refused, so the one thing the reader copied
+   is the one thing that fails. `message` and `identifiers` stay placeholders
+   — they belong to the action, which only the integrator knows.
+
+   Deliberately short. It exists to end the dead end the one-time key used to
+   be, not to teach the API; the full guide is the package README on npm
+   (ADR-0012). */
+export function sdkSnippet({ identifier, environment, kind }) {
+  const lines = [
+    'import { Quirna } from "@quirna/sdk";',
+    "",
+    'const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });',
+    "",
+    "const decision = await quirna.approvals.require({",
+    `  kind: ${JSON.stringify(kind || "refund")},`,
+    '  message: "One line a person can approve",',
+    '  identifiers: { amount: "250.00" },',
+    `  requester_id: ${JSON.stringify(identifier || "your-service")},`,
+  ];
+  if (environment) lines.push(`  environment: ${JSON.stringify(environment)},`);
+  lines.push("});", "", 'if (decision.status === "approved") {', "  // do the thing", "}");
+  return lines.join("\n");
+}
