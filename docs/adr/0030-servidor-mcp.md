@@ -145,6 +145,10 @@ sincroniza y taggea; el mirror publica.**
   en el mirror; publica con `--provenance` al ver el tag.
 - Deploy key propia (`QUIRNA_MCP_DEPLOY_KEY`), write solo sobre ese repo.
 - `packages/mcp/scripts/release-check.sh` — corre de los dos lados.
+- `scripts/publish-mcp-setup.sh` — el wizard que hace la preparación de una
+  sola vez (crear el mirror, la deploy key, el token temporal de npm, el
+  primer release y el pasaje a trusted publishing). Después de correrlo, un
+  release es bump de versión, merge y apretar el botón.
 
 **El release check no verifica un import, verifica el ejecutable.** Es la
 diferencia con el del SDK y es donde está el valor: empaqueta el tarball, lo
