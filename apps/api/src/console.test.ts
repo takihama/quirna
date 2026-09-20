@@ -203,6 +203,25 @@ test("condition operators", () => {
   expect(conditionRequiresApproval({ subject: "amount", op: "gt", value: "abc" }, ids)).toBe(true);
 });
 
+test("`in` matches whole tokens, not substrings", () => {
+  const ids = { from: "jordan@quirna.com", scope: "customers.profile · pii" };
+  // The trap: `dan` used to catch `jordan@quirna.com`.
+  expect(conditionRequiresApproval({ subject: "from", op: "in", value: "dan, bob" }, ids)).toBe(
+    false,
+  );
+  expect(
+    conditionRequiresApproval({ subject: "from", op: "in", value: "jordan@quirna.com" }, ids),
+  ).toBe(true);
+  // An identifier that carries several things at once still matches each.
+  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "pii" }, ids)).toBe(true);
+  expect(
+    conditionRequiresApproval({ subject: "scope", op: "in", value: "customers.profile" }, ids),
+  ).toBe(true);
+  expect(conditionRequiresApproval({ subject: "scope", op: "in", value: "profile" }, ids)).toBe(
+    false,
+  );
+});
+
 test("environment picks the matching policy, then the catch-all, then the default", () => {
   const org = createOrg("Env");
   const group = createGroup(org.id, "ops");

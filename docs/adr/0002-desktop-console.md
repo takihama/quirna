@@ -71,7 +71,10 @@ toward both lines (documented, not prevented).
   compared → **human (fail closed)**.
 - `gt` / `gte` compare numbers extracted from both sides (`"250,000.00 USDC"` →
   250000). `is` is case-insensitive equality. `in` treats the value as a
-  comma-separated set and matches any item as a token/substring.
+  comma-separated set and matches it against whole tokens of the identifier
+  (split on whitespace, `,`, `;`, `|`, `·`), never a bare substring — so
+  `dan` does not catch `jordan@quirna.com`, while `pii` still matches
+  `customers.profile · pii`.
 
 When no human is needed the request is inserted already `approved` with
 `auto_approved = 1`, `decided_by = NULL`, an `event_id`, and the webhook fires
