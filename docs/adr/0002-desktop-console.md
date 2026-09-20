@@ -36,6 +36,23 @@ credential, an environment, the actions they may request and a 30-day count).
 
 ### 1. The console is configuration only — the Approvals tab is gone
 
+**An Approval Request is decided on the phone and nowhere else. This is not
+open for revision.** It is the product's identity, not a layout choice:
+deciding out-of-band from the calling system, on the approver's own device, is
+the whole of what separates Quirna from a button in a chat window. Reaffirmed
+2026-09-20.
+
+Two ways this gets reopened, both wrong:
+
+- **The code looks like it permits a browser client.** `POST
+  /v1/approvals/:id/decide` checks a session, eligibility and a challenge
+  nonce, and nothing about the device or platform (`routes/approvals.ts`,
+  `approvals.ts`). Any user session can therefore decide — a test script does
+  exactly that. That is an accident of implementation, not permission.
+- **The phone is not installable yet, and something is blocked on it.** That is
+  solved on the phone's side — TestFlight, Android, beta access — never by
+  moving the decision to a surface that is easier to ship.
+
 Faithful to the canvas. Approval Requests are decided on the phone and surface
 in the console only as aggregates: a System's "Requests 30d" and a person's
 "Last decision". `GET /v1/dashboard/approvals` still exists (tests, scripts) but
