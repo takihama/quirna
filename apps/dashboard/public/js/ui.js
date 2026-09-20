@@ -124,7 +124,10 @@ export function sdkSnippet({ identifier, environment, kind }) {
   const lines = [
     'import { Quirna } from "@quirna/sdk";',
     "",
-    'const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });',
+    // Two lines, not the README's one: the single-line form overflows the
+    // overlay's width and the tail of it scrolls out of sight.
+    'const apiKey = process.env.QUIRNA_API_KEY ?? "";',
+    "const quirna = new Quirna({ apiKey });",
     "",
     "const decision = await quirna.approvals.require({",
     `  kind: ${JSON.stringify(kind || "refund")},`,
