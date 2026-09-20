@@ -26,6 +26,16 @@ const INK = "#E8EAF0";
 const DIM = "rgba(232,234,240,.6)";
 const CALLBACK = "https://your-app/hooks/quirna";
 
+/* The walkthrough names two installable packages and, until now, linked to
+   neither: a reader who got as far as `npm i @quirna/sdk` had nowhere to
+   click. Until docs.quirna.com exists (ZUR-50), the published README *is* the
+   documentation — ADR-0012 — so the site points at it rather than restating
+   it, the same way the Console's key overlay does. */
+const NPM = {
+  sdk: "https://www.npmjs.com/package/@quirna/sdk",
+  mcp: "https://www.npmjs.com/package/@quirna/mcp",
+};
+
 /* Four origins, not the canvas's five. The CI one was a `quirna/gate@v1`
    Action that does not exist; as "run the SDK in a step" it is the Backend
    pane again, so it earned nothing but length. */
@@ -174,7 +184,11 @@ function stageData(state) {
         ["requested by", mcp ? "support-agent" : "Dana Kessler", INK],
       ],
       codeLabel: "What you send",
-      codeMeta: mcp ? "mcp config" : state.origin === "slack" ? "in channel" : "@quirna/sdk",
+      codeMeta: mcp ? "@quirna/mcp" : state.origin === "slack" ? "in channel" : "@quirna/sdk",
+      /* Slack gets no link on purpose: it is installed from the Console and
+         has no package or listing to read (ADR-0015), so there is nothing
+         public to send anyone to yet. */
+      codeMetaHref: mcp ? NPM.mcp : state.origin === "slack" ? null : NPM.sdk,
       code: d.code,
       codeNote: mcp
         ? "The tool call waits for the human. None of this is code you maintain."
@@ -417,9 +431,12 @@ function renderPanes() {
 
   $("pane-left").innerHTML = left;
   $("next-label").textContent = `${st.nextLabel} →`;
+  const meta = st.codeMetaHref
+    ? `<a class="code-meta is-link" href="${esc(st.codeMetaHref)}" target="_blank" rel="noreferrer noopener">${esc(st.codeMeta)} ↗</a>`
+    : `<span class="code-meta">${esc(st.codeMeta)}</span>`;
   $("pane-right").innerHTML = `<div class="code-head">
       <span class="code-label">${esc(st.codeLabel)}</span>
-      <span class="code-meta">${esc(st.codeMeta)}</span>
+      ${meta}
     </div>
     <pre class="code">${esc(st.code)}</pre>
     <div class="code-note">${esc(st.codeNote)}</div>`;
