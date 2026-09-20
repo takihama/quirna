@@ -11,8 +11,27 @@ import { nowIso } from "./ids";
 import { signWebhook } from "./keys";
 import { pathGroupIds } from "./policy";
 
+/**
+ * The binary a handler branches on. Everything that is not an approval — a
+ * rejection, a timeout, a cancellation — is `rejected`, so a caller that only
+ * looks here fails closed. `status` on the body carries which one it was.
+ */
 function decisionOf(approval: Approval): "approved" | "rejected" {
   return approval.status === "approved" ? "approved" : "rejected";
+}
+
+/**
+ * The body's `status`. `deliverCallback` only ever runs on a terminal
+ * request (auto-approval, a decision that became terminal, a cancellation, or
+ * an expiry), so `pending` cannot reach the wire — but the row is the source
+ * of truth, not this function, so an unexpected one is refused loudly rather
+ * than delivered as something it is not.
+ */
+function statusOf(approval: Approval): WebhookBody["status"] {
+  if (approval.status === "pending") {
+    throw new Error(`callback for a pending approval: ${approval.id}`);
+  }
+  return approval.status;
 }
 
 /**
@@ -135,6 +154,7 @@ export async function deliverCallback(approval: Approval): Promise<void> {
     environment: approval.environment,
     tier: approval.tier,
     decision: decisionOf(approval),
+    status: statusOf(approval),
     decided_by: approval.decided_by,
     decided_at: approval.decided_at ?? timestamp,
     event_id: eventId,

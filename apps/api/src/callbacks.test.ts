@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Approval } from "@quirna/shared";
+import type { Approval, WebhookBody } from "@quirna/shared";
 import { addAllowlist, addMember, createGroup, createOrg, setDefaultPolicy } from "./admin";
-import { applyDecision, createApproval } from "./approvals";
+import { applyDecision, cancelApproval, createApproval, expireTimeouts } from "./approvals";
 import { createInvite } from "./auth";
 import {
   deliverCallback,
@@ -216,5 +216,100 @@ test("retry delays grow with each failed attempt", async () => {
     expect(delay).toBeGreaterThan(expected - 2_000);
     expect(delay).toBeLessThanOrEqual(expected);
   }
+  hook.stop();
+});
+
+/* `decision` alone cannot tell "an approver said no" from "nobody answered"
+   or "the requester took it back": all three fail closed to `rejected`. The
+   body's `status` is what tells them apart, in the same words the polled
+   Approval uses. */
+
+type BodyHook = { port: number; bodies: WebhookBody[]; stop: () => void };
+
+/** A webhook receiver that keeps the parsed bodies it was sent. */
+function startBodyHook(): BodyHook {
+  const hook: BodyHook = { port: 0, bodies: [], stop() {} };
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      hook.bodies.push((await req.json()) as WebhookBody);
+      return new Response(null, { status: 200 });
+    },
+  });
+  hook.port = portOf(server);
+  hook.stop = () => server.stop();
+  return hook;
+}
+
+/** A pending approval pointed at `callbackUrl`, plus who may decide it.
+    `selfRequested` makes that same user the requester, which is what
+    `cancelApproval` requires — only the requester may take an ask back. */
+function pendingApproval(callbackUrl: string, name: string, selfRequested = false) {
+  const org = createOrg(name);
+  const group = createGroup(org.id, "ops");
+  const alice = createInvite(org.id, `alice@${name}.test`);
+  addMember(group.id, alice.userId);
+  setDefaultPolicy(org.id, group.id, 1, false, 60);
+  addAllowlist(org.id, new URL("/", callbackUrl).href);
+
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: { refund_id: `re_${name}` },
+    message: `Refund re_${name}`,
+    requester_id: selfRequested ? alice.userId : `support@${name}.test`,
+    callback_url: callbackUrl,
+  });
+  if ("error" in created) throw new Error(created.error);
+  return {
+    orgId: org.id,
+    approval: created.approval,
+    user: { id: alice.userId, org_id: org.id, email: `alice@${name}.test`, created_at: "" },
+  };
+}
+
+test("the callback body says which not-approved it was, while decision stays closed", async () => {
+  const hook = startBodyHook();
+  const url = `http://127.0.0.1:${hook.port}/hooks/quirna`;
+
+  const no = pendingApproval(url, "rejects");
+  const decided = applyDecision(no.user, no.approval.id, "rejected");
+  if ("error" in decided) throw new Error(decided.error);
+  await deliverCallback(decided.approval);
+
+  const gone = pendingApproval(url, "expires");
+  // The policy above gives 60 s; ask for everything already due an hour on.
+  const expired = expireTimeouts(isoAfter(60 * 60_000));
+  const mine = expired.find((a) => a.id === gone.approval.id);
+  expect(mine).toBeDefined();
+  await deliverCallback(mine!);
+
+  const taken = pendingApproval(url, "cancels", true);
+  const cancelled = cancelApproval(taken.orgId, taken.approval.id, taken.user.id);
+  if ("error" in cancelled) throw new Error(cancelled.error);
+  await deliverCallback(cancelled.approval);
+
+  const byId = new Map(hook.bodies.map((b) => [b.approval_id, b]));
+  expect(byId.get(no.approval.id)?.status).toBe("rejected");
+  expect(byId.get(gone.approval.id)?.status).toBe("timed_out");
+  expect(byId.get(taken.approval.id)?.status).toBe("cancelled");
+
+  // All three still read as "do not act" for a handler that only sees decision.
+  for (const id of [no.approval.id, gone.approval.id, taken.approval.id]) {
+    expect(byId.get(id)?.decision).toBe("rejected");
+  }
+
+  hook.stop();
+});
+
+test("an approved callback carries both the decision and the status", async () => {
+  const hook = startBodyHook();
+  const yes = pendingApproval(`http://127.0.0.1:${hook.port}/hooks/quirna`, "approves");
+  const decided = applyDecision(yes.user, yes.approval.id, "approved");
+  if ("error" in decided) throw new Error(decided.error);
+
+  await deliverCallback(decided.approval);
+
+  expect(hook.bodies[0]?.decision).toBe("approved");
+  expect(hook.bodies[0]?.status).toBe("approved");
   hook.stop();
 });
