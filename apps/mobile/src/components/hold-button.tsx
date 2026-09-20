@@ -1,6 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { ProgressOutline } from "@/components/progress-outline";
 import { sans } from "@/theme";
 
 export const HOLD_MS = 900;
@@ -8,18 +9,18 @@ export const HOLD_MS = 900;
 type Phase = "idle" | "holding" | "verifying";
 
 /**
- * Press-and-hold button from the design: an outlined pill whose tinted fill
- * sweeps left→right over HOLD_MS; releasing early cancels. When the sweep
- * completes the caller starts verification and the label reads "Verifying…".
+ * Press-and-hold button from the design: an outlined pill that draws its own
+ * outline in `tone` over HOLD_MS, clockwise from the top; releasing early
+ * cancels. When it closes, the caller starts verification and the label reads
+ * "Verifying…". The Launch screen holds the same way, on the mark.
  *
- * `tone` is the text/border color, `border`/`fill`/`background` the canvas's
- * rgba tints for that button (approve: green at .7/.2/.06; reject: red at
- * .55/.18/transparent).
+ * `tone` is the text and progress color, `border`/`background` the canvas's
+ * rgba tints for that button at rest (approve: green at .7/.06; reject: red
+ * at .55/transparent).
  */
 export function HoldButton({
   tone,
   border,
-  fill,
   background = "transparent",
   label,
   holdingLabel,
@@ -32,7 +33,6 @@ export function HoldButton({
 }: {
   tone: string;
   border: string;
-  fill: string;
   background?: string;
   label: string;
   holdingLabel: string;
@@ -44,7 +44,7 @@ export function HoldButton({
   onHoldCancel: () => void;
 }) {
   const sweep = useRef(new Animated.Value(0)).current;
-  const [width, setWidth] = useState(0);
+  const [box, setBox] = useState({ width: 0, height: 0 });
   const completed = useRef(false);
 
   useEffect(() => {
@@ -94,7 +94,10 @@ export function HoldButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint="Press and hold"
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
+      }}
       style={{
         flex: 1,
         position: "relative",
@@ -107,16 +110,14 @@ export function HoldButton({
         opacity: disabled ? 0.55 : 1,
       }}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: sweep.interpolate({ inputRange: [0, 1], outputRange: [0, width || 1] }),
-          backgroundColor: fill,
-        }}
+      <ProgressOutline
+        progress={sweep}
+        color={tone}
+        width={box.width}
+        height={box.height}
+        radius={15}
+        stroke={2}
+        inset
       />
       <View style={{ paddingVertical: 15, alignItems: "center" }}>
         <Text style={[sans(600, 15, 1), { color: tone }]}>{text}</Text>
