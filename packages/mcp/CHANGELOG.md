@@ -13,11 +13,13 @@ editing.
 Releases are cut with the *MCP* workflow — see
 [ADR-0030](../../docs/adr/0030-servidor-mcp.md).
 
-## [0.1.0] — unreleased
+## [0.1.0] — 2026-09-20
 
-First release. Publishing waits on the mobile app being installable, since
-without it an approval request is created and then waits until it expires
-(ZUR-69).
+First release.
+
+The mobile app is in **private beta**, and decisions are made there and nowhere
+else. Write to hello@quirna.com and we will add you; until then an approval
+request is created and then waits until it expires.
 
 ### Added
 
