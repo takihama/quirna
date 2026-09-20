@@ -379,7 +379,7 @@ export function tableHtml() {
         : `<span class="chip">No groups</span>`;
       const dev = u.device ?? { label: "—", state: "missing" };
       const devClass =
-        dev.state === "enrolled" ? "c-body" : dev.state === "missing" ? "c-warn" : "c-muted";
+        dev.state === "enrolled" ? "c-body" : dev.state === "cannot_approve" ? "c-muted" : "c-warn";
       const last = u.can_approve ? when(u.last_decision_at) : "—";
       return {
         id: u.id,

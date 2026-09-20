@@ -122,34 +122,62 @@ export async function pushPermission(): Promise<PushPermission> {
 }
 
 /**
- * Ask the OS (once) and store the Expo token on this device row.
- * Returns whether a token ended up registered.
+ * The Expo token for this phone, or null whenever it cannot have one. `ask`
+ * puts the OS permission dialog up; without it a phone that has not granted
+ * permission yet is simply left alone.
  */
-export async function registerForPush(): Promise<boolean> {
-  if (!Device.isDevice) return false;
-  await configureNotifications();
+async function expoPushToken(ask: boolean): Promise<string | null> {
+  if (!Device.isDevice) return null;
   const existing = await Notifications.getPermissionsAsync();
   let status = existing.status;
-  if (status !== "granted") {
+  if (status !== "granted" && ask) {
     const asked = await Notifications.requestPermissionsAsync();
     status = asked.status;
   }
-  if (status !== "granted") return false;
+  if (status !== "granted") return null;
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  const token = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-  await api.registerDevice({ push_token: token.data, push_enabled: true });
-  return true;
+  try {
+    const token = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    return token.data;
+  } catch {
+    // Expo Go without push support, or no EAS project: still a real phone.
+    return null;
+  }
+}
+
+/**
+ * Tell the API this device row is the phone, and hand it the Expo token if the
+ * OS gave one. The `platform` flag is how the Console tells an approval device
+ * from a console login, so it goes up even when push was denied — a phone with
+ * notifications off still approves, it just has to be opened. Runs at login
+ * (`ask`, which prompts) and once per launch (which does not), so an install
+ * from before platforms, or one that was granted permission later in the OS
+ * settings, repairs itself without a new sign-in. Returns whether a token
+ * ended up registered.
+ */
+export async function enrollDevice(options?: { ask?: boolean }): Promise<boolean> {
+  const ask = options?.ask === true;
+  await configureNotifications();
+  const token = await expoPushToken(ask);
+  // `push_enabled` only travels with a permission the user just went through:
+  // a launch must not un-mute a phone that muted itself in Settings.
+  await api.registerDevice({
+    platform: "mobile",
+    ...(token ? { push_token: token } : {}),
+    ...(token && ask ? { push_enabled: true } : {}),
+  });
+  return token !== null;
 }
 
 /** Settings toggle: mute without forgetting the token, or re-enable. */
 export async function setPushEnabled(enabled: boolean): Promise<boolean> {
   if (!enabled) {
-    await api.registerDevice({ push_enabled: false });
+    await api.registerDevice({ platform: "mobile", push_enabled: false });
     return false;
   }
-  const registered = await registerForPush();
+  const registered = await enrollDevice({ ask: true });
   if (!registered) {
-    await api.registerDevice({ push_enabled: true });
+    await api.registerDevice({ platform: "mobile", push_enabled: true });
   }
   return registered;
 }

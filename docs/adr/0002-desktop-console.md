@@ -141,13 +141,25 @@ organization and handing it on — see [ADR-0028](./0028-organization-owner.md).
 
 ### 8. Approval device and last decision
 
-`device` = the newest device with a live session **and a push token** for that
-user: its `name` (new column, optional — the phone does not send one yet, so it
-falls back to "Enrolled"), "No device enrolled" (warning), or "Cannot approve"
-for auditors/viewers. The push token is what tells a phone apart: a console
-login also creates a device row and used to show up as "Enrolled · push off". `last_decision_at` = `MAX(decisions.created_at)`.
+`device` = the newest device with a live session that is **a phone**, preferring
+one with a push token: its `name` (new column, optional — the phone does not
+send one yet, so it falls back to "Enrolled"), "Enrolled · push off" (warning)
+when that phone has no push token, "No device enrolled" (warning) when there is
+no phone at all, or "Cannot approve" for auditors/viewers.
+`last_decision_at` = `MAX(decisions.created_at)`.
 `POST /v1/devices` accepts an optional `name` for when the phone wants to send
 "iPhone 16 Pro".
+
+What tells a phone apart is `devices.platform = 'mobile'` (migration 023), which
+only the mobile app sends — a console login also creates a device row and must
+not pass for an approval device. This replaced an earlier rule that read the
+push token as that proof, which was wrong in production: a phone whose push
+registration never happened (notifications denied, Expo Go, no EAS project) can
+still approve — the app polls — yet the Console reported "No device enrolled"
+and gave no hint of what was missing. Push is how a request *reaches* the
+phone, not how it approves, so it is now a separate warning on an enrolled
+device. Device rows from before the migration carry a push token and no
+platform; they were a phone by definition and still count as one.
 
 ### 9. Systems are API keys with a face
 

@@ -20,8 +20,9 @@ export function accountHtml() {
   const me = o.me ?? {};
   const self = (o.users ?? []).find((u) => u.id === me.id);
   const device = self?.device ?? { label: "—", state: "missing" };
+  // push_off is enrolled-but-silent: still a warning, the phone has to be opened.
   const deviceDot =
-    device.state === "enrolled" ? "c-ok" : device.state === "missing" ? "c-warn" : "c-muted";
+    device.state === "enrolled" ? "c-ok" : device.state === "cannot_approve" ? "c-muted" : "c-warn";
   const role = label(ROLES, me.role, me.role);
   const days = o.deletion?.grace_days ?? 30;
   const pending = o.deletion?.account;
