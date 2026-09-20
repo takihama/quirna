@@ -102,6 +102,24 @@ async function challengeApproval(req: Request, approvalId: string): Promise<Resp
   return json(result);
 }
 
+/**
+ * Decide a request. **The caller is the phone. It is always the phone.**
+ *
+ * Read the checks below and you will notice that nothing here is specific to
+ * a device: any eligible user session with a live challenge nonce can decide,
+ * which makes a "decide from the Console" screen look like a small, obvious
+ * addition. It is not on the table — ADR-0002, reaffirmed 2026-09-20. Deciding
+ * out-of-band from the calling system, on the approver's own device, is what
+ * the product *is*; a browser tab next to the one that configured the policy
+ * is a button in a chat window with extra steps.
+ *
+ * The permissiveness is an accident of implementation, not permission. It
+ * exists because the biometric ceremony happens in the app: the phone asks for
+ * Face ID, then exchanges the challenge. The server verifies that the nonce was
+ * issued to this user for this approval, not that a human was present — so if
+ * server-verified presence is ever wanted, that is a WebAuthn-shaped change on
+ * the phone, not a reason to open a second surface.
+ */
 async function decideApproval(req: Request, approvalId: string): Promise<Response> {
   const session = requireSession(req);
   if (!session) return error("unauthorized", 401);

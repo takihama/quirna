@@ -49,7 +49,7 @@ An Approval Request whose Policy Condition did not match: stored as `approved` w
 _Avoid_: Skipped, bypassed, silent approval
 
 **Console**:
-The desktop web app (`apps/dashboard`) where admins configure Policies, Groups, People, Systems and Settings. Configuration only — it never decides an Approval Request.
+The desktop web app (`apps/dashboard`) where admins configure Policies, Groups, People, Systems and Settings. Configuration only — it never decides an Approval Request, and never will (ADR-0002). Decisions happen on the phone, always.
 _Avoid_: Dashboard (in new prose; the code path is still `apps/dashboard`), admin panel
 
 **Site**:
