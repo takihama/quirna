@@ -566,7 +566,7 @@ Agreement is ever signed.
       production needs its own endpoint and secret
 - [ ] Check Polar's default proration setting (Settings → Billing): it is
       what applies when an approver is added mid-month
-- [ ] Polar customer portal (Settings → Customer portal): **off** for
+- [x] Polar customer portal (Settings → Customer portal): **off** for
       "Enable subscription unit changes" (the seat count), "Enable
       subscription plan changes" and "Enable subscription pausing"; also off
       for "Enable subscription seat management" (assigning seats to people,
@@ -574,7 +574,8 @@ Agreement is ever signed.
       after 2026-09-17; they were Update seats, Update plan and Pause. Seats follow the
       approver count and Quirna pushes them; a customer changing them in the
       portal gets undone by the next seat sync (a charge and a credit for
-      nothing). Found in the sandbox run 2026-09-17. Needed in both the
+      nothing). Found in the sandbox run 2026-09-17. Done in production
+      2026-09-19. Needed in both the
       sandbox and the production org
 - [ ] Smoke test the production flow with a **100% discount code**
       (Products → Discounts; restricted to Team, max 1 redemption, duration
@@ -592,8 +593,15 @@ Agreement is ever signed.
       notice (ADR-0009) falls back to `QUIRNA_WAITLIST_NOTIFY_TO` and lands
       among the waitlist signups. That notice is the only instrument for the
       pricing review, so it needs an inbox that gets read
-- [ ] Site has to show the price — `apps/site` currently has no pricing
-      copy at all (grepped 2026-09-12)
+- [x] Site has to show the price. Done: `apps/site/public/index.html` has a
+      Pricing section ("$18 per approver / month", free tier beside it) and a
+      nav link to it. The "no pricing copy at all" note was from 2026-09-12
+      and went stale; checked again 2026-09-19
+- [ ] The `QUIRNATEST` discount (95%, Team only) cannot be deleted or edited
+      in Polar once it has been redeemed, and the production smoke test
+      redeemed it. Two of its three redemptions are still open. Low risk —
+      the code is private and the product is Private — but if Polar ever
+      offers Archive on it, use that. Don't reuse the code
 - [ ] Monotributo: resolve the alta **before the first payout withdrawal**,
       not before opening checkout (decided 2026-09-18). Polar is the merchant
       of record and holds the balance, so a customer can pay before the alta
