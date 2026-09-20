@@ -202,6 +202,12 @@ async function settle(
 /**
  * Run a tool body, turning any failure into a tool error the model can read.
  *
+ * **This is the only place in the package that sets `isError`** — see the rule
+ * in `outcome.ts`. It means one thing here: we never learned whether the
+ * action was allowed, because the call itself did not complete. A decision
+ * that came back, including "no", is a successful call and goes through
+ * `describe` instead.
+ *
  * Nothing is allowed to throw out of a handler: an exception becomes a
  * protocol-level error that most clients show the model as an opaque string,
  * and "the approval tool broke" is the one message that must never be
@@ -220,11 +226,14 @@ async function run(body: () => Promise<ToolResult>): Promise<ToolResult> {
 }
 
 function failureText(err: unknown): string {
-  const suffix =
-    "The action was NOT authorized. Do NOT perform it; tell the user Quirna could not be reached.";
+  // Opens the same way every unauthorized outcome does, so a model scanning
+  // the front of the result cannot tell "denied" from "broken" by tone and
+  // guess its way to proceeding.
+  const prefix = "NOT AUTHORIZED —";
+  const suffix = "Do NOT perform the action; tell the user Quirna could not answer.";
   if (err instanceof QuirnaError) {
     if (err.code === "aborted") {
-      return `The approval request was cancelled before it was decided. ${suffix}`;
+      return `${prefix} the approval request was cancelled before it was decided. ${suffix}`;
     }
     const hint =
       err.status === 401
@@ -232,8 +241,8 @@ function failureText(err: unknown): string {
         : err.status === 403
           ? " This System is not allowed to request that kind; an Org admin sets the list in the Console under Users → Systems."
           : "";
-    return `Quirna returned ${err.status}: ${err.message}.${hint} ${suffix}`;
+    return `${prefix} Quirna returned ${err.status}: ${err.message}.${hint} ${suffix}`;
   }
   const message = err instanceof Error ? err.message : String(err);
-  return `Could not reach Quirna: ${message}. ${suffix}`;
+  return `${prefix} could not reach Quirna: ${message}. ${suffix}`;
 }

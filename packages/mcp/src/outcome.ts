@@ -7,18 +7,31 @@ import type { Approval } from "@quirna/sdk";
  * bytes; this decides what an agent believes it is allowed to do next, and
  * the only reader is a language model that will act on the text.
  *
- * One rule governs all of it: **the tool succeeds only when the action is
- * authorized.** `approved` returns a normal result; `rejected`, `timed_out`,
- * `cancelled` and "still pending" all return `isError: true`.
+ * One rule governs all of it: **`isError` means the tool could not run, never
+ * that the answer was no.** Every outcome described here — approved, rejected,
+ * timed out, cancelled, still pending — is a successful call, because in all
+ * of them we asked and got an answer. Only `server.ts`'s catch sets
+ * `isError: true`, for the cases where we never learned anything: the API
+ * unreachable, a key rejected, the call aborted.
  *
- * That is not a category mistake — a rejection is the product working, not a
- * failure. It is fail-closed, the same posture the API already takes when a
- * Policy condition is missing or incomparable (a human is asked) and when an
- * org runs past its plan ceiling (the request is created, never auto-approved).
- * An agent loop that treats a non-error result as "carry on" is the failure
- * mode with real consequences here, and `isError` is the one signal every MCP
- * client surfaces to the model. A wrongly-loud rejection costs a retry; a
- * quietly-successful one costs whatever the agent was about to do.
+ * Marking a rejection as an error was tried and is wrong in a way worth
+ * recording, because it looks safer than it is:
+ *
+ *  - It contradicts `idempotentHint: false` on `request_approval`. That flag
+ *    exists because retrying the call asks a *second* human to approve the
+ *    same action — and `isError` is exactly the signal that makes an agent
+ *    retry. The two together tell a client to do the one thing the tool must
+ *    never do.
+ *  - It collapses "Ana said no" and "the API is down" into one bit. Those are
+ *    opposites — an authoritative answer versus knowing nothing — and the
+ *    agent would have to read the text to tell them apart, which was the whole
+ *    justification for not trusting the text.
+ *
+ * What does the work instead is the text, and its order: a model reads the
+ * front of a tool result most reliably, so every unauthorized outcome opens
+ * with `NOT AUTHORIZED` before anything else. Fail-closed is unchanged — no
+ * path other than `approved` reads as permission — and `structuredContent`
+ * carries `authorized` for anything parsing rather than reading.
  */
 
 export type ToolResult = {
@@ -46,11 +59,12 @@ function structured(approval: Approval, authorized: boolean): Record<string, unk
   };
 }
 
+/** Asking and getting an answer is a successful call, whatever the answer was. */
 function result(approval: Approval, authorized: boolean, text: string): ToolResult {
   return {
     content: [{ type: "text", text }],
     structuredContent: structured(approval, authorized),
-    isError: !authorized,
+    isError: false,
   };
 }
 
@@ -91,7 +105,8 @@ export function describe(approval: Approval): ToolResult {
       return result(
         approval,
         false,
-        `REJECTED (${approval.id}). A human explicitly denied this${who}. ${DO_NOT_PROCEED}`,
+        `NOT AUTHORIZED — REJECTED (${approval.id}). A human explicitly denied this${who}. ` +
+          DO_NOT_PROCEED,
       );
     }
 
@@ -99,25 +114,26 @@ export function describe(approval: Approval): ToolResult {
       return result(
         approval,
         false,
-        `TIMED OUT (${approval.id}). Nobody decided before the request expired at ` +
-          `${approval.timeout_at}, so it was never authorized. ${DO_NOT_PROCEED}`,
+        `NOT AUTHORIZED — TIMED OUT (${approval.id}). Nobody decided before the request ` +
+          `expired at ${approval.timeout_at}. ${DO_NOT_PROCEED}`,
       );
 
     case "cancelled":
       return result(
         approval,
         false,
-        `CANCELLED (${approval.id}). The request was withdrawn before anyone decided ` +
-          `it, so it was never authorized. ${DO_NOT_PROCEED}`,
+        `NOT AUTHORIZED — CANCELLED (${approval.id}). The request was withdrawn before ` +
+          `anyone decided it. ${DO_NOT_PROCEED}`,
       );
 
     case "pending":
       return result(
         approval,
         false,
-        `NOT DECIDED YET (${approval.id}). The request is live and waiting on a human; ` +
-          `it expires at ${approval.timeout_at}. ${DO_NOT_PROCEED} ` +
-          `To pick the answer back up, call check_approval with approval_id "${approval.id}".`,
+        `NOT AUTHORIZED YET — STILL PENDING (${approval.id}). The request is live and ` +
+          `waiting on a human; it expires at ${approval.timeout_at}. ${DO_NOT_PROCEED} ` +
+          `To pick the answer back up, call check_approval with approval_id "${approval.id}" — ` +
+          "never request_approval again, which would ask a second person to approve the same thing.",
       );
   }
 }

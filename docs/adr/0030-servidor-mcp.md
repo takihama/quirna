@@ -59,23 +59,41 @@ necesita correr sin nadie despierto, la respuesta es una Policy cuya Condition
 no pida humano para ese caso — no un timeout más largo. Queda documentado como
 tal en el README del paquete.
 
-### Solo `approved` es un resultado exitoso
+### `isError` significa que la tool no pudo correr, nunca que la respuesta fue no
 
-`rejected`, `timed_out`, `cancelled`, "todavía pendiente" y "no se pudo llegar a
-Quirna" vuelven todos como **tool error** (`isError: true`), con un texto que
-le dice explícitamente al modelo que no ejecute.
+Aprobado, rechazado, vencido, cancelado y "todavía pendiente" son todos
+**llamadas exitosas**: en los cinco preguntamos y obtuvimos una respuesta.
+`isError: true` queda reservado para los casos en que no llegamos a saber nada
+—la API inalcanzable, una key rechazada, la llamada abortada—, que es la
+semántica que el propio SDK de MCP usa (`McpServer.createToolError` lo pone
+solo cuando el handler tira una excepción).
 
-Un rechazo no es un error —es el producto funcionando— así que esto merece
-justificarse. El modo de falla que importa acá no es un rechazo ruidoso: es un
-agente que lee un resultado tranquilo y sigue de largo igual. `isError` es la
-única señal que todos los clientes MCP le muestran al modelo. Un rechazo
-marcado de más cuesta un reintento; uno marcado de menos cuesta lo que el
-agente estaba por hacer.
+Primero se implementó al revés, marcando el rechazo como error con el argumento
+de que el modo de falla que importa es un agente que lee un resultado tranquilo
+y sigue de largo. El riesgo es real, pero el remedio estaba mal elegido y se
+deja escrito porque **parece más seguro de lo que es**:
 
-Es además la misma postura que el resto del sistema: `admitRequest` deja pasar
-la request sobre el techo del plan pero **nunca auto-aprueba**, y una Condition
-faltante o incomparable falla cerrada pidiendo humano (ADR-0009, `plans.ts`).
-Esta es esa regla en el borde donde un modelo decide qué hacer después.
+- **Se contradice con `idempotentHint: false`.** Ese flag existe porque
+  reintentar `request_approval` le pide a un *segundo* humano que apruebe lo
+  mismo — y `isError` es justamente la señal que empuja a un cliente a
+  reintentar. Juntos le dicen al cliente que haga la única cosa que la
+  herramienta no puede hacer.
+- **Colapsa "Ana dijo que no" con "la API está caída"** en un solo bit. Son
+  opuestos: una respuesta autoritativa contra no saber nada. El agente tendría
+  que leer el texto para distinguirlos, que era exactamente la justificación
+  para no confiar en el texto.
+
+Lo que hace el trabajo es **el texto y su orden**: un modelo lee con más
+fiabilidad el principio del resultado, así que todo desenlace no autorizado
+—incluidos los fallos de infraestructura— abre con `NOT AUTHORIZED` antes que
+cualquier otra cosa, y `structuredContent` lleva `authorized` para quien
+parsea en vez de leer.
+
+Fail-closed no cambia: no hay ningún camino distinto de `approved` que se lea
+como permiso. Es la misma postura que el resto del sistema —`admitRequest` deja
+pasar la request sobre el techo del plan pero **nunca auto-aprueba**, y una
+Condition faltante o incomparable falla cerrada pidiendo humano (ADR-0009,
+`plans.ts`)— expresada en el canal correcto.
 
 Ningún handler puede lanzar: una excepción se convierte en un error de
 protocolo que la mayoría de los clientes le muestra al modelo como un string

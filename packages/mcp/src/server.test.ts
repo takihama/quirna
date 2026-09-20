@@ -124,8 +124,11 @@ test("a rejection is an error result that tells the model not to proceed", async
     arguments: { kind: "refund", message: "Refund 12,000 USD" },
   });
 
-  // Fail closed: the tool succeeds only when the action is authorized.
-  expect(result.isError).toBe(true);
+  // We asked and got an answer, so the call succeeded. `isError` is reserved
+  // for never having learned anything — marking a denial as an error would
+  // invite the retry that puts the same action in front of a second human.
+  expect(result.isError).toBeFalsy();
+  expect(textOf(result).startsWith("NOT AUTHORIZED")).toBe(true);
   expect(textOf(result)).toContain("REJECTED");
   expect(textOf(result)).toContain("Do NOT perform the action");
   expect(result.structuredContent).toMatchObject({ authorized: false, status: "rejected" });
@@ -148,8 +151,8 @@ test("a timeout on our side returns the id to resume from, not a failure to reac
     arguments: { kind: "deploy", message: "Deploy v2 to production" },
   });
 
-  expect(result.isError).toBe(true);
-  expect(textOf(result)).toContain("NOT DECIDED YET");
+  expect(result.isError).toBeFalsy();
+  expect(textOf(result)).toContain("STILL PENDING");
   expect(textOf(result)).toContain("apr_7x2k");
   expect(textOf(result)).toContain("check_approval");
   await mcp.close();
@@ -222,9 +225,10 @@ test("a rejected API key becomes a readable tool error, never a thrown exception
     arguments: { kind: "deploy", message: "Deploy" },
   });
 
+  // Here `isError` is right: the call never reached a decision.
   expect(result.isError).toBe(true);
+  expect(textOf(result).startsWith("NOT AUTHORIZED")).toBe(true);
   expect(textOf(result)).toContain("QUIRNA_API_KEY");
-  expect(textOf(result)).toContain("NOT authorized");
   await mcp.close();
 });
 
@@ -243,7 +247,8 @@ test("an unreachable API still says not authorized rather than failing silently"
   });
 
   expect(result.isError).toBe(true);
-  expect(textOf(result)).toContain("Do NOT perform it");
+  expect(textOf(result)).toContain("could not reach Quirna");
+  expect(textOf(result)).toContain("Do NOT perform the action");
   await mcp.close();
 });
 
@@ -291,12 +296,21 @@ test("config defaults, overrides and a bad wait value", () => {
 
 /* ---------------------------------------------------------------- outcome */
 
-test("every non-approved status is unauthorized and says so", () => {
+test("every non-approved status opens with NOT AUTHORIZED and is still a successful call", () => {
   for (const status of ["rejected", "timed_out", "cancelled", "pending"] as const) {
     const outcome = describeOutcome(approval({ status }));
-    expect(outcome.isError).toBe(true);
+    // The text carries the verdict, because the model reads the front of a
+    // result most reliably; `isError` is not the channel for it.
+    expect(outcome.content[0]?.text.startsWith("NOT AUTHORIZED")).toBe(true);
+    expect(outcome.isError).toBe(false);
     expect(outcome.structuredContent).toMatchObject({ authorized: false });
     expect(outcome.content[0]?.text).toContain("Do NOT perform the action");
     expect(outcome.content[0]?.text).toContain("apr_7x2k");
   }
+});
+
+test("only a call that never got an answer is a tool error", () => {
+  // The whole rule in one place: a decision — any decision — is isError false.
+  expect(describeOutcome(approval({ status: "approved" })).isError).toBe(false);
+  expect(describeOutcome(approval({ status: "rejected" })).isError).toBe(false);
 });

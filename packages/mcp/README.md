@@ -101,14 +101,17 @@ would put the same action in front of a second human.
 
 ## What the agent gets back
 
-**The tool succeeds only when the action is authorized.** `APPROVED` is a
-normal result. Rejected, timed out, cancelled, still pending and "could not
-reach Quirna" all come back as tool errors telling the model not to proceed.
+**Anything that is not `APPROVED` opens with `NOT AUTHORIZED`**, followed by
+why, and by an explicit instruction not to perform the action. The structured
+result carries `authorized: true | false` for code that parses instead of
+reading.
 
-That is deliberate. A rejection is the product working, not a failure — but the
-failure that matters here is an agent reading a calm result and carrying on
-anyway. Quirna fails closed everywhere else too, and this is the same rule at
-the edge where a model decides what to do next.
+Asking and getting an answer is a successful tool call, whatever the answer
+was — a denial is the product working, not a failure. `isError` is reserved for
+the cases where the tool could not run at all and nothing was learned: Quirna
+unreachable, a key rejected, the call aborted. So an agent can tell "a human
+said no" from "the approval system is down", which are opposite situations, and
+nothing invites it to retry a denial into a second person's hands.
 
 ### When nobody answers
 
