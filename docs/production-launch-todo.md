@@ -317,7 +317,7 @@ trial mode (see above).
       "Divergence from ADR-0021".
 - [ ] **Off-site copy — still open, and dated.** Snapshots (once they exist)
       stay on the same VPS, which covers operator error but not losing the
-      host. Must land before the closed-beta cohort (ADR-0020) generates real
+      host. Must land before the closed-beta cohort (ADR-0031) generates real
       approvals. Destination: Cloudflare R2, encrypted with `age` first.
 - [ ] Coolify panel: create the scheduled task (`bun run scripts/backup.ts`,
       hourly) and add the `quirna-backups` volume at `/app/backups` on the

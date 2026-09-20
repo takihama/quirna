@@ -3,6 +3,10 @@
 ## Status
 
 accepted — 2026-09-12. **Supersedes [ADR-0005](./0005-gtm-strategy.md).**
+**Corregido por [ADR-0031](./0031-primeros-usuarios-beta-cerrada.md) — 2026-09-15:**
+self-serve sigue siendo la forma del producto, pero deja de ser el mecanismo de
+adquisición de los primeros usuarios, y el criterio de decisión de ICP ("30 orgs
+o 2026-12-31") se reemplaza por el de ADR-0031.
 
 ## Context
 
@@ -130,7 +134,7 @@ Detalles que importan al leer la salida:
 - El resumen imprime cuántas orgs tienen al menos una request real, que es el
   gatillo declarado arriba (30 orgs o 2026-12-31), no una métrica de vanidad.
 
-Lo que el script **no** contesta es el riesgo de negocio de ADR-0020 §5: si el
+Lo que el script **no** contesta es el riesgo de negocio de ADR-0031 §5: si el
 segmento que aparece son equipos corriendo agentes, 1-2 aprobadores con miles
 de requests nunca salen del Free y cobrar por Approver se rompe. Eso se ve
 cruzando `APPR 7d` bajo con `REQS` alto en la misma fila, y si aparece va a un

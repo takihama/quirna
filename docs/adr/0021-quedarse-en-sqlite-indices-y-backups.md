@@ -140,7 +140,7 @@ snapshot holds session and API-key hashes and the private signing keys in
 `platform_keys`.
 
 **Trigger: off-site backups stop being optional before the closed-beta cohort
-(ADR-0020) generates real approvals.** While the data is ours and seeded by
+(ADR-0031) generates real approvals.** While the data is ours and seeded by
 hand, losing it is an annoyance; with third-party signed decisions in it, it
 is the product. Intended destination: Cloudflare R2 (already on Cloudflare for
 the domain; free egress makes restoring cheap), 30-day lifecycle rule on the
