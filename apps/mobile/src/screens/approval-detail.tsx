@@ -261,7 +261,6 @@ export function ApprovalDetailScreen() {
             <HoldButton
               tone={t.bad}
               border="rgba(224,141,124,.55)"
-              fill="rgba(224,141,124,.18)"
               label={s.reject}
               holdingLabel={s.rejecting}
               verifyingLabel={s.verifying}
@@ -280,7 +279,6 @@ export function ApprovalDetailScreen() {
             <HoldButton
               tone={t.ok}
               border="rgba(127,191,158,.7)"
-              fill="rgba(127,191,158,.2)"
               background="rgba(127,191,158,.06)"
               label={s.approve}
               holdingLabel={s.approving}
