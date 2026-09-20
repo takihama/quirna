@@ -191,8 +191,15 @@ finish() {
 # packages/mcp/package.json and `SERVER_VERSION` in src/server.ts, merge, then
 # press Run workflow on *MCP*.
 #
-# Nothing here is written to .env on purpose. A deploy key and an npm token are
-# CI credentials; the only places they belong are GitHub's secret stores.
+# The order is deliberate: everything that can be checked is checked before the
+# one press that cannot be taken back. The mirror exists and has a branch, the
+# deploy key works, the package name is claimed, and npm already trusts the
+# workflow — only then is a release dispatched.
+#
+# Nothing here is written to .env on purpose, and nothing here creates an npm
+# token. The mirror ends up holding no npm credential at all: npm verifies
+# GitHub's signed claim instead. A token could not do this job anyway — npm no
+# longer lets one bypass 2FA for publishing.
 # ──────────────────────────────────────────────────────────────────────────
 
 TOTAL_STAGES=6
@@ -269,8 +276,35 @@ else
   else
     warn "couldn't create $MIRROR automatically."
     open_url "https://github.com/organizations/quirna/repositories/new"
-    step "Create a PUBLIC, EMPTY repo named quirna-mcp (no README, no licence)."
+    step "Create a PUBLIC repo named quirna-mcp."
     pause "Created it?"
+  fi
+fi
+
+# A repository with no commits has no branch, and `actions/checkout` cannot
+# check out a branch that does not exist: it runs `git ls-remote --exit-code
+# --symref <url> HEAD`, which exits 2 when there are no refs at all. The
+# release then fails on a step that reads like an SSH problem and is not one.
+#
+# This is what cost the first release attempt on 2026-09-20. The mirror was
+# created empty, exactly as this stage used to instruct, and the workflow could
+# not clone it.
+#
+# The seed commit is scaffolding: the first release rsyncs over it with
+# --delete. It exists so the mirror has a branch, and so a human who finds the
+# repo between now and then knows what it is.
+if gh api "repos/$MIRROR/commits" >/dev/null 2>&1; then
+  printf '  %s✓%s %s already has commits\n' "$GREEN" "$RESET" "$MIRROR"
+else
+  seed=$(printf '# @quirna/mcp\n\nOfficial Quirna MCP server. Synced from the Quirna monorepo; do not edit\nhere.\n\nSource: `packages/mcp`. Releases are cut with the *MCP* workflow there.\n' | base64 | tr -d '\n')
+  if gh api "repos/$MIRROR/contents/README.md" -X PUT \
+       -f message="chore: seed the mirror so checkout has a branch to find" \
+       -f content="$seed" >/dev/null 2>&1; then
+    printf '  %s✓%s seeded %s with an initial commit\n' "$GREEN" "$RESET" "$MIRROR"
+  else
+    warn "couldn't seed $MIRROR; the release will fail to check it out while it is empty"
+    step "Add any file to it on GitHub (a README is fine), then continue."
+    pause "Seeded it?"
   fi
 fi
 
@@ -329,42 +363,85 @@ note "the private key is now only in GitHub's secret store, nowhere on this mach
 fi
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
-stage "npm token (temporary)"
-say "npm only lets you configure trusted publishing on a package that already"
-say "exists — so the FIRST publish needs a token. Stage 6 deletes it."
+stage "The package has to exist first"
+say "npm can only trust a publisher for a package that already exists, and"
+say "the first publish cannot come from CI: npm no longer lets tokens bypass"
+say "2FA for publishing, and a runner has no way to answer an OTP prompt."
 say ""
-# Granular tokens live under the *user* who creates them, not the org, so the
-# page can't be opened without knowing who you are on npm.
-ask NPM_USER "Your npm username (not the org — the account you log in as):"
-if [[ -n "${NPM_USER:-}" ]]; then
-  open_url "https://www.npmjs.com/settings/$NPM_USER/tokens/new"
+say "So the first version is published by hand, by you, and it is a throwaway."
+say "@quirna/sdk went through this too — its 0.0.0 was published from a laptop."
+
+if npm view "@quirna/mcp" version >/dev/null 2>&1; then
+  printf '  %s✓%s @quirna/mcp already exists on npm, nothing to publish by hand\n' "$GREEN" "$RESET"
 else
-  open_url "https://www.npmjs.com/"
-  step "Click your avatar → Access Tokens → Generate New Token."
+  if ! npm whoami >/dev/null 2>&1; then
+    warn "npm says you are not logged in — a stale token in ~/.npmrc looks exactly like this"
+    step "Run 'npm login' in another terminal, then come back."
+    pause "Logged in?"
+  fi
+  if npm whoami >/dev/null 2>&1; then
+    printf '  %s✓%s npm authenticated as %s\n' "$GREEN" "$RESET" "$(npm whoami 2>/dev/null)"
+  else
+    warn "still not logged in; publishing the placeholder will fail with a 404 that means 403"
+  fi
+
+  placeholder="$(mktemp -d)"
+  cat >"$placeholder/package.json" <<JSON
+{
+  "name": "@quirna/mcp",
+  "version": "0.0.0",
+  "description": "Placeholder so the package exists and a trusted publisher can be configured. See 0.1.0 and later.",
+  "license": "MIT"
+}
+JSON
+  printf '# @quirna/mcp\n\nPlaceholder. The real package starts at 0.1.0.\n' >"$placeholder/README.md"
+
+  say ""
+  say "Publishing a 0.0.0 placeholder. npm will ask for your OTP."
+  if (cd "$placeholder" && npm publish --access public); then
+    printf '  %s✓%s @quirna/mcp@0.0.0 published\n' "$GREEN" "$RESET"
+    note "deprecate it later: npm deprecate @quirna/mcp@0.0.0 \"Placeholder. Use 0.1.0 or later.\""
+  else
+    warn "the placeholder did not publish; trusted publishing cannot be configured without it"
+    SKIPPED+=("publish the @quirna/mcp@0.0.0 placeholder by hand")
+  fi
+  rm -rf "$placeholder"
 fi
-step "Choose a Granular Access Token."
-step "Expiration: the shortest offered (7 days is plenty)."
-step "Packages and scopes: select the @quirna scope, permission Read and write."
-step "Create, then copy the token — npm shows it once."
-ask_secret NPM_TOKEN "Paste the npm token:"
-if [[ -z "${NPM_TOKEN:-}" ]]; then
-  warn "no token entered; stopping before the release would fail"
-  exit 1
-fi
-if printf '%s' "$NPM_TOKEN" | gh secret set NPM_TOKEN --repo "$MIRROR" >/dev/null 2>&1; then
-  WRITTEN_SECRET+=("NPM_TOKEN (on $MIRROR)")
-  printf '  %s✓%s stored as NPM_TOKEN on %s\n' "$GREEN" "$RESET" "$MIRROR"
-else
-  SKIPPED+=("NPM_TOKEN on $MIRROR")
-  warn "couldn't set it: gh secret set NPM_TOKEN --repo $MIRROR"
-  pause "Set it by hand now, then press Enter"
-fi
-unset NPM_TOKEN
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
+stage "Trusted publishing"
+say "This is what lets the mirror publish with no credential at all: npm"
+say "verifies GitHub's signed claim about which workflow is running."
+say ""
+open_url "https://www.npmjs.com/package/@quirna/mcp/access"
+step "Settings → Trusted publisher → GitHub Actions."
+step "Organization or user:  quirna"
+step "Repository:            quirna-mcp"
+step "Workflow filename:     publish.yml"
+step "Environment:           leave EMPTY (publish.yml declares none)"
+printf '\n'
+warn "Then tick 'Allow npm publish' under Allowed actions."
+note "Without it the publisher may only *stage* a release, and publish.yml runs"
+note "'npm publish' directly — so the release fails after everything else worked."
+pause "Configured it, with 'Allow npm publish' ticked?"
+
+# A token here is not just unnecessary, it is harmful: npm prefers it over the
+# OIDC claim and then fails the 2FA check that OIDC would not have faced.
+if gh secret list --repo "$MIRROR" 2>/dev/null | grep -q '^NPM_TOKEN'; then
+  warn "$MIRROR still has an NPM_TOKEN secret; npm would use it instead of OIDC and fail on 2FA"
+  if gh secret delete NPM_TOKEN --repo "$MIRROR" >/dev/null 2>&1; then
+    printf '  %s✓%s deleted it\n' "$GREEN" "$RESET"
+  else
+    SKIPPED+=("gh secret delete NPM_TOKEN --repo $MIRROR")
+  fi
+else
+  printf '  %s✓%s %s holds no npm credential, which is the point\n' "$GREEN" "$RESET" "$MIRROR"
+fi
+
+# ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Release"
 say "This runs the MCP workflow on main. It will:"
-step "run the release check (packs the tarball and boots the built server)"
+step "run the release check (builds as a fresh clone would, packs, boots the server)"
 step "copy packages/mcp into $MIRROR as a snapshot commit"
 step "tag it v$VERSION, which makes the mirror publish to npm"
 printf '\n'
@@ -394,40 +471,15 @@ say "The tag triggers publishing in the mirror, which is a separate run:"
 open_url "https://github.com/$MIRROR/actions"
 pause "Wait for it to go green, then press Enter"
 
+# npm answers 404 for a version it has accepted but not finished processing, so
+# a miss here is not yet a failure.
 if npm view "@quirna/mcp@$VERSION" version >/dev/null 2>&1; then
   printf '  %s✓%s @quirna/mcp@%s is live on npm\n' "$GREEN" "$RESET" "$VERSION"
 else
-  warn "npm doesn't show @quirna/mcp@$VERSION yet. Check the mirror's Actions tab before continuing."
-  pause "Press Enter once it's published"
+  warn "npm doesn't show @quirna/mcp@$VERSION yet — it can take a few minutes to appear."
+  note "if the mirror's run went green, it published; check again with:"
+  note "  npm view @quirna/mcp@$VERSION _npmUser    # expect GitHub Actions <npm-oidc-no-reply@github.com>"
 fi
-
-# ── 6 ─────────────────────────────────────────────────────────────────────
-stage "Trusted publishing, and removing the token"
-say "Now that the package exists, npm can verify GitHub directly and the"
-say "token becomes a liability with no job."
-open_url "https://www.npmjs.com/package/@quirna/mcp/access"
-step "Settings → Trusted publisher → GitHub Actions."
-step "Organization or user:  quirna"
-step "Repository:            quirna-mcp"
-step "Workflow filename:     publish.yml"
-step "Environment:           leave empty"
-pause "Configured it?"
-
-if gh secret delete NPM_TOKEN --repo "$MIRROR" >/dev/null 2>&1; then
-  printf '  %s✓%s deleted the NPM_TOKEN secret from %s\n' "$GREEN" "$RESET" "$MIRROR"
-else
-  SKIPPED+=("delete NPM_TOKEN from $MIRROR by hand")
-  warn "couldn't delete it: gh secret delete NPM_TOKEN --repo $MIRROR"
-fi
-
-if [[ -n "${NPM_USER:-}" ]]; then
-  open_url "https://www.npmjs.com/settings/$NPM_USER/tokens"
-else
-  open_url "https://www.npmjs.com/"
-  step "Avatar → Access Tokens."
-fi
-step "Revoke the token you created in stage 4. Deleting the secret is not revoking it."
-pause "Revoked?"
 
 say ""
 say "Done. From here on a release is three things:"
