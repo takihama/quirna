@@ -112,5 +112,7 @@ export type SessionRow = {
   user_id: string;
   device_id: string;
   token_hash: string;
+  created_at: string;
   expires_at: string;
+  last_used_at: string;
 };
