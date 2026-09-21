@@ -68,6 +68,19 @@ export class ApiError extends Error {
   }
 }
 
+let onUnauthorized: (() => void) | null = null;
+
+/**
+ * Called when the API rejects a token this phone actually sent — the session
+ * was signed out somewhere else, or the User was removed from the
+ * Organization. `AuthProvider` registers it and ends the local session there;
+ * without it a dead token left the inbox showing an error forever, with no way
+ * back to Sign in but the Settings screen.
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await auth.getToken();
   const response = await fetch(`${API_URL}${path}`, {
@@ -82,6 +95,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     error?: string;
   };
   if (!response.ok) {
+    // `/v1/auth/*` answers 401 to a wrong code or a spent enroll link, which
+    // says nothing about the session — only a rejected `authorization` header
+    // does.
+    if (response.status === 401 && token && !path.startsWith("/v1/auth/")) onUnauthorized?.();
     throw new ApiError(data.error ?? "Request failed", response.status);
   }
   return data;
