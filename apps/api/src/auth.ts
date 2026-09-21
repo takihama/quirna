@@ -1,6 +1,7 @@
 import { isUserRole, type UserRole } from "@quirna/shared";
 import { config } from "./config";
 import { type ApiKeyRow, db, type SessionRow, type SystemKeyRow, type UserRow } from "./db";
+import { MOBILE_PLATFORM } from "./devices";
 import { id, nowIso, randomToken, sha256Hex } from "./ids";
 import { log } from "./log";
 import { claimOwnershipIfUnowned, orgsForEmail } from "./orgs";
@@ -8,6 +9,19 @@ import { claimOwnershipIfUnowned, orgsForEmail } from "./orgs";
 /** A system may hold this many active keys at once, so a rotate can overlap
  * with the key it replaces instead of cutting over instantly. */
 export const MAX_ACTIVE_KEYS_PER_SYSTEM = 2;
+
+/**
+ * How long a session survives. For the phone the window slides — every
+ * authenticated request renews it — so a phone in regular use is never asked
+ * for the emailed OTP again, which is what product-shape.md promises ("OTP is
+ * not asked again until they sign out"), while a phone nobody has opened in a
+ * month falls out on its own. It used to be 30 days from the login for
+ * everyone, which meant every approver re-onboarded a month after signing in.
+ */
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The shortest gap between two renewals of the same session. */
+export const SESSION_TOUCH_MS = 60 * 60 * 1000;
 
 export type AuthedOrg = { orgId: string; apiKeyId: string; keyId: string };
 export type AuthedUser = {
@@ -49,15 +63,40 @@ export function requireSession(req: Request): AuthedUser | null {
   if (!token) return null;
   const row = db
     .query(
-      `SELECT id, user_id, device_id, token_hash, expires_at FROM sessions WHERE token_hash = ?`,
+      `SELECT s.id, s.user_id, s.device_id, s.token_hash, s.created_at, s.expires_at,
+              s.last_used_at, COALESCE(d.platform, '') AS platform
+       FROM sessions s LEFT JOIN devices d ON d.id = s.device_id
+       WHERE s.token_hash = ?`,
     )
-    .get(sha256Hex(token)) as SessionRow | undefined;
+    .get(sha256Hex(token)) as (SessionRow & { platform: string }) | undefined;
   if (!row || row.expires_at < nowIso()) return null;
   const user = db
     .query(`SELECT id, org_id, email, name, role, created_at FROM users WHERE id = ?`)
     .get(row.user_id) as UserRow | undefined;
   if (!user) return null;
+  // Only an approval device's session slides. The Console keeps its token in
+  // `localStorage`, where a session that renews itself for as long as someone
+  // keeps visiting is a token on a browser profile that never dies; the phone
+  // is the device this product asks people to trust, and it is behind a
+  // passcode.
+  if (row.platform === MOBILE_PLATFORM) touchSession(row);
   return { user, deviceId: row.device_id, sessionId: row.id };
+}
+
+/**
+ * Slide the session's window forward, at most once per SESSION_TOUCH_MS. The
+ * phone polls the inbox every 4 seconds; renewing on each poll would be one
+ * write per approver per 4 seconds for nothing — an hour's resolution keeps
+ * the window open and is enough to tell a live device from an abandoned one.
+ */
+function touchSession(row: SessionRow, now: Date = new Date()): void {
+  const last = Date.parse(row.last_used_at || row.created_at);
+  if (Number.isFinite(last) && now.getTime() - last < SESSION_TOUCH_MS) return;
+  db.query(`UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?`).run(
+    now.toISOString(),
+    new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
+    row.id,
+  );
 }
 
 export type SystemInput = {
@@ -472,11 +511,12 @@ export async function requestOtpLogin(
 
 export function createSession(userId: string, deviceId: string): string {
   const token = randomToken(32);
-  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const now = nowIso();
+  const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
   db.query(
-    `INSERT INTO sessions (id, user_id, device_id, token_hash, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id("ses"), userId, deviceId, sha256Hex(token), nowIso(), expires);
+    `INSERT INTO sessions (id, user_id, device_id, token_hash, created_at, expires_at, last_used_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id("ses"), userId, deviceId, sha256Hex(token), now, expires, now);
   return token;
 }
 

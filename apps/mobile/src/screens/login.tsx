@@ -135,6 +135,16 @@ export function LoginScreen() {
   }
 
   const valid = step === "email" ? email.includes("@") : code.trim().length === 6;
+  // Why they are here, when they did not come here on purpose: an ended
+  // session or one this phone could not read. A live hint always wins — by
+  // then they are mid sign-in and the reason is history.
+  const message =
+    hint ??
+    (session.notice === "expired"
+      ? s.sessionEnded
+      : session.notice === "unreadable"
+        ? s.sessionUnreadable
+        : null);
 
   return (
     <View
@@ -215,7 +225,9 @@ export function LoginScreen() {
               maxLength={6}
             />
           ) : null}
-          {hint ? <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{hint}</Text> : null}
+          {message ? (
+            <Text style={[sans(400, 13, 1.45), { color: t.ink(0.5) }]}>{message}</Text>
+          ) : null}
           {error ? (
             <Text selectable style={[sans(500, 13, 1.4), { color: t.bad }]}>
               {error}

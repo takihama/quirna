@@ -166,6 +166,12 @@ request arrives through an authenticated org API key.
   but the passcode is the biometric fallback and needs a way to be rotated.
 - **Error and empty states** (network errors, “No decisions yet”) use canvas
   typography but are not drawn on the canvas.
+- **A reason line on Sign in** (`sessionEnded` / `sessionUnreadable`). The
+  canvas draws Sign in as a first run, but the screen is also where a phone
+  lands when the API rejects its token or when this device could not read the
+  session it had stored. Being asked for an emailed code with no explanation is
+  the part users report as a bug; the line sits where the code hint goes and a
+  live hint wins over it. See the auth bullets in `product-shape.md`.
 - The iOS status-bar mock, home indicator and “jump” buttons on the canvas are
   prototype chrome, not app UI.
 - **Activity "Awaiting" state.** On a multi-approval request, once you cast

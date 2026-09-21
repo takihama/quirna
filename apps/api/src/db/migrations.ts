@@ -579,6 +579,17 @@ WHERE owner_user_id = '';
       );
     },
   },
+  {
+    // When a session was last used, so its 30 days run from the last request
+    // instead of from the login (ZUR-76). Without it every phone had to redo
+    // the emailed OTP a month after signing in, which product-shape.md says
+    // never happens until sign out. Old rows start from their creation.
+    id: "024_session_last_used",
+    up(database) {
+      addColumn(database, "sessions", "last_used_at", "TEXT NOT NULL DEFAULT ''");
+      database.exec(`UPDATE sessions SET last_used_at = created_at WHERE last_used_at = ''`);
+    },
+  },
 ];
 
 export function migrate(database: Database): void {

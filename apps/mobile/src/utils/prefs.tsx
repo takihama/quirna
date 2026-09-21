@@ -1,4 +1,3 @@
-import * as SecureStore from "expo-secure-store";
 import {
   createContext,
   type ReactNode,
@@ -11,6 +10,7 @@ import {
 import { useColorScheme } from "react-native";
 import { LANGUAGES, type Language, LOCALES, STRINGS, type Strings } from "@/i18n/strings";
 import { buildTokens, type Scheme, type Tokens } from "@/theme/tokens";
+import { readSecure, writeSecure } from "./secure-store";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -49,11 +49,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const [storedTheme, storedLang] = await Promise.all([
-          SecureStore.getItemAsync(THEME_KEY),
-          SecureStore.getItemAsync(LANG_KEY),
+          readSecure(THEME_KEY),
+          readSecure(LANG_KEY),
         ]);
-        if (isTheme(storedTheme)) setThemeState(storedTheme);
-        if (isLang(storedLang)) setLangState(storedLang);
+        if (storedTheme.ok && isTheme(storedTheme.value)) setThemeState(storedTheme.value);
+        if (storedLang.ok && isLang(storedLang.value)) setLangState(storedLang.value);
       } finally {
         setReady(true);
       }
@@ -62,12 +62,12 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback((next: ThemePref) => {
     setThemeState(next);
-    void SecureStore.setItemAsync(THEME_KEY, next);
+    void writeSecure(THEME_KEY, next);
   }, []);
 
   const setLang = useCallback((next: Language) => {
     setLangState(next);
-    void SecureStore.setItemAsync(LANG_KEY, next);
+    void writeSecure(LANG_KEY, next);
   }, []);
 
   const scheme: Scheme = theme === "system" ? (system === "dark" ? "dark" : "light") : theme;

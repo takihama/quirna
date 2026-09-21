@@ -89,6 +89,8 @@ const en = {
   couldNotSend: "Could not send code",
   couldNotVerify: "Could not verify code",
   couldNotOpenLink: "Could not open enroll link",
+  sessionEnded: "Your session ended. Sign in again.",
+  sessionUnreadable: "This phone could not read your saved session. Sign in again.",
 
   // Passcode setup / change
   createPasscode: "Create a passcode",
@@ -183,6 +185,8 @@ const es: Strings = {
   couldNotSend: "No se pudo enviar el código",
   couldNotVerify: "No se pudo verificar el código",
   couldNotOpenLink: "No se pudo abrir el enlace de enrolamiento",
+  sessionEnded: "Tu sesión terminó. Volvé a entrar.",
+  sessionUnreadable: "Este teléfono no pudo leer la sesión guardada. Volvé a entrar.",
 
   createPasscode: "Creá un código",
   confirmPasscode: "Confirmá el código",
@@ -274,6 +278,8 @@ const pt: Strings = {
   couldNotSend: "Não foi possível enviar o código",
   couldNotVerify: "Não foi possível verificar o código",
   couldNotOpenLink: "Não foi possível abrir o link de registro",
+  sessionEnded: "Sua sessão terminou. Entre novamente.",
+  sessionUnreadable: "Este telefone não conseguiu ler a sessão salva. Entre novamente.",
 
   createPasscode: "Crie um código",
   confirmPasscode: "Confirme o código",
