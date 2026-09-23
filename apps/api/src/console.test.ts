@@ -3,7 +3,14 @@
  * the API: quorum paths, conditions, environments, roles, systems, settings.
  */
 import { afterEach, expect, test } from "bun:test";
-import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
+import {
+  addMember,
+  createGroup,
+  createOrg,
+  groupsOf,
+  setDefaultPolicy,
+  upsertKindPolicy,
+} from "./admin";
 import { handle } from "./app";
 import { activityFor, applyDecision, createApproval, inboxFor } from "./approvals";
 import { createInvite } from "./auth";
@@ -678,4 +685,114 @@ test("approval device: a row from before platforms counts as a phone if it has a
   const res = await handle(new Request("http://quirna.test/v1/dashboard/overview", { headers }));
   const data = (await res.json()) as { users: { device: { label: string; state: string } }[] };
   expect(data.users[0]!.device).toEqual({ label: "Enrolled", state: "enrolled" });
+});
+
+/**
+ * Nomination is by Group alone, and the org default Policy names a Group like
+ * any other. So the console must never produce a decider who belongs to no
+ * Group: nothing would ever page them, not even the default Policy.
+ */
+test("people: inviting without picking a group lands the decider in the default policy's group", async () => {
+  const org = createOrg("Seeded");
+  const fallback = createGroup(org.id, "Default");
+  setDefaultPolicy(org.id, fallback.id, 1, false, 600);
+  createInvite(org.id, "admin@s.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@s.test");
+
+  const invited = await handle(
+    new Request("http://quirna.test/v1/dashboard/invites", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email: "nina@s.test", role: "admin" }),
+    }),
+  );
+  expect(invited.status).toBe(200);
+  const { userId } = (await invited.json()) as { userId: string };
+
+  const created = createApproval(org.id, {
+    kind: "deploy",
+    identifiers: {},
+    message: "Ship it",
+    requester_id: "agent@s.test",
+  });
+  if ("error" in created) throw new Error(created.error);
+  const nina = user(userId, org.id, "nina@s.test", "admin");
+  expect(inboxFor(nina).map((a) => a.id)).toEqual([created.approval.id]);
+});
+
+test("people: a viewer invited without a group stays out of every group", async () => {
+  const org = createOrg("Seeded viewers");
+  const fallback = createGroup(org.id, "Default");
+  setDefaultPolicy(org.id, fallback.id, 1, false, 600);
+  createInvite(org.id, "admin@v.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@v.test");
+
+  const invited = await handle(
+    new Request("http://quirna.test/v1/dashboard/invites", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email: "vera@v.test", role: "viewer" }),
+    }),
+  );
+  const { userId } = (await invited.json()) as { userId: string };
+  expect(groupsOf(org.id, userId)).toEqual([]);
+
+  // Promoting them into a deciding role puts them where the default Policy pages.
+  const promoted = await handle(
+    new Request(`http://quirna.test/v1/dashboard/users/${userId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ role: "approver" }),
+    }),
+  );
+  expect(promoted.status).toBe(200);
+  expect(groupsOf(org.id, userId)).toEqual([fallback.id]);
+});
+
+test("people: a decider cannot be left in no group", async () => {
+  const org = createOrg("No orphans");
+  const fallback = createGroup(org.id, "Default");
+  setDefaultPolicy(org.id, fallback.id, 1, false, 600);
+  createInvite(org.id, "admin@o.test", { role: "admin" });
+  const headers = await adminSession(org.id, "admin@o.test");
+
+  const invited = await handle(
+    new Request("http://quirna.test/v1/dashboard/invites", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email: "omar@o.test", role: "approver" }),
+    }),
+  );
+  const { userId } = (await invited.json()) as { userId: string };
+
+  const emptied = await handle(
+    new Request(`http://quirna.test/v1/dashboard/users/${userId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ group_ids: [] }),
+    }),
+  );
+  expect(emptied.status).toBe(409);
+  expect(groupsOf(org.id, userId)).toEqual([fallback.id]);
+
+  // The legacy single-group field clears the same way, and is refused too.
+  const cleared = await handle(
+    new Request(`http://quirna.test/v1/dashboard/users/${userId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ group_id: "" }),
+    }),
+  );
+  expect(cleared.status).toBe(409);
+
+  // Someone who can no longer decide may be: role first, then the groups.
+  const demoted = await handle(
+    new Request(`http://quirna.test/v1/dashboard/users/${userId}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ role: "viewer", group_ids: [] }),
+    }),
+  );
+  expect(demoted.status).toBe(200);
+  expect(groupsOf(org.id, userId)).toEqual([]);
 });
