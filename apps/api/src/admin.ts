@@ -148,6 +148,28 @@ export function createGroup(orgId: string, name: string, purpose = ""): GroupRow
   return group;
 }
 
+/**
+ * The Groups this user belongs to in this org.
+ *
+ * Nomination runs through Groups and only through Groups: push
+ * (`pushTargets`), the phone's inbox and Activity (`isEligible`,
+ * `activityFor`) all filter on `group_memberships`, and the org default
+ * Policy names a Group like every other Policy does. So a User with a
+ * deciding role and no Group is nominated by nothing and is never paged —
+ * which is why the console refuses to leave one that way.
+ */
+export function groupsOf(orgId: string, userId: string): string[] {
+  return (
+    db
+      .query(
+        `SELECT m.group_id FROM group_memberships m
+         JOIN groups g ON g.id = m.group_id
+         WHERE m.user_id = ? AND g.org_id = ?`,
+      )
+      .all(userId, orgId) as { group_id: string }[]
+  ).map((row) => row.group_id);
+}
+
 /** Replace a user's group set (the console's multi-group picker). */
 export function setUserGroups(orgId: string, userId: string, groupIds: string[]): void {
   db.query(
@@ -195,15 +217,6 @@ export function addMember(groupId: string, userId: string): void {
     groupId,
     userId,
   );
-}
-
-export function setUserGroup(orgId: string, userId: string, groupId: string | null): void {
-  db.query(
-    `DELETE FROM group_memberships
-     WHERE user_id = ?
-       AND group_id IN (SELECT id FROM groups WHERE org_id = ?)`,
-  ).run(userId, orgId);
-  if (groupId) addMember(groupId, userId);
 }
 
 export function deleteUser(
