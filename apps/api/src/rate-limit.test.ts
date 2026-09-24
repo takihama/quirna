@@ -1,5 +1,6 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 import { checkRateLimit, resetRateLimits } from "./rate-limit";
+import { resetDb } from "./test-support";
 
 beforeEach(() => {
   resetRateLimits();
@@ -113,4 +114,16 @@ test("a new window logs again — the flag rides on the window, not the key", as
     capture.restore();
   }
   expect(capture.lines).toHaveLength(2);
+});
+
+test("resetDb clears the windows too, so one test cannot throttle the next", () => {
+  // The limiter is a process-wide Map and `bun test` shares one process
+  // between files, so a suite that only emptied tables counted every sign-in
+  // it ever made against one 20-request window. The 21st got a 429 and the
+  // test after it failed on a 401 that named nothing. Every test file already
+  // calls resetDb; that is why the reset belongs there.
+  expect(checkRateLimit("suite", "anonymous", 1, 60_000).allowed).toBe(true);
+  expect(checkRateLimit("suite", "anonymous", 1, 60_000).allowed).toBe(false);
+  resetDb();
+  expect(checkRateLimit("suite", "anonymous", 1, 60_000).allowed).toBe(true);
 });
