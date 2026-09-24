@@ -32,6 +32,9 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 // Root-relative stylesheet and script references in served HTML.
 const ASSET_REF = /\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g;
 
+/** A URL whose last segment carries an extension: it asks for a file, not a page. */
+const LOOKS_LIKE_A_FILE = /\.[a-z0-9]+$/i;
+
 /** Short content hash of a file, or null when it does not exist. */
 async function versionOf(path: string): Promise<string | null> {
   const file = Bun.file(path);
@@ -112,10 +115,20 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
       }
       return new Response(file, { headers: assetHeaders });
     }
+    if (LOOKS_LIKE_A_FILE.test(url.pathname)) {
+      // A path that names a file and has none is a miss, not the home page.
+      // Answering index.html to /favicon.ico is a broken image to every
+      // crawler that asks for one, and to /robots.txt a robots file made of
+      // HTML. Google drew a generic globe next to quirna.com for it.
+      return new Response("Not found", {
+        status: 404,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" },
+      });
+    }
     // Clean URLs for standalone pages: /terms serves terms.html. Served as-is,
     // without the injected head — those pages are plain documents.
     const page = Bun.file(`${target}.html`);
-    if (!/\.[a-z0-9]+$/i.test(url.pathname) && (await page.exists())) {
+    if (await page.exists()) {
       return new Response(await versionAssetRefs(await page.text(), root), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
       });

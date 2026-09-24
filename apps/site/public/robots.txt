@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://quirna.com/sitemap.xml
