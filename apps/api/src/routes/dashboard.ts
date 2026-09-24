@@ -3,6 +3,7 @@ import {
   addAllowlist,
   addMember,
   createGroup,
+  defaultPolicyGroupId,
   deleteGroup,
   deleteKindPolicy,
   deleteUser,
@@ -12,13 +13,13 @@ import {
   findKindPolicyByKind,
   findUser,
   findUserByEmail,
+  groupsOf,
   hasDefaultPolicy,
   listAllowlist,
   listKindPolicies,
   removeAllowlist,
   renameGroup,
   setDefaultPolicy,
-  setUserGroup,
   setUserGroups,
   updateKindPolicy,
   updateUserName,
@@ -403,6 +404,7 @@ async function inviteRoute({ orgId, body, str }: DashboardContext): Promise<Resp
   const groupIds = groupIdsFrom(orgId, body);
   if ("error" in groupIds) return error(groupIds.error, 404);
   if (groupIds.ids.length) setUserGroups(orgId, result.userId, groupIds.ids);
+  else seedDefaultGroup(orgId, result.userId, role);
   void syncSeats(orgId);
   try {
     const enroll = await deliverEnrollLink(result.userId, email);
@@ -440,21 +442,20 @@ function patchUser(
   if (body.role !== undefined) {
     const changed = updateUserRole(orgId, userId, body.role, session.user.id);
     if ("error" in changed) return error(changed.error, changed.status);
+    // Promoted into a deciding role with no Group, they would hear nothing.
+    if (body.group_ids === undefined && body.group_id === undefined) {
+      seedDefaultGroup(orgId, userId, str("role"));
+    }
     void syncSeats(orgId);
   }
-  if (body.group_ids !== undefined) {
+  if (body.group_ids !== undefined || body.group_id !== undefined) {
     const groupIds = groupIdsFrom(orgId, body);
     if ("error" in groupIds) return error(groupIds.error, 404);
-    setUserGroups(orgId, userId, groupIds.ids);
-  } else if (body.group_id !== undefined) {
-    const requested = str("group_id");
-    if (!requested) {
-      setUserGroup(orgId, userId, null);
-    } else {
-      const group = findGroup(orgId, requested);
-      if (!group) return error("group not found", 404);
-      setUserGroup(orgId, userId, group.id);
+    const user = findUser(orgId, userId);
+    if (!groupIds.ids.length && user && canApprove(user.role)) {
+      return error("someone who can decide must be in at least one group", 409);
     }
+    setUserGroups(orgId, userId, groupIds.ids);
   }
   return json({ ok: true });
 }
@@ -660,6 +661,20 @@ function conditionFrom(body: Record<string, unknown>) {
     op: conditionOpOf(nested.op ?? body.condition_op),
     value: String(nested.value ?? body.condition_value ?? ""),
   };
+}
+
+/**
+ * Put a new or newly promoted decider into the org default Policy's Group
+ * when the console named none. Nomination is by Group alone (`groupsOf`), so
+ * the alternative is someone who looks like an approver in the console and is
+ * never paged by anything, not even the default Policy. Roles that cannot
+ * decide are left out of it, and an existing Group set is never touched.
+ */
+function seedDefaultGroup(orgId: string, userId: string, role: string): void {
+  if (!canApprove(role)) return;
+  if (groupsOf(orgId, userId).length) return;
+  const groupId = defaultPolicyGroupId(orgId);
+  if (groupId) addMember(groupId, userId);
 }
 
 function groupIdsFrom(
