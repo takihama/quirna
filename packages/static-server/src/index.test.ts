@@ -36,7 +36,7 @@ afterAll(() => {
 const get = (path: string) => handler(new Request(`http://site.test${path}`));
 
 test("serves index.html with the injected head on / and unknown paths", async () => {
-  for (const path of ["/", "/index.html", "/policies", "/nested/route", "/terms.js"]) {
+  for (const path of ["/", "/index.html", "/policies", "/nested/route"]) {
     const res = await get(path);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
@@ -45,6 +45,19 @@ test("serves index.html with the injected head on / and unknown paths", async ()
     expect(html).toContain('window.QUIRNA_API_URL = "http://api.test";');
     expect(html).toContain("</head>");
   }
+});
+
+test("a missing path that names a file is a 404, not the home page", async () => {
+  // index.html answered here for a while. To a crawler that made /favicon.ico
+  // a broken image and /robots.txt a robots file written in HTML, and Google
+  // drew a generic globe next to quirna.com.
+  for (const path of ["/favicon.ico", "/robots.txt", "/sitemap.xml", "/terms.js"]) {
+    const res = await get(path);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+  }
+  // A route without an extension is still the single-page fallback.
+  expect((await get("/pricing")).status).toBe(200);
 });
 
 test("serves files under root with the asset cache header", async () => {
@@ -63,7 +76,10 @@ test("without cacheAssetsSeconds an asset is no-cache, never header-less", async
   expect(res.headers.get("cache-control")).toBe("no-cache");
 });
 
-test("a path that escapes root falls back to index instead of the file", async () => {
+test("a path that escapes root never reaches the file", async () => {
+  // Some of these the URL itself normalizes back under root, where they are
+  // an ordinary miss (404); the encoded ones never resolve at all and get the
+  // index. What matters in both cases is that the file is not served.
   for (const path of [
     "/../quirna-static-secret.txt",
     "/..%2Fquirna-static-secret.txt",
@@ -72,7 +88,6 @@ test("a path that escapes root falls back to index instead of the file", async (
   ]) {
     const res = await get(path);
     expect(await res.text()).not.toContain("secret");
-    expect(res.headers.get("content-type")).toContain("text/html");
   }
 });
 

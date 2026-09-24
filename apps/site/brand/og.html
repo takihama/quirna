@@ -1,0 +1,179 @@
+<!doctype html>
+<!--
+  Source of apps/site/public/og.png — the card Google, Slack, WhatsApp and
+  LinkedIn show for a quirna.com link. Every value is the site's own: the
+  palette and type of styles.css, the header lockup, the hero headline and the
+  "1 of 2" motif. Re-render it with scripts/build-brand-assets.sh; nothing
+  reads this file at runtime, so it lives outside public/.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #0b0d12;
+        --ink: #e8eaf0;
+        --dim: rgba(232, 234, 240, 0.6);
+        --amber: #e0a33e;
+        --line: rgba(232, 234, 240, 0.16);
+        --sans: "Instrument Sans", system-ui, sans-serif;
+        --mono: "JetBrains Mono", ui-monospace, monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 1200px;
+        height: 630px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+        position: relative;
+      }
+      /* The hero's halo, pushed behind the signature count. */
+      .halo {
+        position: absolute;
+        right: -180px;
+        top: 50%;
+        width: 760px;
+        height: 760px;
+        transform: translateY(-50%);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(224, 163, 62, 0.16) 0%, rgba(0, 0, 0, 0) 62%);
+      }
+      .frame {
+        position: relative;
+        height: 100%;
+        padding: 64px 72px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .mark i {
+        display: block;
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        border: 2.8px solid var(--paper);
+      }
+      .brand b {
+        font: 600 26px / 1 var(--sans);
+        letter-spacing: -0.01em;
+      }
+      .body {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 56px;
+      }
+      h1 {
+        font: 600 74px / 1.04 var(--sans);
+        letter-spacing: -0.035em;
+        max-width: 760px;
+        text-wrap: balance;
+      }
+      .sub {
+        margin-top: 30px;
+        font: 400 19px / 1.6 var(--mono);
+        color: var(--dim);
+        max-width: 620px;
+      }
+      /* The hero's side rail: the request still waiting on one signature. */
+      .count {
+        flex: none;
+        text-align: right;
+        padding-bottom: 8px;
+      }
+      .pending {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-bottom: 22px;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--amber);
+        box-shadow: 0 0 18px rgba(224, 163, 62, 0.9);
+      }
+      .label {
+        font: 400 13px / 1 var(--mono);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+      .n {
+        font: 500 78px / 1 var(--mono);
+        letter-spacing: -0.02em;
+      }
+      .n .amber {
+        color: var(--amber);
+      }
+      .n .dim {
+        color: var(--dim);
+      }
+      .n-sub {
+        margin-top: 14px;
+        font: 400 14px / 1.6 var(--mono);
+        color: var(--dim);
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        padding-top: 26px;
+        font: 400 15px / 1 var(--mono);
+        color: var(--dim);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="halo"></div>
+    <div class="frame">
+      <div class="brand"><span class="mark"><i></i></span><b>Quirna</b></div>
+
+      <div class="body">
+        <div>
+          <h1>Put a person in front of anything that matters.</h1>
+          <p class="sub">Your system asks before it acts. The right people sign on their own phones.</p>
+        </div>
+        <div class="count">
+          <div class="pending"><span class="dot"></span><span class="label">waiting</span></div>
+          <div class="n"><span class="amber">1</span><span class="dim"> of </span>2</div>
+          <div class="n-sub">signatures<br />one still missing</div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>quirna.com</span>
+        <span>Nothing moves until someone says yes.</span>
+      </div>
+    </div>
+  </body>
+</html>

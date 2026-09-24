@@ -110,6 +110,38 @@ browser origins alongside `QUIRNA_DASHBOARD_ORIGINS`.
 The canvas draws a single paper/ink palette and no switch. The site does not
 read `prefers-color-scheme`; the Console and the phone keep theirs.
 
+### 5. The link has a face: one share card, and real icons (2026-09-23)
+
+The canvas draws the page, not what the link looks like anywhere else. Nothing
+had been decided about it, so nothing existed: no `og:image`, no
+`twitter:card`, no canonical URL, and the only icon was an SVG. Google's result
+for quirna.com showed a generic globe and no picture, and so did every link
+pasted into Slack, WhatsApp or LinkedIn — the exact places the first users get
+the link (ADR-0031).
+
+Two sources, both in this repo, both re-rendered by
+`scripts/build-brand-assets.sh`:
+
+- `apps/site/brand/og.html` → `public/og.png` (1200x630). It is built from the
+  site's own values — the palette and type of `styles.css`, the header
+  lockup, the hero headline and the "1 of 2" motif — and rendered by headless
+  Chrome, so the card and the page cannot drift into two different brands. The
+  footer carries the motto, `quirna.com` the domain.
+- `public/favicon.svg` → `favicon.ico` (16/32/48), `favicon-96.png`,
+  `apple-touch-icon.png`. The mark itself is untouched: only rasters were
+  missing. Google asks for a square favicon at a multiple of 48px and fetches
+  `/favicon.ico` from the root whatever the page declares.
+
+The three pages each carry their own `og:url`/`canonical` and their own title
+and description; they share the one card image. Image URLs are absolute
+(`https://quirna.com/og.png`) because a scraper resolves them against nothing.
+
+This also forced the static server to stop answering `index.html` for a path
+that names a file (`packages/static-server`): `/favicon.ico` returning 200
+with HTML is a broken image to a crawler, and `/robots.txt` a robots file
+written in HTML. Both are real files now, along with `sitemap.xml`, and
+anything else with an extension gets a 404.
+
 ## Deliberate deviations from the canvas
 
 - The header nav is rendered (revised 2026-09-20). The first canvas computed a
