@@ -5,6 +5,9 @@
 accepted — 2026-09-15. **Complementa y corrige el mecanismo de
 [ADR-0013](./0013-gtm-self-serve-sin-icp.md)**: self-serve sigue siendo la forma
 del producto, deja de ser la forma de conseguir los primeros usuarios.
+**Enmendado por [ADR-0032](./0032-presencia-publica-afuera.md)** (2026-09-25):
+se termina el stealth, lo público apunta afuera de Argentina, y el frente
+presencial en Buenos Aires del segmento B queda sin efecto. El resto sigue en pie.
 
 ## Context
 
