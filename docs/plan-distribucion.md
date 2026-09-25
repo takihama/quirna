@@ -72,8 +72,9 @@ Tres frentes, con canales distintos porque los compradores no comparten lugar:
 
 - **Agentes** → X, respondiendo en los hilos de *agent authorization* e
   incidentes. Nunca DM frío de entrada.
-- **Ops, finanzas y fintech** → LinkedIn, red local, presencial. No están en X;
-  el barrido lo confirmó.
+- **Ops, finanzas y fintech** → LinkedIn y cold email, fuera de Argentina
+  ([ADR-0032](./adr/0032-presencia-publica-afuera.md)). No están en X; el
+  barrido lo confirmó.
 - **DevOps/SRE** → comunidades donde ya se lee (Discords de frameworks, subs de
   SRE). Se lee y se responde; no se postea producto.
 
@@ -119,6 +120,11 @@ no conocemos.
 
 Meses 3-6. Para un producto de evidencia, la distribución **es** la confianza.
 
+La parte de contenido de esta capa se adelantó: desde el 2026-09-25 `@getquirna`
+publica en X, en inglés y para una audiencia fuera de Argentina
+([ADR-0032](./adr/0032-presencia-publica-afuera.md)). Los partners y la
+especificación del formato de evidencia siguen esperando su disparador.
+
 - **El formato de evidencia y su verificador, públicos.** Ya están diseñados
   para eso: firma Ed25519, `kid` por registro, JWKS abierto, manifiesto de
   completitud, y un script que corre sin nuestro paquete
@@ -142,7 +148,8 @@ citable, aunque sea anónimo.
 
 ### Capa 4 — Amplificación pública. Una sola vez, y bien
 
-Mes 5 en adelante, cuando se sale de stealth.
+Mes 5 en adelante. Ya no hay stealth del que salir (ADR-0032): esta capa es el
+lanzamiento puntual, no el primer contacto público.
 
 Product Hunt y Show HN siguen pospuestos por la razón de siempre: sin audiencia
 propia, el algoritmo entierra el lanzamiento y el canal no se puede repetir. El
