@@ -230,6 +230,17 @@ export const actions = {
   "row-delete"(arg) {
     deleteRow(arg);
   },
+  async "beta-request"(arg) {
+    await withBusy(async () => {
+      const { beta_requested } = await api("/v1/dashboard/beta-access", {
+        method: "POST",
+        body: JSON.stringify({ platform: arg }),
+      });
+      if (store.overview?.me) store.overview.me.beta_requested = beta_requested;
+      renderSidebar();
+      flash("Requested — we'll email you the invite");
+    });
+  },
   async "row-reenroll"(arg) {
     store.rowMenu = null;
     renderContent();

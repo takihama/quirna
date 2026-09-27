@@ -244,9 +244,18 @@ input {
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid rgba(var(--ink-rgb), 0.14);
-  opacity: 0.55;
-  cursor: not-allowed;
   color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.store-btn:hover {
+  border-color: rgba(var(--ink-rgb), 0.3);
+}
+
+.store-btn.is-requested {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .store-text {

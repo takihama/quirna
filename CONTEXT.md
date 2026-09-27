@@ -57,7 +57,7 @@ The public marketing page at quirna.com (`apps/site`): the product story, the wa
 _Avoid_: Landing (informal only), homepage, website
 
 **Waitlist**:
-A prospect's name, email and company left to be contacted for early access (`POST /v1/waitlist`). Not a User and not scoped to any Organization. The Site no longer has a form for it (ADR-0022); the endpoint remains.
+A prospect's name, email and company left to be contacted for early access (`POST /v1/waitlist`). Not a User and not scoped to any Organization. The Site no longer has a form for it (ADR-0022); the endpoint remains. The Console's "Request beta access" buttons write the same table for a signed-in User, email taken from the session, `source` = `console:ios`, `console:android` or `console:ios+android` (ADR-0033).
 _Avoid_: Lead, signup (that is creating an Organization), subscriber
 
 **System**:

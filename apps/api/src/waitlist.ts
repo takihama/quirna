@@ -1,6 +1,7 @@
-// Early-access waitlist behind the public site's "Count me in" form
-// (apps/site). Prospects, not Users: no org, no session, no OTP. See
-// docs/adr/0008-public-site.md.
+// Early-access waitlist. Two doors into one table: the public site's form
+// (apps/site; prospects, no session — ADR-0008) and the Console's "Request
+// beta access" buttons (signed-in Users asking for the TestFlight / Play
+// build — ADR-0033).
 
 import { config } from "./config";
 import { db } from "./db";
@@ -88,6 +89,55 @@ export function joinWaitlist(
   return { ok: true, entry, created: true };
 }
 
+/** The phones the Console's "Request beta access" buttons ask for. */
+export const BETA_PLATFORMS = ["ios", "android"] as const;
+export type BetaPlatform = (typeof BETA_PLATFORMS)[number];
+
+const CONSOLE_SOURCE = "console:";
+
+/** Platforms a Console request row asked for; empty for a site signup. */
+function platformsOf(source: string): BetaPlatform[] {
+  if (!source.startsWith(CONSOLE_SOURCE)) return [];
+  return source
+    .slice(CONSOLE_SOURCE.length)
+    .split("+")
+    .filter((p): p is BetaPlatform => (BETA_PLATFORMS as readonly string[]).includes(p));
+}
+
+/**
+ * A signed-in User asking for the beta build of one app (TestFlight or Play
+ * closed testing). Same `waitlist` row as the site form, but the email comes
+ * from the session, never the body, so nobody can sign up someone else. The
+ * platforms accumulate in `source` ("console:ios+android") so asking for the
+ * second app does not forget the first.
+ */
+export function requestBetaAccess(
+  user: { email: string; name?: string },
+  orgName: string,
+  platform: BetaPlatform,
+): { entry: WaitlistRow; isNew: boolean; platforms: BetaPlatform[] } {
+  const before = betaRequestsFor(user.email);
+  const platforms = BETA_PLATFORMS.filter((p) => p === platform || before.includes(p));
+  const result = joinWaitlist({
+    email: user.email,
+    name: user.name,
+    company: orgName,
+    source: CONSOLE_SOURCE + platforms.join("+"),
+  });
+  // The session's email already passed signup validation.
+  if ("error" in result) throw new Error(result.error);
+  // New to us, or a second app: either way someone has an invite to send.
+  return { entry: result.entry, isNew: !before.includes(platform), platforms };
+}
+
+/** Which apps this email has already asked for from the Console. */
+export function betaRequestsFor(email: string): BetaPlatform[] {
+  const row = db.query(`SELECT source FROM waitlist WHERE email = ?`).get(email) as
+    | { source: string }
+    | undefined;
+  return platformsOf(row?.source ?? "");
+}
+
 export function listWaitlist(): WaitlistRow[] {
   return db.query(`SELECT * FROM waitlist ORDER BY created_at DESC`).all() as WaitlistRow[];
 }
@@ -100,6 +150,7 @@ export async function notifyWaitlist(entry: WaitlistRow): Promise<void> {
   const line = [entry.name || "(no name)", entry.email, entry.company || "(no company)"].join(
     " · ",
   );
+  const fromConsole = entry.source.startsWith(CONSOLE_SOURCE);
   if (config.isDev) {
     log.info("waitlist.signup", { waitlist_id: entry.id, entry: line });
     return;
@@ -113,9 +164,11 @@ export async function notifyWaitlist(entry: WaitlistRow): Promise<void> {
   try {
     await sendMail({
       to: config.waitlistNotifyTo,
-      subject: `Waitlist: ${entry.name || entry.email}`,
+      subject: `${fromConsole ? "Beta access" : "Waitlist"}: ${entry.name || entry.email}`,
       text: [
-        "New early-access signup from quirna.com:",
+        fromConsole
+          ? "A Console user asked for the beta app — invite them in TestFlight / Play:"
+          : "New early-access signup from quirna.com:",
         "",
         `Name:    ${entry.name || "—"}`,
         `Email:   ${entry.email}`,
