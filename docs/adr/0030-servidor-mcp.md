@@ -229,7 +229,13 @@ existe y `@quirna/sdk` viene de npm con su `dist/` ya hecho.
 - **El texto que devuelven las herramientas es superficie pública.** Lo lee un
   modelo que va a actuar en consecuencia; cambiarlo es un cambio de producto,
   no de redacción. `src/outcome.ts` es el único lugar donde vive.
-- **Queda pendiente la secuencia de GTM.** `docs/plan-distribucion.md` pone el
-  servidor MCP en la Capa 2, con disparador de 3 orgs con uso repetido. Este
-  ADR construye el paquete; **no decide publicarlo en npm ni anunciarlo**. Esa
-  es una decisión aparte, y el disparador del plan sigue en pie.
+- **Publicado en npm y en el MCP Registry oficial.** Este ADR no decidía
+  publicarlo; la decisión se tomó después, cuando Quirna salió público
+  (2026-09-25), y el disparador de `docs/plan-distribucion.md` quedó superado.
+  Desde 0.1.1 el paquete lleva `mcpName: io.github.quirna/mcp` y un
+  `server.json`, y el `publish.yml` del mirror, después de `npm publish`, lo
+  registra en `registry.modelcontextprotocol.io` con `mcp-publisher login
+  github-oidc`: el token OIDC del run prueba que es de la org `quirna`, dueña
+  del namespace `io.github.quirna/`. Sin secretos ni login interactivo.
+  `release-check.sh` exige que `server.json` coincida con `package.json`,
+  porque el registry valida después de que npm ya publicó.
