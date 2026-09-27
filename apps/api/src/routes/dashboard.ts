@@ -58,6 +58,13 @@ import { conditionOpOf, normalizePaths, tierOf } from "../policy";
 import { rateLimitOrError } from "../rate-limit";
 import { getOrgSettings, updateOrgSettings } from "../settings";
 import { buildSlackInstallUrl, disconnectSlack, slackConnection } from "../slack";
+import {
+  BETA_PLATFORMS,
+  type BetaPlatform,
+  betaRequestsFor,
+  notifyWaitlist,
+  requestBetaAccess,
+} from "../waitlist";
 
 /** Evidence exports per org per hour (ADR-0017). Each one scans up to a year. */
 const EXPORTS_PER_HOUR = 10;
@@ -88,6 +95,9 @@ export function registerDashboardRoutes(router: Router): void {
   router.delete("/v1/dashboard/account/deletion", route(cancelAccountDeletion));
   router.post("/v1/dashboard/org/deletion", route(requestOrgDeletion, "owner"));
   router.delete("/v1/dashboard/org/deletion", route(cancelOrgDeletion, "admin"));
+
+  /* ------------------------------------------------------------ beta */
+  router.post("/v1/dashboard/beta-access", route(betaAccessRoute));
 
   /* ----------------------------------------------------------- owner */
   router.post("/v1/dashboard/org/owner", route(transferOwnershipRoute, "owner"));
@@ -481,6 +491,21 @@ function removeUser(
  * own account — except the owner, who hands the org on first — which is the
  * whole point of the Play requirement this satisfies.
  */
+/**
+ * "Request beta access" on the Console's store buttons: any role may ask.
+ * The email is the session's; the body only says which app.
+ */
+function betaAccessRoute({ orgId, session, str }: DashboardContext): Response {
+  const platform = str("platform");
+  if (!(BETA_PLATFORMS as readonly string[]).includes(platform)) {
+    return error(`platform must be one of ${BETA_PLATFORMS.join(", ")}`, 400);
+  }
+  const org = db.query(`SELECT name FROM orgs WHERE id = ?`).get(orgId) as { name: string } | null;
+  const result = requestBetaAccess(session.user, org?.name ?? "", platform as BetaPlatform);
+  if (result.isNew) void notifyWaitlist(result.entry);
+  return json({ ok: true, beta_requested: result.platforms });
+}
+
 async function requestAccountDeletion({ orgId, session }: DashboardContext): Promise<Response> {
   const result = await requestDeletion({
     subject: "user",
@@ -867,6 +892,7 @@ function overview(orgId: string, session: AuthedUser, perms: ReturnType<typeof p
       email: session.user.email,
       name: session.user.name,
       is_owner: perms.owner,
+      beta_requested: betaRequestsFor(session.user.email),
     },
     owner_user_id: ownerOf(orgId),
     permissions: perms,

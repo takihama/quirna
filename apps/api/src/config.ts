@@ -76,11 +76,13 @@ export const config = {
     return [...new Set([...this.dashboardOrigins, ...this.siteOrigins])];
   },
   /**
-   * Where a new waitlist signup is forwarded by email (e.g. hello@quirna.com).
-   * Empty = store only. Delivery is best effort and never blocks the signup.
+   * Where a new waitlist signup or Console beta request is forwarded by
+   * email. Defaults to hello@quirna.com so a missing env var cannot silently
+   * drop requests; set it to "" to store only. Delivery is best effort and
+   * never blocks the signup.
    */
   get waitlistNotifyTo() {
-    return env.QUIRNA_WAITLIST_NOTIFY_TO ?? "";
+    return env.QUIRNA_WAITLIST_NOTIFY_TO ?? "hello@quirna.com";
   },
   get waitlistRateLimit() {
     return Number(env.QUIRNA_WAITLIST_RATE_LIMIT ?? 10);

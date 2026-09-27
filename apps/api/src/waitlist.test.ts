@@ -1,7 +1,10 @@
 import { beforeEach, expect, test } from "bun:test";
+import { createOrg } from "./admin";
 import { handle } from "./app";
-import { db } from "./db";
+import { createInvite, issueSession } from "./auth";
+import { db, type UserRow } from "./db";
 import { resetRateLimits } from "./rate-limit";
+import { resetDb } from "./test-support";
 import { joinWaitlist, listWaitlist } from "./waitlist";
 
 // config.adminToken reads Bun.env lazily, so this works without a .env file.
@@ -9,7 +12,7 @@ Bun.env.QUIRNA_ADMIN_TOKEN ??= "test-admin";
 const ADMIN_TOKEN = Bun.env.QUIRNA_ADMIN_TOKEN;
 
 beforeEach(() => {
-  db.exec(`DELETE FROM waitlist`);
+  resetDb();
   resetRateLimits();
 });
 
@@ -95,4 +98,53 @@ test("admin can list the waitlist", async () => {
   expect(res.status).toBe(200);
   const body = (await res.json()) as { entries: { email: string }[] };
   expect(body.entries.map((e) => e.email)).toEqual(["dana@acme.com"]);
+});
+
+/* ------------------------------------------------- Console beta requests */
+
+async function signedIn(email: string) {
+  const org = createOrg("Beta Co");
+  const { userId } = createInvite(org.id, email, { role: "approver" });
+  const user = db.query(`SELECT * FROM users WHERE id = ?`).get(userId) as UserRow;
+  return issueSession(user).token;
+}
+
+function betaRequest(token: string, body: unknown) {
+  return handle(
+    new Request("http://api.test/v1/dashboard/beta-access", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+test("a Console user asks for the beta with the session's email, never the body's", async () => {
+  const token = await signedIn("pat@beta.test");
+  const res = await betaRequest(token, { platform: "ios", email: "someone@else.test" });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ ok: true, beta_requested: ["ios"] });
+  const rows = listWaitlist();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.email).toBe("pat@beta.test");
+  expect(rows[0]!.company).toBe("Beta Co");
+  expect(rows[0]!.source).toBe("console:ios");
+});
+
+test("asking for the second app keeps the first", async () => {
+  const token = await signedIn("pat@beta.test");
+  await betaRequest(token, { platform: "android" });
+  const res = await betaRequest(token, { platform: "ios" });
+  expect(((await res.json()) as { beta_requested: string[] }).beta_requested).toEqual([
+    "ios",
+    "android",
+  ]);
+  expect(listWaitlist()[0]!.source).toBe("console:ios+android");
+});
+
+test("beta access needs a session and a known platform", async () => {
+  expect((await betaRequest("nope", { platform: "ios" })).status).toBe(401);
+  const token = await signedIn("pat@beta.test");
+  expect((await betaRequest(token, { platform: "windows" })).status).toBe(400);
+  expect(listWaitlist()).toHaveLength(0);
 });
