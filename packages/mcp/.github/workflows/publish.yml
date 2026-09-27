@@ -76,7 +76,9 @@ jobs:
       # ways: the OIDC token proves this run belongs to the quirna GitHub org,
       # which owns the io.github.quirna/ namespace, and it reads `mcpName` from
       # the package npm now serves. No secret and no interactive login.
-      # Pinned: this binary runs with an OIDC token for our namespace.
+      #
+      # Pinned rather than `latest`: this binary runs holding a token that can
+      # publish under our namespace.
       - name: Install mcp-publisher
         env:
           MCP_PUBLISHER_VERSION: v1.8.1
