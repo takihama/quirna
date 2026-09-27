@@ -585,6 +585,10 @@ function onScroll() {
     const el = $(id);
     if (el && el.getBoundingClientRect().top <= mid) active = id;
   }
+  // Contact is too short to ever reach the midline: at the bottom of the
+  // page it is the section being read.
+  const atBottom = window.scrollY + vh >= document.documentElement.scrollHeight - 2;
+  if (atBottom) active = NODES[NODES.length - 1];
   const walkthrough = $("walkthrough");
   const past = Boolean(walkthrough) && walkthrough.getBoundingClientRect().top < vh * 0.6;
   $("to-top").classList.toggle("show", past);

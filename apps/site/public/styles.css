@@ -337,7 +337,10 @@ p {
 }
 .section {
   padding-top: 150px;
-  scroll-margin-top: 80px;
+  /* A nav link lands the section's rule 40px under the sticky nav (85px),
+     not the top of its padding, which left 150px of the previous section
+     showing. Negative: the padding scrolls up under the nav. */
+  scroll-margin-top: -25px;
 }
 .section .body {
   padding-left: var(--col-gap);
@@ -1677,7 +1680,8 @@ p {
   }
   .section {
     padding-top: 96px;
-    scroll-margin-top: 70px;
+    /* Same rule as desktop: nav (~70px) + 32px - the 96px padding. */
+    scroll-margin-top: 6px;
   }
   .section .body {
     padding-left: 0;
