@@ -86,6 +86,14 @@ jobs:
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
 
       - name: Publish to the MCP Registry
+        # The registry checks npm for the version, and a version npm has just
+        # accepted takes a while to show up there: the 0.1.1 release failed
+        # with a 404 half a second after publishing. Retry for ~5 minutes.
         run: |
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            ./mcp-publisher publish && exit 0
+            echo "attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
