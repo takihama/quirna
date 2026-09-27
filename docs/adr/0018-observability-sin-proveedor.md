@@ -83,6 +83,11 @@ goes through `audit()`, never only through a log line.
   these logs was considered and deliberately not built yet.
 - **Error tracking / product analytics vendor.** Revisit at GTM. PostHog is the
   preferred candidate if one is added, for the reason above.
+  *2026-09-27:* visit counting on `quirna.com` and `console.quirna.com` is
+  Cloudflare Web Analytics, enabled from the Cloudflare panel and injected at
+  the edge (it is not in the repo's HTML). Cookieless, and Cloudflare was
+  already a processor, so no new vendor. It counts page views, not product
+  use: signups and beta requests are still read from the database.
 - **`org_id` on the request line.** Only the handler knows it. Adding it means
   request-scoped context (e.g. `AsyncLocalStorage`). Not needed yet.
 
