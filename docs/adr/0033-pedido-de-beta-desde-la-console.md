@@ -24,7 +24,9 @@ cerrada con onboarding concierge (ADR-0031 §4).
    nadie puede anotar a otro. `source` acumula las plataformas
    (`console:ios+android`) para que pedir la segunda app no borre la primera.
 3. Cada pedido nuevo (o de una plataforma nueva) avisa por mail a
-   `QUIRNA_WAITLIST_NOTIFY_TO`, igual que el formulario del sitio. La lista
+   `hello@quirna.com`: es el default de `QUIRNA_WAITLIST_NOTIFY_TO`, para que
+   una variable sin setear no pierda pedidos en silencio. Como las alertas de
+   operador caen a esa misma dirección, también llegan ahí por defecto. La lista
    completa sigue en la ruta de admin.
 4. **La invitación es manual y por email**: se agrega el mail al grupo externo
    de TestFlight / a la lista de testers de Play. No existe link público.
