@@ -429,6 +429,10 @@ p {
   background: rgba(127, 191, 158, 0.9);
   box-shadow: 0 0 14px rgba(127, 191, 158, 0.9);
 }
+.pending-dot.rejected {
+  background: var(--bad);
+  box-shadow: 0 0 14px rgba(224, 141, 124, 0.9);
+}
 .pending-label {
   font: 400 10px / 1 var(--mono);
   letter-spacing: 0.2em;
@@ -760,6 +764,9 @@ p {
 .hold:focus-visible {
   outline: 1px solid var(--ok);
   outline-offset: 2px;
+}
+.hold-reject:focus-visible {
+  outline-color: var(--bad);
 }
 .hold-foot {
   margin-top: 14px;
