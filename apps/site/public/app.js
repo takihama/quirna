@@ -496,20 +496,37 @@ function renderStatic() {
 
 // ------------------------------------------------------- hero hold
 
-const hold = { pct: 0, done: false, timer: 0, reset: 0 };
+// Either button can be held. One reject ends the request (docs/approval-flow.md),
+// so it goes straight to Rejected; an approve is the second of two signatures.
+const hold = { pct: 0, done: false, intent: "approve", timer: 0, reset: 0 };
+
+const HOLD_COPY = {
+  approve: { idle: "Approve", busy: "Approving…", done: "Approved", foot: "Signed · 2 of 2" },
+  reject: { idle: "Reject", busy: "Rejecting…", done: "Rejected", foot: "Rejected · nothing runs" },
+};
 
 function paintHold() {
-  $("hero-hold-fill").style.width = `${hold.pct}%`;
-  $("hero-hold-label").textContent = hold.done
-    ? "Approved"
-    : hold.pct > 0
-      ? "Approving…"
-      : "Approve";
-  $("hero-hold-foot").textContent = hold.done ? "Signed · 2 of 2" : "Hold to sign · Face ID";
-  $("hero-halo").style.background = hold.done
-    ? "radial-gradient(circle, rgba(127,191,158,.24) 0%, rgba(0,0,0,0) 62%)"
-    : `radial-gradient(circle, rgba(224,163,62,${(0.22 + hold.pct * 0.0012).toFixed(3)}) 0%, rgba(0,0,0,0) 62%)`;
-  $("pending-dot").classList.toggle("done", hold.done);
+  for (const intent of ["approve", "reject"]) {
+    const prefix = intent === "approve" ? "hero-hold" : "hero-reject";
+    const active = hold.intent === intent;
+    const pct = active ? hold.pct : 0;
+    const copy = HOLD_COPY[intent];
+    $(`${prefix}-fill`).style.width = `${pct}%`;
+    $(`${prefix}-label`).textContent =
+      active && hold.done ? copy.done : pct > 0 ? copy.busy : copy.idle;
+    $(prefix).style.opacity = hold.done && !active ? "0.35" : "";
+  }
+  $("hero-hold-foot").textContent = hold.done
+    ? HOLD_COPY[hold.intent].foot
+    : "Hold to sign · Face ID";
+  const rejected = hold.done && hold.intent === "reject";
+  $("hero-halo").style.background = rejected
+    ? "radial-gradient(circle, rgba(224,141,124,.22) 0%, rgba(0,0,0,0) 62%)"
+    : hold.done
+      ? "radial-gradient(circle, rgba(127,191,158,.24) 0%, rgba(0,0,0,0) 62%)"
+      : `radial-gradient(circle, rgba(224,163,62,${(0.22 + hold.pct * 0.0012).toFixed(3)}) 0%, rgba(0,0,0,0) 62%)`;
+  $("pending-dot").classList.toggle("done", hold.done && !rejected);
+  $("pending-dot").classList.toggle("rejected", rejected);
 }
 
 function scheduleHoldReset() {
@@ -521,7 +538,7 @@ function scheduleHoldReset() {
   }, 1800);
 }
 
-function holdStart(event) {
+function holdStart(event, intent) {
   if (hold.done) return;
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
@@ -530,6 +547,8 @@ function holdStart(event) {
   } catch {
     /* capture is a nicety */
   }
+  hold.intent = intent;
+  hold.pct = 0;
   clearInterval(hold.timer);
   hold.timer = setInterval(() => {
     hold.pct = Math.min(100, hold.pct + 2.2);
@@ -620,18 +639,23 @@ document.addEventListener("click", (event) => {
   }
 });
 
-const heroHold = $("hero-hold");
-heroHold.addEventListener("pointerdown", holdStart);
-heroHold.addEventListener("pointerup", holdEnd);
-heroHold.addEventListener("pointercancel", holdEnd);
-heroHold.addEventListener("pointerleave", holdEnd);
-heroHold.addEventListener("contextmenu", (event) => event.preventDefault());
-heroHold.addEventListener("keydown", (event) => {
-  if (event.repeat || (event.key !== " " && event.key !== "Enter")) return;
-  event.preventDefault();
-  holdStart({ pointerType: "keyboard", preventDefault() {}, currentTarget: heroHold });
-});
-heroHold.addEventListener("keyup", holdEnd);
+for (const [id, intent] of [
+  ["hero-hold", "approve"],
+  ["hero-reject", "reject"],
+]) {
+  const button = $(id);
+  button.addEventListener("pointerdown", (event) => holdStart(event, intent));
+  button.addEventListener("pointerup", holdEnd);
+  button.addEventListener("pointercancel", holdEnd);
+  button.addEventListener("pointerleave", holdEnd);
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  button.addEventListener("keydown", (event) => {
+    if (event.repeat || (event.key !== " " && event.key !== "Enter")) return;
+    event.preventDefault();
+    holdStart({ pointerType: "keyboard", preventDefault() {}, currentTarget: button }, intent);
+  });
+  button.addEventListener("keyup", holdEnd);
+}
 
 document.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onScroll);
