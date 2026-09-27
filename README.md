@@ -6,7 +6,7 @@ The phone UI follows the Claude Design canvas ([`docs/mobile-design.md`](./docs/
 
 ## Local loop (no Resend needed)
 
-Same Wi-Fi. Expo Go **54**. From the repo root:
+Same Wi-Fi. The app is on Expo SDK **57** and ships `expo-dev-client`: install the dev build once with `bun run ios` / `bun run android` in `apps/mobile` (`expo run:*`, needs Xcode / Android Studio). From the repo root:
 
 ```bash
 bun install
@@ -107,5 +107,5 @@ How the code is organised and what a new endpoint, migration or env var needs: [
 | Mobile says create the org on the dashboard | First user signs up on the dashboard (or run `bun run cli bootstrap`), not on the phone. |
 | `org has no default policy group` | Sign up / bootstrap created a default group and policy. Use the API key from that session. |
 | Seed says `Stale QUIRNA_API_KEY` | Re-run `bun run cli bootstrap` or mint a key in dashboard Settings. |
-| Expo Go wants a newer SDK | Use Expo Go 54. LAN IP in `EXPO_PUBLIC_API_URL`. |
-| No push on Android Expo Go | Remote push needs a dev build since SDK 53. The inbox still polls every 4 s. |
+| App says the SDK doesn't match | The build on the phone is older than SDK 57. Reinstall it with `bun run ios` / `bun run android` in `apps/mobile`. |
+| No push on Android | Remote push needs the dev build, not Expo Go. The inbox still polls every 4 s. |
