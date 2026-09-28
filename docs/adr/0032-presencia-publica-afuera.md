@@ -7,6 +7,7 @@ se termina el stealth. El embudo (30 → 10 → 10 → 3), los tres segmentos, l
 regla de decisión, el precio, la beta y la fecha de corte siguen exactamente
 como se decidieron ahí. Cambia qué se puede mostrar en público y a quién se le
 habla.
+**§2 revertido el 2026-09-27**: Argentina ya no se excluye.
 
 ## Context
 
@@ -45,6 +46,15 @@ medida en que produce conversaciones que entran a ese embudo, no por
 seguidores ni interacciones.
 
 ### 2. La audiencia es de afuera de Argentina
+
+> **Revertido 2026-09-27.** El dueño levantó la restricción: acepta el riesgo
+> con su empleador. Argentina deja de estar excluida — se puede responder y
+> publicar en español para el mercado local, además de en inglés. El inglés
+> sigue siendo el idioma por defecto de `@getquirna` porque el segmento A
+> (equipos con agentes en producción) es global. El frente presencial en
+> Buenos Aires del segmento B de ADR-0031 vuelve a estar disponible, pero
+> retomarlo es una decisión aparte que no se toma acá. El texto de abajo queda
+> como registro de lo que se decidió el 2026-09-25.
 
 - Todo lo público es **en inglés**.
 - **Ningún contenido ni prospecto argentino**: nada de fintech argentina ni de
