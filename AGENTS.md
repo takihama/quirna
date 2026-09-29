@@ -30,4 +30,6 @@ Before changing product behavior, read:
 
 Mobile Expo version constraints: [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
 
+**Reviewing a change.** [`docs/review-checklist.md`](./docs/review-checklist.md) lists the business rules the ADRs set that a diff can break; `.github/workflows/pr-review.yml` checks every PR against it. An ADR that sets such a rule adds its line to the checklist in the same PR.
+
 Checks: `bun run check` (Biome), `bun run typecheck`, `bun run typecheck:mobile`, `bun test`.
