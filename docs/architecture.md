@@ -41,6 +41,7 @@ through `workspace:*` symlinks — which is why the Dockerfiles copy the whole r
 | `packages/mcp` | The MCP server (`quirna-mcp`): two tools over stdio so an agent asks for approval with no code — ADR-0030. | `sdk` |
 | `packages/static-server` | `staticSite()` — the one static file server. | — |
 | `examples/` | Runnable scripts against a local API. | `sdk`, `shared` |
+| `examples/agentic-payments/` | x402 payment gated by a Quirna approval, recorded for demos. Own package: pulls in x402 and viem. | `sdk` |
 
 Rules:
 
