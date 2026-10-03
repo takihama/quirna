@@ -181,6 +181,20 @@ anything else with an extension gets a 404.
   "MCP ↗". Slack is deliberately not linked: it is installed from the Console
   and has no listing or package to read (ADR-0015), so there is nothing public
   to point at.
+- **No eyebrows** (added 2026-10-03). The canvas puts a small uppercase mono
+  label over most headings: the numbered section markers beside the rail
+  ("01 · End to end" … "06 · Contact"), one per surface ("Console · write the
+  rules", "Phone · sign the decision", "Slack · watch it happen"), one per
+  walkthrough stage ("Origin · SDK call", "Policy · matched", …), "Legal" on
+  Terms and Privacy, and "Without / With Quirna" over each stacked pair on a
+  phone. They repeated what the heading under them already said, so the site
+  drops all of them. The rail keeps its dots, level with each section's h2,
+  and the nav still lights the section in view. Labels that name something
+  other than a heading stay: the "Without Quirna / With Quirna" column header
+  on desktop, the walkthrough's pickers (Origin, Wait, Outcome) and its code
+  pane's "What you send", the plan names, and Contact's "Questions?".
+  The Console and the phone had none to drop: ADR-0029 already moved the
+  phone's section labels to sentence-case sans.
 
 ## Consequences
 

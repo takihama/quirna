@@ -174,7 +174,6 @@ function stageData(state) {
   const approved = state.outcome === "approved";
   return [
     {
-      leftLabel: `Origin · ${d.chip}`,
       leftHead: d.title,
       leftBody: d.body,
       facts: [
@@ -198,7 +197,6 @@ function stageData(state) {
       nextLabel: "Evaluate policy",
     },
     {
-      leftLabel: "Policy · matched",
       leftHead: d.policy,
       leftBody:
         "Nothing falls through. A kind with no Policy of its own lands on the org default, which has no condition and always asks a person (ADR-0026).",
@@ -214,7 +212,6 @@ function stageData(state) {
       nextLabel: "Ask the approvers",
     },
     {
-      leftLabel: "Approvers · decide",
       leftHead: "On their own phones, not in your app",
       leftBody:
         "Approvers see the parameters and the risk tier — never who else was asked. Hold, then Face ID.",
@@ -235,7 +232,6 @@ function stageData(state) {
         "An API key cannot decide. A decision needs an enrolled phone and a fresh biometric challenge, or the API refuses it.",
     },
     {
-      leftLabel: `Result · ${outLabel.toLowerCase()}`,
       leftHead: approved ? "Your code continues" : "Your code does nothing",
       leftBody: approved
         ? "Only approved means go. Quirna never touches your systems — it answers, you act."
@@ -410,8 +406,7 @@ function renderPanes() {
   const d = originData(state);
   const st = stageData(state)[state.stage];
 
-  let left = `<div class="pane-label">${esc(st.leftLabel)}</div>
-    <div class="pane-head">${esc(st.leftHead)}</div>
+  let left = `<div class="pane-head">${esc(st.leftHead)}</div>
     <div class="pane-body">${esc(st.leftBody)}</div>`;
 
   if (st.facts) {
@@ -473,9 +468,9 @@ function renderStatic() {
   $("gets").innerHTML = GETS.map(
     ([before, beforeBody, after, afterBody]) =>
       `<div class="get">
-        <div class="get-before"><div class="get-eyebrow dim">Without Quirna</div><div class="get-t">${esc(before)}</div><div class="get-b">${esc(beforeBody)}</div></div>
+        <div class="get-before"><div class="get-t">${esc(before)}</div><div class="get-b">${esc(beforeBody)}</div></div>
         <div class="get-sep"></div>
-        <div class="get-after"><div class="get-eyebrow amber">With Quirna</div><div class="get-t">${esc(after)}</div><div class="get-b">${esc(afterBody)}</div></div>
+        <div class="get-after"><div class="get-t">${esc(after)}</div><div class="get-b">${esc(afterBody)}</div></div>
       </div>`,
   ).join("");
 
