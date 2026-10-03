@@ -168,3 +168,9 @@ only GETs retry, and product positioning live in this ADR, not there.
   monorepo typechecked clean. Re-exports are now explicit and by name.
 - Anything added to `packages/sdk/src/types.ts` is public API from that moment.
   Internal shapes belong in `@quirna/shared`.
+- Runnable examples for customers live in `packages/sdk/examples/` (added
+  2026-10-03), so they reach the public mirror with the next release. They are
+  left out of `files`: the npm page shows only the README, which links to
+  them. They import nothing but `@quirna/sdk`. The monorepo's top-level
+  `examples/` is a different thing: dev scripts that use `@quirna/shared`, the
+  admin token and `bootstrap`, and none of it may be copied into the mirror.
