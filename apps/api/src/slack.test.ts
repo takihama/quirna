@@ -310,6 +310,18 @@ function stubSlackWebApi(responses: Record<string, unknown> = {}) {
         headers: { "content-type": "application/json" },
       });
     }
+    // A button's `response_url`. Passed through, this was a real DNS lookup
+    // of hooks.slack.test from inside a test; on a CI runner it once took
+    // longer than the 5 s test timeout.
+    if (url.startsWith("https://hooks.slack.test/")) {
+      const raw = (init?.body as string | undefined) ?? "{}";
+      calls.push({
+        method: "response_url",
+        body: JSON.parse(raw) as Record<string, unknown>,
+        contentType: "application/json",
+      });
+      return new Response("ok");
+    }
     return original(input, init);
   }) as typeof fetch;
   return {
@@ -667,7 +679,7 @@ test("interactive: discard_request removes the draft", async () => {
      VALUES ('skd_discard', 'TBOT', 'C1', 'U1', 'grace', 'refund', '', '', 'refund $50', '{}', '', datetime('now'))`,
   ).run();
 
-  const { restore } = stubSlackWebApi();
+  const { calls, restore } = stubSlackWebApi();
   try {
     await handleSlackInteractive(
       interactiveRequest({
@@ -683,6 +695,7 @@ test("interactive: discard_request removes the draft", async () => {
     restore();
   }
   expect(db.query(`SELECT id FROM slack_drafts WHERE id = 'skd_discard'`).get()).toBeFalsy();
+  expect(calls.find((c) => c.method === "response_url")?.body.text).toBe("Discarded.");
 });
 
 test("interactive: view_submission creates the request and posts the card", async () => {

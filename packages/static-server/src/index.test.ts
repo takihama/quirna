@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configScript, resolveUnderRoot, staticSite } from "./index";
+import { buildVersion, configScript, resolveUnderRoot, staticSite } from "./index";
 
 let root: string;
 let handler: (req: Request) => Promise<Response>;
@@ -15,6 +15,15 @@ beforeAll(() => {
   );
   writeFileSync(join(root, "styles.css"), "body{}");
   writeFileSync(join(root, "app.js"), "console.log(1);");
+  // A module graph the way the Console ships one: no bundler, relative imports.
+  mkdirSync(join(root, "js"));
+  writeFileSync(
+    join(root, "js", "main.js"),
+    'import { a } from "./a.js";\nimport {\n  b,\n} from \'./b.js\';\nimport "./side.js";\nconst lazy = () => import("./a.js");\nconst sample = `import { Quirna } from "@quirna/sdk";`;\n',
+  );
+  writeFileSync(join(root, "js", "a.js"), 'export { b as a } from "./b.js";');
+  writeFileSync(join(root, "js", "b.js"), "export const b = 1;");
+  writeFileSync(join(root, "js", "side.js"), "");
   writeFileSync(
     join(root, "terms.html"),
     '<html><head><link rel="stylesheet" href="/styles.css" /></head><body>terms</body></html>',
@@ -64,6 +73,7 @@ test("serves files under root with the asset cache header", async () => {
   const res = await get("/app.js");
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("console.log(1);");
+  expect(res.headers.get("content-type")).toContain("javascript");
   expect(res.headers.get("cache-control")).toBe("public, max-age=300");
 });
 
@@ -136,4 +146,40 @@ test("only the current version is cached as immutable", async () => {
   expect(current.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   const stale = await get("/app.js?v=stale");
   expect(stale.headers.get("cache-control")).toBe("public, max-age=300");
+});
+
+test("a script's relative imports carry the build version, bare ones do not", async () => {
+  const v = await buildVersion(root);
+  const res = await get("/js/main.js");
+  expect(res.headers.get("content-type")).toContain("javascript");
+  const js = await res.text();
+  expect(js).toContain(`from "./a.js?v=${v}"`);
+  expect(js).toContain(`from './b.js?v=${v}'`);
+  expect(js).toContain(`import "./side.js?v=${v}"`);
+  expect(js).toContain(`import("./a.js?v=${v}")`);
+  expect(js).toContain('from "@quirna/sdk"');
+  // a.js is reached from main.js and from itself the same way: one URL, so
+  // the browser loads one instance of it.
+  expect(await (await get("/js/a.js")).text()).toBe(`export { b as a } from "./b.js?v=${v}";`);
+});
+
+test("every page and import shares one version, and any change moves all of them", async () => {
+  const before = await buildVersion(root);
+  const index = await (await get("/")).text();
+  expect(versionIn(index, "/app.js")).toBe(before);
+  expect(versionIn(index, "/styles.css")).toBe(before);
+  // Only a module deep in the graph changes; the entry the HTML names did not.
+  // Its URL has to move anyway, or the browser keeps the cached graph.
+  writeFileSync(join(root, "js", "b.js"), "export const b = 2;");
+  const after = await buildVersion(root);
+  expect(after).not.toBe(before);
+  expect(versionIn(await (await get("/")).text(), "/app.js")).toBe(after);
+  expect(await (await get("/js/main.js")).text()).toContain(`from "./a.js?v=${after}"`);
+});
+
+test("a versioned script at the current version is immutable", async () => {
+  const v = await buildVersion(root);
+  const res = await get(`/js/main.js?v=${v}`);
+  expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  expect(res.headers.get("content-type")).toContain("javascript");
 });
