@@ -162,6 +162,12 @@ Se puede modificar en ZUR-40 sin exponer el panel.
 **Todo lo demás está cerrado**, tanto por el firewall de UpCloud como por
 `QUIRNA-DOCKER`.
 
+Cloudflare además inyecta en el edge el script de **Web Analytics** en
+`quirna.com` y `console.quirna.com` (activado desde el panel, 2026-09-27).
+No abre nada ni toca el origen, así que no es una regla de seguridad y no
+tiene check en `security-scan.sh`; se anota acá porque es configuración de
+Cloudflare. Detalle en ADR-0018.
+
 ### 5. Pendiente (actualizar esta sección cuando cambie)
 
 - **SSH solo por Tailscale:** `ufw` permitiendo 22 únicamente en
