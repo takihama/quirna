@@ -1,0 +1,3 @@
+# Keep `bun run demo` from echoing the script line into the recording.
+[run]
+silent = true

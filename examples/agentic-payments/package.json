@@ -1,0 +1,15 @@
+{
+  "name": "quirna-agentic-payments",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "bun run src/demo.ts"
+  },
+  "dependencies": {
+    "@quirna/sdk": "workspace:*",
+    "@x402/core": "~2.28.0",
+    "@x402/evm": "~2.28.0",
+    "viem": "^2.57.2"
+  }
+}
