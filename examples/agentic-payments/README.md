@@ -98,6 +98,7 @@ Approve on the phone. The terminal continues on its own:
    sepolia.basescan.org/tx/0x…
 
 📦 Resource unlocked
+   Protected Content — Your payment was successful! Enjoy this banger song.
 
 🤖 Agent continues.
 

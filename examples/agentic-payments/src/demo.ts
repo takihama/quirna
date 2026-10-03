@@ -5,7 +5,7 @@
  * is requested; the process stays up only to serve the callback, and the
  * callback is what resumes the payment.
  */
-import type { ApprovalStatus } from "@quirna/sdk";
+import { type ApprovalStatus, QuirnaError } from "@quirna/sdk";
 import { config } from "./config";
 import { pay, quote } from "./payments";
 import { requestApproval } from "./quirna";
@@ -57,9 +57,32 @@ async function finish(): Promise<void> {
   process.exit(0);
 }
 
+/** Before the story starts, a failure ends it in one readable line, not a stack trace. */
+async function attempt<T>(what: string, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    await ui.step("❌", ui.red(what));
+    if (err instanceof QuirnaError && err.status === 401) {
+      ui.detail("Quirna rejected the API key: check QUIRNA_API_KEY.");
+    } else {
+      ui.detail(err instanceof Error ? err.message : String(err));
+    }
+    server.stop();
+    process.exit(1);
+  }
+}
+
+/** What the agent got for its money: a page's heading and first line, or the text itself. */
 function preview(body: string, contentType: string): string {
-  const text = body.replace(/\s+/g, " ").trim();
-  if (!text || contentType.includes("html")) return `${body.length} bytes received`;
+  let text = body;
+  if (contentType.includes("html")) {
+    const inner = (tag: string) =>
+      body.match(new RegExp(`<${tag}[^>]*>([^<]+)</${tag}>`, "i"))?.[1]?.trim();
+    text = [inner("h1"), inner("p")].filter(Boolean).join(" — ");
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  if (!text) return `${body.length} bytes received`;
   return text.length > 72 ? `${text.slice(0, 71)}…` : text;
 }
 
@@ -73,7 +96,7 @@ const intent: PaymentIntent = {
   status: "payment_required",
   url: config.resourceUrl,
   method: "GET",
-  quote: await quote(config.resourceUrl),
+  quote: await attempt("Could not read the price", quote(config.resourceUrl)),
 };
 
 await ui.step("💳", ui.bold("Payment required"));
@@ -83,7 +106,10 @@ ui.rows([
   ["Recipient", ui.shortAddress(intent.quote.recipient)],
 ]);
 
-const approval = await requestApproval(intent.id, intent.url, intent.quote);
+const approval = await attempt(
+  "Could not request approval in Quirna",
+  requestApproval(intent.id, intent.url, intent.quote),
+);
 intent.approvalId = approval.id;
 intent.status = "awaiting_approval";
 intents.set(approval.id, intent);
