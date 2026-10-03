@@ -12,6 +12,9 @@ back signed, and every request keeps an audit trail.
 - **Console** — [console.quirna.com](https://console.quirna.com) (policies,
   approver groups, activity, API keys)
 - **API** — `https://api.quirna.com`
+- **Examples** — [`examples/`](https://github.com/quirna/quirna-node/tree/main/examples),
+  two complete programs you can run: wait for a decision, or receive it as a
+  webhook
 
 ## Install
 
