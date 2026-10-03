@@ -50,7 +50,9 @@ a cron job, or an agent acting on someone's behalf.
 away; Quirna POSTs the decision to a URL you host. Use it when something is
 waiting on the other end — an HTTP request, a user staring at a spinner.
 
-Both examples below are complete: copy one and fill in your own values.
+Both examples below are complete: copy one and fill in your own values. For
+versions you can run as they are, see
+[`examples/`](https://github.com/quirna/quirna-node/tree/main/examples).
 
 ### 1. Wait for the decision
 
