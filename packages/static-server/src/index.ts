@@ -32,36 +32,83 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 // Root-relative stylesheet and script references in served HTML.
 const ASSET_REF = /\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g;
 
+// Relative module specifiers in a served script: `from "./x.js"`,
+// `import "./x.js"`, `import("./x.js")`. Bare specifiers are left alone; the
+// site shows `from "@quirna/sdk"` inside a code sample.
+const MODULE_REF = /\b(from|import)(\s*\(?\s*)(["'])(\.{1,2}\/[^"'?#\s]+\.js)\3/g;
+
+/** Every stylesheet and script under root, whatever the directory. */
+const ASSETS = new Bun.Glob("**/*.{css,js}");
+
 /** A URL whose last segment carries an extension: it asks for a file, not a page. */
 const LOOKS_LIKE_A_FILE = /\.[a-z0-9]+$/i;
 
-/** Short content hash of a file, or null when it does not exist. */
-async function versionOf(path: string): Promise<string | null> {
-  const file = Bun.file(path);
-  if (!(await file.exists())) return null;
-  return Bun.hash(await file.arrayBuffer())
-    .toString(36)
-    .slice(0, 8);
+const builds = new Map<string, { signature: string; version: string }>();
+
+/**
+ * One version for every stylesheet and script under root: a hash of all of
+ * them together. A hash per file is not enough once scripts import each
+ * other. The Console's app.js imports ./actions.js, which imports ./store.js;
+ * if only store.js changes, actions.js keeps its URL, and the browser runs a
+ * cached actions.js against whichever store.js it gets. One version for the
+ * whole deploy moves every URL at once, so a page only ever loads files from a
+ * single deploy.
+ *
+ * Rehashed only when a file's size or mtime moves. In production the files
+ * are baked into the image, so that is once per process.
+ */
+export async function buildVersion(root: string): Promise<string> {
+  const paths = (await Array.fromAsync(ASSETS.scan({ cwd: root }))).sort();
+  const signature = paths
+    .map((path) => {
+      const file = Bun.file(join(root, path));
+      return `${path}:${file.size}:${file.lastModified}`;
+    })
+    .join("|");
+  const cached = builds.get(root);
+  if (cached?.signature === signature) return cached.version;
+  const hasher = new Bun.CryptoHasher("sha256");
+  for (const path of paths) {
+    hasher.update(path);
+    hasher.update(await Bun.file(join(root, path)).arrayBuffer());
+  }
+  const version = hasher.digest("hex").slice(0, 8);
+  builds.set(root, { signature, version });
+  return version;
 }
 
 /**
- * Appends `?v=<content hash>` to every root-relative .css/.js reference, so a
+ * Appends `?v=<build version>` to every root-relative .css/.js reference, so a
  * deploy changes the URL the browser asks for. Cloudflare rewrites any asset
  * TTL below four hours up to four hours — `no-cache` and `max-age=300`
  * included, measured on quirna.com and console.quirna.com 2026-09-19 — so a
  * header alone cannot make a deploy show up. A new URL can.
  */
 export async function versionAssetRefs(html: string, root: string): Promise<string> {
-  const versions = new Map<string, string | null>();
+  const version = await buildVersion(root);
+  const exists = new Map<string, boolean>();
   for (const [, , ref] of html.matchAll(ASSET_REF)) {
-    if (!ref || versions.has(ref)) continue;
+    if (!ref || exists.has(ref)) continue;
     const path = resolveUnderRoot(root, ref);
-    versions.set(ref, path ? await versionOf(path) : null);
+    exists.set(ref, path ? await Bun.file(path).exists() : false);
   }
-  return html.replace(ASSET_REF, (match, attr, ref) => {
-    const v = versions.get(ref);
-    return v ? `${attr}="${ref}?v=${v}"` : match;
-  });
+  return html.replace(ASSET_REF, (match, attr, ref) =>
+    exists.get(ref) ? `${attr}="${ref}?v=${version}"` : match,
+  );
+}
+
+/**
+ * The same for a script's own imports. Versioning only the entry in the HTML
+ * left every module it imports at a bare URL that Cloudflare had the browser
+ * keep for four hours: a fix in actions.js was live and the Console still ran
+ * the old one (2026-10-03). Every import of a module gets the same URL, so it
+ * still loads once and is shared, as an ES module must be.
+ */
+export function versionModuleRefs(js: string, version: string): string {
+  return js.replace(
+    MODULE_REF,
+    (_, keyword, gap, quote, spec) => `${keyword}${gap}${quote}${spec}?v=${version}${quote}`,
+  );
 }
 
 /** Absolute path under `root` for a URL path, or null when it would escape root. */
@@ -107,13 +154,18 @@ export function staticSite(options: StaticSiteOptions): FetchHandler {
     if (!target || target === indexPath) return renderIndex();
     const file = Bun.file(target);
     if (await file.exists()) {
+      const isScript = target.endsWith(".js");
+      const v = url.searchParams.get("v");
+      const version = v || isScript ? await buildVersion(root) : "";
       // Only the URL the page currently points at is safe to cache forever;
       // a stale or made-up ?v= gets the ordinary header.
-      const v = url.searchParams.get("v");
-      if (v && v === (await versionOf(target))) {
-        return new Response(file, { headers: { "cache-control": IMMUTABLE } });
+      const headers = v && v === version ? { "cache-control": IMMUTABLE } : assetHeaders;
+      if (isScript) {
+        return new Response(versionModuleRefs(await file.text(), version), {
+          headers: { ...headers, "content-type": "text/javascript; charset=utf-8" },
+        });
       }
-      return new Response(file, { headers: assetHeaders });
+      return new Response(file, { headers });
     }
     if (LOOKS_LIKE_A_FILE.test(url.pathname)) {
       // A path that names a file and has none is a miss, not the home page.

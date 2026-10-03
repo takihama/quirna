@@ -7,12 +7,13 @@ import { config } from "./config";
 // the only server config the page needs. `js/config.js` still lets a devtools
 // localStorage override win over this for dev/testing.
 //
-// Assets go out `no-cache` (the staticSite default): the modules under js/ and
-// styles.css carry no content hash, so a cached set can skew — new CSS against
-// old JS, or two modules from different deploys, a combination that never
-// shipped. The Console has few users and changes often, so revalidating every
-// load is the cheap side of that trade, and it is what keeps a module graph
-// safe to serve without a bundler.
+// No bundler, so the browser loads the module graph under js/ file by file,
+// and a cached set could skew: new CSS against old JS, or two modules from
+// different deploys, a combination that never shipped. Sending `no-cache`
+// (the staticSite default) does not prevent that, because Cloudflare raises
+// it to four hours. What does is that staticSite gives every reference, the
+// HTML's and each `import`, one version for the whole deploy, so a page only
+// ever loads files from one deploy (`buildVersion`).
 
 const port = config.port;
 
