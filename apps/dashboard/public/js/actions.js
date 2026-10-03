@@ -392,9 +392,13 @@ export const actions = {
   async "modal-submit"() {
     await withBusy(async () => {
       const text = await submitModal();
-      await reload();
+      // The write landed: close and show its one-time secret (a new system's
+      // key) before reloading, so a failed reload can neither hide the key nor
+      // leave the modal open to submit the same thing twice.
       closeModal();
+      renderConfirm();
       flash(text);
+      await reload();
     });
   },
   "field-open"(arg) {
