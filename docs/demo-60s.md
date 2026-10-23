@@ -43,9 +43,9 @@ the end.
 | 0:00–0:05 | **Terminal**: the banner `🤖 AGENTIC PAYMENT DEMO`, `Quirna · x402 · Base Sepolia`, then `🤖 Agent wants to access:` `https://x402.org/protected` | Start recording before pressing Enter, so the first line is typed live. |
 | 0:05–0:11 | **Terminal**: `💳 Payment required` with the rows `Amount 0.01 USDC`, `Network`, `Recipient 0x…` (shortened) | The consequence, on screen: an agent about to move money. |
 | 0:11–0:17 | **Terminal**: `🔐 Quirna approval requested`, then the spinner `⏸ Waiting for human approval in Quirna...` | The shot to hold, per the example's README. The agent is stopped. |
-| 0:17–0:22 | **Phone**: the push `Approval needed`, body `Pay 0.01 USDC for an agent purchase`. Tap it. | Production with a store/EAS build only (see Recording notes). Locally, show the Pending list instead: the card appears on its own, since the inbox polls. |
+| 0:17–0:22 | **Phone**: the push `Approval needed`, body `Pay 0.01 USDC for an agent purchase`. Tap it. | Android, on production with an EAS build (see Recording notes). |
 | 0:22–0:32 | **Phone, Approval Request detail**: the headline, the `elevated` Tier chip, `Requested by` Purchasing Agent, `Environment` Testnet, `Expires in` countdown, `Parameters` with `amount`, `recipient`, `network`, `resource` | Let the amount and the recipient be readable for a beat. That is what the human is saying yes to. |
-| 0:32–0:37 | **Phone**: press and hold **Approve** (`Hold to confirm`, 900 ms), the biometric prompt `Verify your identity to sign this decision in Quirna`, Face ID, then the **Receipt**: `Approved` with the action title and time | Real phone only; the simulator has no Face ID. |
+| 0:32–0:37 | **Phone**: press and hold **Approve** (`Hold to confirm`, 900 ms), the biometric prompt `Verify your identity to sign this decision in Quirna`, the fingerprint, then the **Receipt**: `Approved` with the action title and time | Real phone only. |
 | 0:37–0:47 | **Terminal**, continuing on its own: `✅ Approved by human`, `⚡ Executing x402 payment...`, `✅ 0.01 USDC sent` with `sepolia.basescan.org/tx/0x…`, `📦 Resource unlocked` and the resource's first line, `🤖 Agent continues.` | Settlement on Base Sepolia takes a few seconds. A dry run first keeps this inside the slot. |
 | 0:47–0:56 | **Console → Record**: the new row at the top (`agent.payment`, approved, Purchasing Agent, the Policy, the signature), then open its drawer: the Decision (who, when) and the identifiers | The evidence. This is what an auditor would ask for. |
 | 0:56–1:00 | **Terminal footer**: `Agent → Approval → Execution → Audit` and `Nothing moves until someone says yes.` End card: quirna.com | The tagline, exactly as written. |
@@ -63,7 +63,7 @@ the category.
 > someone says yes. So the agent asks Quirna first: what it wants to pay, how
 > much, and to whom. The request lands on my phone with the amount, the
 > recipient and the network. The agent can't pick who approves; the Policy
-> does. I hold to confirm, Face ID checks it's me, and Quirna signs my
+> does. I hold to confirm, my fingerprint checks it's me, and Quirna signs my
 > decision. Only then does the payment go through: one cent of test USDC on
 > Base Sepolia, and the agent gets what it paid for. Had I rejected it,
 > nothing would have moved. In the Console, the Record shows who asked, who
@@ -82,57 +82,37 @@ Don't add "attested device" or anything about SSO: neither exists (ZUR-54).
 
 ## Recording notes
 
-### What it can run on
+### It is recorded on production, so it waits for the relaunch
 
-**Production** (`api.quirna.com`, down at the time of writing):
+The demo is recorded against production (`api.quirna.com`, `console.quirna.com`),
+not localhost: real domains on screen, a real push, and a Record row that
+anyone can check against the public JWKS. Production is down at the time of
+writing, so recording waits for the relaunch. There is no local fallback.
 
-- the example's `.env`: `QUIRNA_API_KEY` from a System in Console → Users →
-  Systems (the example's README still says "API keys"), `PUBLIC_URL` (an
-  ngrok or cloudflared https tunnel to port 8787) and `WALLET_PRIVATE_KEY`;
+On production you need:
+
+- the example's `.env`: `QUIRNA_API_KEY` from a System (Console → Users →
+  Systems → **Register system**; the key is shown once), `PUBLIC_URL` (an ngrok
+  or cloudflared https tunnel to port 8787) and `WALLET_PRIVATE_KEY`;
 - the tunnel's `/webhooks/quirna` URL allowlisted in Console → Webhooks;
-- an approver enrolled on a phone that receives push.
+- an approver enrolled on the Android phone below.
 
-**Locally on the Mac, today**: everything except the push notification.
+### Push: Android first
 
-```bash
-# repo root; .env from .env.example with QUIRNA_DEV=1 and QUIRNA_ALLOW_INSECURE_CALLBACKS=1
-bun run api
-bun run dashboard
-bun run cli bootstrap          # org, alice + bob, writes QUIRNA_API_KEY / QUIRNA_ORG_ID
-bun run mobile                 # dev build on a real phone, same Wi-Fi; enroll alice@quirna.local
-```
+The push at 0:17 needs an EAS build with push credentials on
+`com.quirna.app`. FCM is configured for Android, so the plan is to record on an
+Android phone running that build. iOS would need an APNs key first (launch
+TODO §4); until one exists, an iPhone gets no push and would miss that shot.
 
-Then:
+### On recording day
 
-1. In the Console (`http://127.0.0.1:3001`), register a System and allowlist
-   `http://127.0.0.1:8787/webhooks/quirna` in Webhooks. Plain http and a
-   private host are accepted only because of `QUIRNA_ALLOW_INSECURE_CALLBACKS=1`.
-2. In `examples/agentic-payments/.env`, set `QUIRNA_API_KEY` to the System's
-   key, `PUBLIC_URL=http://127.0.0.1:8787`, and `WALLET_PRIVATE_KEY`.
-3. Run it:
-
-   ```bash
-   QUIRNA_BASE_URL=http://127.0.0.1:3000 bun run example:payments   # the SDK reads QUIRNA_BASE_URL
-   ```
-
-Either way:
-
-- **Internet and a funded test wallet.** The x402 quote, the payment and the
-  basescan link are real. Generate a throwaway key (the example's README has
-  the one-liner) and fund it with Base Sepolia USDC at faucet.circle.com.
-  No test ETH is needed.
-- **A real phone.** Hold to confirm and Face ID need hardware; the simulator
-  cannot do the 0:32 shot.
+- **Set up the faucet wallet that day.** Generate a throwaway key (the
+  example's README has the one-liner), fund it with Base Sepolia USDC at
+  faucet.circle.com and put it in `WALLET_PRIVATE_KEY`. No test ETH is needed.
+  The x402 quote, the payment and the basescan link are real.
+- **A real phone.** Hold to confirm and the fingerprint prompt need hardware.
 - **One dry run first.** It fetches Quirna's signing keys and warms up
   settlement.
-
-### What only production gives
-
-- **The push notification (0:17).** It needs an EAS build with push
-  credentials on `com.quirna.app`: FCM is configured for Android, APNs is not
-  (launch TODO §4). Until then, record on Android, or cut to the Pending list.
-- **Real domains on screen.** Locally, the Console shows `127.0.0.1:3001` and
-  the org "Northwind Labs". Crop the address bar, or record against production.
 
 ### Polish
 

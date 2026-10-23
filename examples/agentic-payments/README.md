@@ -56,7 +56,8 @@ You need a Quirna org with at least one approver enrolled on the phone app. The
 request uses Kind `agent.payment`. With no Policy for that Kind, it falls back
 to the org's default Policy.
 
-1. **API key**: Console → API keys.
+1. **API key**: in the Console, Users → Systems → **Register system**. The
+   signing key is shown once; put it in `QUIRNA_API_KEY`.
 2. **A public URL for the callback.** Quirna only calls back to https on a
    public host. Tunnel the demo's port:
 
