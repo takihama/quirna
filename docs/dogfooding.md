@@ -47,10 +47,22 @@ Organization nobody else could either.
 
 ### Groups
 
-- **Founders**: Daniel. Every Path below names this Group.
-- **Second approver** (optional): a second User with the Approver role, once
-  there is one. Today the Organization has one person who can decide, so every
-  Quorum Path is "1 of Founders". The Paths below show where a second line goes.
+- **Founders**: Daniel, and only Daniel for now. He is the one User who can
+  decide, so every Quorum Path below is a single line, "1 of Founders".
+
+**When to add a second approver.** Add a second User with the Approver role,
+in their own Group, when any of these happens:
+
+- someone other than Daniel can act for Quirna;
+- Daniel is going to be unreachable for longer than a Policy's expiry (a
+  trip, a weekend offline), so requests would otherwise just time out;
+- `billing.pay` starts covering amounts large enough that one person should
+  not move them alone.
+
+Then give `billing.pay` a second Path, "1 of Founders **and** 1 of the new
+Group", and add the new Group as an alternative Path on the others so either
+person can unblock a post or a deploy. Until then, a request Daniel does not
+answer expires, which is the correct outcome, not a gap to design around.
 
 ### What the Free Plan allows
 
@@ -69,7 +81,7 @@ On Team, all four get their own Kind Policy:
 | --- | --- | --- | --- | --- | --- | --- |
 | `outreach.post` | Production | 1 of Founders | `always` | `elevated` | 4 h | No |
 | `outreach.dm` | Production | 1 of Founders | `always` | `elevated` | 24 h | No |
-| `billing.pay` | Production | 1 of Founders (later: or 1 of Founders **and** 1 of Second approver) | `always` | `critical` | 1 h | No |
+| `billing.pay` | Production | 1 of Founders | `always` | `critical` | 1 h | No |
 | `code.deploy` | Production | 1 of Founders | `always` | `critical` | 30 min | No |
 | `code.deploy` | Staging | 1 of Founders | `migrations` `>` `0` | `elevated` | 30 min | No |
 
@@ -78,8 +90,10 @@ Notes on the choices:
 - **Start with `always`.** A Condition that does not match Auto-approves: the
   request is stored as `approved` with no Decision and never reaches a phone.
   That is the right outcome for a routine case we trust, but none of these
-  four are trusted yet. Relax them one at a time, with data. Two likely
-  candidates:
+  four are trusted yet. **Keep `always` on all of them for about two weeks of
+  real requests**, then read the Record (what was asked, what Daniel approved
+  without hesitating, what he rejected) and relax them one at a time. Two
+  likely candidates:
   - `billing.pay` with `amount` `≥` `100`, so smaller renewals are
     Auto-approved.
   - `outreach.dm` with `channel` `in` `email`, so only X and LinkedIn DMs ask.
@@ -117,62 +131,30 @@ and they are what Conditions match on.
 | `billing.pay` | `Pay UpCloud 26.00 USD` | `amount` (`"26.00"`), `currency` (`"USD"`), `vendor`, `invoice` or `reason` |
 | `code.deploy` | `Deploy 187b972 to production` | `sha`, `branch` (`main`), `migrations` (`"0"`), `summary` |
 
-## SDK or MCP, per bot
+## All three bots call Quirna from a script
 
-Both are real today: `@quirna/sdk` 0.2.1 and `@quirna/mcp` 0.1.2 on npm.
+Every bot asks through `@quirna/sdk` (0.2.1 on npm), or the same HTTP API
+directly, from a small script the bot runs. None of them uses `@quirna/mcp`.
 
-**MCP (`@quirna/mcp`)** gives a model two tools:
+The reason is where the gate lives. `quirna.approvals.require(input, { timeoutMs })`
+creates the request and blocks, and the action runs on the next line only if
+`decision.status === "approved"`. No model judgment sits between the answer
+and the action. With MCP, whether the bot acts after `NOT AUTHORIZED` is up to
+the model reading the result. That is fine for an outside agent nobody wrote a
+script for, but our bots can have one.
 
-- `request_approval` takes `kind`, `message` and optional `identifiers`,
-  `environment` and `tier`.
-- `check_approval` takes an `approval_id`.
-
-It has no field for approvers, quorum or expiry. Anything not approved comes
-back as text opening with `NOT AUTHORIZED`, and `structuredContent.authorized`
-is `false`. `isError` only means Quirna could not be reached.
-
-A tool call returns after `QUIRNA_WAIT_MS` (90 s by default) with the request
-still pending. The bot then calls `check_approval`, never `request_approval`
-again, which would put the same action in front of a second human.
-
-The catch: whether the bot acts afterwards is up to the model reading the
-result.
-
-**SDK (`@quirna/sdk`)** puts the gate in code:
-`quirna.approvals.require(input, { timeoutMs })` creates the request and
-blocks, and the next line runs only if `decision.status === "approved"`. No
-model judgment sits between the answer and the action. It needs a script to
-live in.
-
-| Bot | Use | Why |
+| Bot | Kinds | The script |
 | --- | --- | --- |
-| Quirna Leads | **MCP** | Writing a post or a DM is model work, and the action (posting) is a tool call the same model makes. One config block, no integration code. |
-| Quirna CoS | **SDK** | Money. The payment should sit behind `if (decision.status === "approved")` in a script, not behind a model reading `NOT AUTHORIZED`. Today a human pays and CoS only prepares, so this is for when CoS holds a card. |
-| Quirna Tech | **SDK** | A deploy is already a script step (the Deploy workflow, ADR-0023). Gate the dispatch with `approvals.require` and send `sha` and `migrations` from the code, not from the model. |
+| Quirna Leads | `outreach.post`, `outreach.dm` | Takes the drafted text and the target, asks, and posts or sends only on `approved`. The model drafts; the script decides whether the draft goes out. |
+| Quirna CoS | `billing.pay` | Asks and pays only on `approved`. Today a human pays and CoS only prepares, so this is for when CoS holds a card. |
+| Quirna Tech | `code.deploy` | Asks before dispatching the Deploy workflow (ADR-0023), with `sha` and `migrations` read from git, not from the model. |
 
-Open assumption: this needs the bots' runtime to accept a stdio MCP server.
-If it does not, Leads uses the SDK through a small script like the other two.
+Without the SDK, it is two calls with the System's API Key as a Bearer token:
+`POST /v1/approvals` with the same JSON body as `CreateApprovalInput`, then
+`GET /v1/approvals/:id` until `status` leaves `pending`. Never retry the
+`POST`: it has no idempotency key, so a retry asks Daniel twice.
 
-### MCP config (Leads)
-
-```json
-{
-  "mcpServers": {
-    "quirna": {
-      "command": "npx",
-      "args": ["-y", "@quirna/mcp"],
-      "env": {
-        "QUIRNA_API_KEY": "ck_… (the Quirna Leads System key)",
-        "QUIRNA_REQUESTER_ID": "quirna-leads",
-        "QUIRNA_REQUESTER_NAME": "Quirna Leads",
-        "QUIRNA_ENVIRONMENT": "Production"
-      }
-    }
-  }
-}
-```
-
-### SDK gate (CoS, Tech)
+### The gate
 
 ```ts
 import { Quirna } from "@quirna/sdk";
@@ -232,7 +214,8 @@ Then:
 | Conditions, Auto-approve, fail-closed | Create requests with and without the subject identifier. For example `migrations: "0"` on Staging should Auto-approve; a missing `amount` should still ask. `bun run example:wait` is the template (`examples/src/wait.ts`). |
 | Deciding without a phone | `bun run example:approve`: challenge → decide over HTTP with dev Sessions, the same endpoints the phone uses. |
 | The SDK gate and signed webhooks | `bun run example:wait` (blocks on a decision). `bun run example:webhook`, then `curl -X POST http://127.0.0.1:8787/refunds -H 'content-type: application/json' -d '{"amount":"50.00"}'`; the example verifies the callback with `verifyCallback`. `QUIRNA_ALLOW_INSECURE_CALLBACKS=1` in `.env` allows the `http://127.0.0.1` callback. |
-| The MCP server as an agent sees it | `claude mcp add quirna-local --env QUIRNA_API_KEY=ck_… --env QUIRNA_BASE_URL=http://127.0.0.1:3000 --env QUIRNA_REQUESTER_ID=quirna-leads --env QUIRNA_REQUESTER_NAME="Quirna Leads" -- bun run "$PWD/packages/mcp/src/bin.ts"`, then ask the agent to post something and decide on the phone (below). `bun run example:approve` decides only the request it creates itself. |
+| A bot's gate script | Point the SDK at the local API with `QUIRNA_BASE_URL=http://127.0.0.1:3000` (the SDK reads it from the environment) and the local System's key in `QUIRNA_API_KEY`, then run the script with `bun run`. Decide on the phone (below). `bun run example:approve` decides only the request it creates itself. |
+| The MCP server, for outside agents (not our bots) | `claude mcp add quirna-local --env QUIRNA_API_KEY=ck_… --env QUIRNA_BASE_URL=http://127.0.0.1:3000 -- bun run "$PWD/packages/mcp/src/bin.ts"`, then ask the agent to do something risky. |
 | The phone | Same Wi-Fi, dev build installed once (`bun run ios` / `bun run android` in `apps/mobile`), then `bun run mobile`. Enroll `alice@quirna.local` with the code from the API terminal. The inbox polls, so requests appear without push. |
 | The canvas data | `bun run example:seed` puts the design canvas's four requests in Pending. |
 | Images build and talk | `docker compose up --build` (api, dashboard, site from the real Dockerfiles, two volumes as ADR-0021 wants). |

@@ -15,6 +15,9 @@ Releases are cut with the *MCP* workflow — see
 
 ## [0.1.3] — Unreleased
 
+Held until `api.quirna.com` is back: a release now would point new installs
+at an API that does not answer.
+
 ### Changed
 
 - **Depends on `@quirna/sdk` `^0.2.0`**, up from `^0.1.0`. On a 0.x version a
