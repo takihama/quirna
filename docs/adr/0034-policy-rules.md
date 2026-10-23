@@ -7,7 +7,9 @@ Amends ADR-0002 §3 (one Condition per Policy), ADR-0016 (decision payload
 gains a v2) and ADR-0017 (the export carries the rule that applied, which it
 explicitly did not). Consistent with ADR-0014, ADR-0010, ADR-0026 and ADR-0030,
 none of them reversed. Written in English like the evidence ADRs it amends
-(0014, 0016, 0017).
+(0014, 0016, 0017). The open questions were answered by Quirna CoS on
+2026-10-23 and are recorded in the Decision log at the end; the status stays proposed
+until the work is scheduled.
 
 ## Context
 
@@ -52,8 +54,8 @@ operators (`gt | gte | is | in`, ADR-0002 §3), and reads as
   member of a list; the API refuses it inside one (400) so "always AND x" cannot
   silently mean "x".
 
-No nesting, no groups of groups, no new operators in this step (see Open
-questions for `lt`, `lte`, `not in`).
+No nesting, no groups of groups, and **no new operators** (`lt`, `lte`,
+`not in` stay out; Decision log). The cap of **5 Conditions** is confirmed (Decision log).
 
 **Fail-closed composition.** `conditionRequiresApproval` becomes
 `evaluateConditions(policy, identifiers)` returning, per Condition, `match`,
@@ -148,9 +150,9 @@ in two places that already exist:
 Both are covered by the export manifest hash (signed on Team). That proves the
 export was not altered *after* it was produced, not that the row was not
 altered before; it is the same integrity level ADR-0014 claims for audit
-events today. Public copy must not say auto-approvals are "signed". A
-write-time signed auto-approval record is an open question, not part of this
-step.
+events today. **Public copy must never call auto-approvals "signed"**
+(Site, docs, README, CHANGELOGs). There is no write-time signed auto-approval
+record, now or as a separate ADR (Decision log).
 
 ### 4. Dry-run: replay the last 30 days against a draft
 
@@ -197,9 +199,9 @@ requests per rolling 30 days; Team keeps "unlimited + signed export". Reasons:
 the dry-run is a safety tool for a fail-closed product and should not be paid
 for; several Conditions *reduce* the duplicate Kinds that Free's two-Policy
 limit already meters; and a new feature gate would change the pricing cards,
-which must follow `plans.ts` (ADR-0022). If Daniel wants a Team-only line,
-it is one `Feature` in `plans.ts` checked with `requireFeature` on the
-policy write path, never in the Console (Open questions).
+which must follow `plans.ts` (ADR-0022). Confirmed: every plan (Decision log). Should
+that ever change, it is one `Feature` in `plans.ts` checked with
+`requireFeature` on the policy write path, never in the Console.
 
 ### 6. Export format v2 (ADR-0017 amended)
 
@@ -231,9 +233,10 @@ ships **before** the server emits v2, so a customer can upgrade first.
   Verifiers and docs must keep both.
 - The Condition columns from migration 009 stay in the table (never edit an
   applied migration) but nothing reads them after the backfill.
-- The phone needs no release: the new fields are additive on the wire and the
-  app ignores unknown keys. Showing "why you're asked" on the phone is a later,
-  display-only change.
+- The phone needs no release for the server work: the new fields are
+  additive on the wire and the app ignores unknown keys. The display-only
+  "Why you're asked" line ships in the first mobile release after the
+  relaunch (Decision log).
 
 ## Implementation plan
 
@@ -259,7 +262,7 @@ ships **before** the server emits v2, so a customer can upgrade first.
 
 - `packages/shared`: `ConditionMode`, `ConditionResult`, `RuleMatch`,
   `PolicyVersion`, `DryRunResult` wire types; `MAX_CONDITIONS = 5`.
-- `policy.ts` (owns conditions, ADR-architecture §3.2): `evaluateConditions`
+- `policy.ts` (owns conditions, architecture §3.2): `evaluateConditions`
   (pure), `validateConditions`, `appendPolicyVersion` (called inside the
   policy writers' transactions), `listPolicyVersions`, `dryRunPolicy` (query +
   pure replay). `conditionRequiresApproval` becomes a thin wrapper and is then
@@ -298,8 +301,10 @@ ships **before** the server emits v2, so a customer can upgrade first.
 
 ### Mobile
 
-No change in this step. Later, display-only: a "Why you're asked" line on the
-request detail from `match`. Decisions stay on the phone, unchanged.
+No change is needed for the server PRs. The first mobile release after the
+relaunch adds a display-only "Why you're asked" line on the request detail,
+built from `match` (for example "amount 12,000 is over 5,000"), and nothing for
+legacy requests without one. Decisions stay on the phone, unchanged.
 
 ### Tests
 
@@ -324,20 +329,29 @@ request detail from `match`. Decisions stay on the phone, unchanged.
 
 ### Rollout
 
-1. `@quirna/sdk` 0.3.0 with types + `verifyExport` v1/v2 (CHANGELOG; released
-   by Daniel per ADR-0020).
-2. Server PR A: migration, versions, snapshot, decision v2, export v2 — no
-   visible Console change; single-Condition behaviour identical.
-3. Server PR B: several Conditions + all/any in the API and Console.
-4. Server PR C: dry-run endpoint and preview panel.
+Order and gating (Decision log):
+
+0. **Not before** the relaunch and the Layer-0 items: off-site backups,
+   public docs, the 60-second demo, monitoring.
+1. **PR A first — versions + snapshot.** Migration, `policy_versions`, the
+   create-time snapshot and match record, decision payload v2, export v2. It
+   strengthens the evidence on its own, with no visible Console change and
+   identical single-Condition behaviour. `@quirna/sdk` 0.3.0 (types +
+   `verifyExport` v1/v2, CHANGELOG) is released by Daniel per ADR-0020
+   **before** PR A is deployed, so verifiers can upgrade first.
+2. **PR B — several Conditions + all/any**, API and Console, and
+3. **PR C — dry-run** endpoint and preview panel, only **if early users touch
+   Policies** (edit Conditions, or create duplicate Kinds to fake an OR).
+4. **A full engine** (risk scoring, nesting, a DSL) stays gated on the
+   research signal: 3 of 10 early orgs asking for it.
 5. Docs in the same PRs: `docs/evidence-export.md` (remove the "condition is
    not snapshotted" paragraph, document v2), ADR-0002 §3 and ADR-0017 notes
    pointing here, `CONTEXT.md` (Condition, Policy version, dry-run).
    `privacy.html` unchanged (no new data category); ADR-0027 unchanged (no
    infra change).
+6. Mobile: "Why you're asked" in the first mobile release after the relaunch.
 
-Nothing deploys until production is back (relaunch); each PR is deployable on
-its own and needs no flag.
+Each PR is deployable on its own and needs no flag.
 
 ### Effort (one developer)
 
@@ -362,17 +376,22 @@ lands:
   request snapshot, Decision or audit event.
 - Dry-run writes nothing and is not exposed through MCP or the SDK.
 
+## Decision log (former open questions)
+
+Answered by Quirna CoS, 2026-10-23. They are part of §1–§6 above; this list is
+the record.
+
+1. **When.** After the relaunch and the Layer-0 items. PR A (versions +
+   snapshot) first; Conditions and dry-run if early users touch Policies; a
+   full engine only on the 3-of-10 signal (Rollout).
+2. **Plans.** Every plan; no new `plans.ts` feature (§5).
+3. **Signed auto-approvals.** Not now, and no separate ADR. Public copy must
+   never call auto-approvals "signed" (§3).
+4. **Operators.** No new operators; `gt | gte | is | in` only (§1).
+5. **Cap.** 5 Conditions per Kind Policy, confirmed (§1).
+6. **Phone.** "Why you're asked" ships in the first mobile release after the
+   relaunch (Mobile).
+
 ## Open questions
 
-1. **Ship now or on signal?** The research says build only when 3 of 10
-   early orgs ask, or duplicate Kinds appear. Is this queued for after the
-   relaunch, or held for the signal?
-2. **Plans.** All plans (this ADR) or Team-only for > 1 Condition and/or the
-   dry-run?
-3. **Signed auto-approvals.** Should an auto-approval get a write-time signed
-   record (ADR-0016 extension) so its matched rule is as strong as a
-   Decision's? Separate ADR if yes.
-4. **Operators.** Add `lt`, `lte`, `not in` (research)? `not in` needs its
-   own fail-closed reading (a missing value is `unknown`, not "not in").
-5. **Limit of 5 Conditions** — right number?
-6. **Phone "why you're asked"** — which mobile release?
+None at the moment.
