@@ -6,6 +6,13 @@ let this go stale. Last audited: 2026-09-17, **the first audit done from
 inside the server over SSH** rather than by probing public endpoints — which
 is how three of these items turn out to have been wrong.
 
+> **2026-10-23: production is down, and a move to OVH is planned.** The
+> UpCloud VPS (`85.9.193.19`) stopped answering; the only surviving data is
+> the 2026-09-18 pre-wipe snapshot on Daniel's Mac. Plan:
+> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Vint Hill) — nothing done
+> yet. Everything below that names UpCloud is the old server's history; the
+> snapshot that follows describes it, not the present.
+
 Status snapshot: **the three web apps are deployed and serving on their real
 domains.** `api.quirna.com`, `console.quirna.com` and `quirna.com` all answer
 over HTTPS through Cloudflare (proxied since 2026-09-11, Let's Encrypt at the
@@ -32,6 +39,12 @@ left stale when reality changes underneath it.** Before trusting any `[x]`
 here, check it against the running system.
 
 ## 1. Hosting & infra
+
+- [ ] **Planned: rebuild on OVH** — every step, in order, in
+      `docs/vps-setup-playbook.md`, verification checklist in its §16. Moots
+      the UpCloud trial items below (ZUR-40). Closes ZUR-65 (non-root SSH,
+      `PermitRootLogin no`) and puts SSH behind Tailscale (ADR-0027, planned
+      section). Tick each item here only when it runs on the new server.
 
 Status as of 2026-09-10 — see `docs/vps-setup-playbook.md` for the generic
 step-by-step (reusable for any future VPS, not just this one) and the exact
@@ -669,6 +682,9 @@ Decided in ADR-0018: no observability vendor before GTM.
       environment, or does it live only in SQLite?" previously meant inferring
       it from the `kid` format in JWKS, and the distinction decides what
       losing the disk costs (see §2's off-site item, and ADR-0016).
+- [ ] **Proposed:** uptime-only `/health` check + host disk alert, as a
+      narrow exception to ADR-0018 (needs that ADR amended first) —
+      `docs/vps-setup-playbook.md` §14.
 - [ ] No *external* uptime monitoring on the API — deferred to GTM. The
       container healthcheck above restarts a wedged process, but nothing tells
       a human the API is down, and nothing at all watches `quirna-dashboard`

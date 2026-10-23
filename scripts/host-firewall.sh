@@ -38,7 +38,12 @@
 set -euo pipefail
 
 CHAIN=QUIRNA-DOCKER
-PUBLIC_IFACES='eth+'
+# eth+ matches UpCloud's names. Other providers name the public NIC
+# differently (Ubuntu 24.04 on OVH: usually ens3), and a pattern that matches
+# nothing drops nothing while looking installed. Override it in
+# /etc/default/quirna-firewall (loaded by the unit), e.g.
+# QUIRNA_PUBLIC_IFACES=ens+ — check with `ip -br link`.
+PUBLIC_IFACES="${QUIRNA_PUBLIC_IFACES:-eth+}"
 PORTS=(8000 6001 6002 8080)
 
 apply() {

@@ -10,6 +10,16 @@ ADR-0021](#divergence-from-adr-0021) below.
 
 **Last verified end to end: 2026-09-17.**
 
+> **Planned (2026-10-23): this describes the UpCloud server, which no longer
+> answers.** Production is planned to move to an OVH VPS
+> (`docs/vps-setup-playbook.md`). There, SSH is `ssh quirna` as `ubuntu` over
+> Tailscale, so every `ssh root@85.9.193.19 '…'` below becomes
+> `ssh quirna 'sudo …'` (root's crontab: `sudo crontab -l`), and the key is
+> `~/.ssh/quirna_ovh` instead of `~/.ssh/quirna_upcloud`. The flow, paths and
+> restore steps are otherwise unchanged. Off-site (R2 + `age`) is planned in
+> the playbook §13. Update this file to the real state when the new server
+> runs.
+
 ---
 
 ## The short version
@@ -171,6 +181,11 @@ buys: it covers a bad migration, an accidental `DELETE`, an app bug, a
 redeploy that eats the volume — the *likely* causes of data loss in a small
 system. It does **not** cover the VPS dying, the disk failing, or the host
 being compromised. It covers the probable, not the catastrophic.
+
+The 2026-10 outage was exactly this case: the VPS stopped answering and
+every snapshot was on it. The plan for off-site (bucket, scoped token, an
+`age` key kept off the server, the job and a monthly restore drill) is in
+`docs/vps-setup-playbook.md` §13 — planned, not built.
 
 Off-site is step 2 of ADR-0021 and is tracked in **ZUR-61**. Destination:
 Cloudflare R2, encrypted with `age` first — the snapshot holds session and
