@@ -9,16 +9,22 @@ is how three of these items turn out to have been wrong.
 > **2026-10-23: production is down, and a move to OVH is planned.** The
 > UpCloud VPS (`85.9.193.19`) stopped answering; the only surviving data is
 > the 2026-09-18 pre-wipe snapshot on Daniel's Mac. Plan:
-> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) — nothing done
+> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) — host §2–§5 done 2026-10-24; Coolify/DNS not started
 > yet. Everything below that names UpCloud is the old server's history; the
 > snapshot that follows describes it, not the present.
 >
 > **2026-10-24 (Daniel, via Quirna CoS):** the planned OVH IPv4 is
-> `40.160.103.34` (`quirna-va1`, Beauharnois). DNS has not moved. There is
+> `40.160.103.34` (`quirna-va1`, Beauharnois); Tailscale `100.110.149.13`. DNS has not moved. There is
 > no saved `QUIRNA_SIGNING_PRIVATE_JWK` for `k_2026-09-10`: the restore mints
 > a new kid and keeps that kid's public half from the 2026-09-18 snapshot in
 > JWKS, which must list both. R2 is the free plan only, with the 30-day
 > bucket lock. IPv6 and the Tailscale IP are still unknown.
+
+> **2026-10-24 host progress:** Tailscale `100.110.149.13` (`quirna-va1`);
+> SSH key-only via `~/.ssh/quirna_ovh` (`Host quirna`); ufw + quirna-firewall
+> on `ens+`. Still open: OVH edge firewall confirm, Coolify, Origin CA, restore,
+> DNS (Daniel OK), Tailscale key-expiry off, remove `quirna-nyc1`.
+>
 
 Status snapshot: **the three web apps are deployed and serving on their real
 domains.** `api.quirna.com`, `console.quirna.com` and `quirna.com` all answer

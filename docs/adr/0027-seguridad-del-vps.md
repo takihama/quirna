@@ -12,7 +12,7 @@ accepted — 2026-09-19. Cierra ZUR-64 y avanza ZUR-65. Complementa ADR-0007
 > y en `docs/vps-setup-playbook.md`. Cuando se haga, este ADR se reescribe con
 > el estado real en el mismo PR.
 >
-> **2026-10-24:** la IPv4 del host planificado es `40.160.103.34`
+> **2026-10-24:** IPv4 `40.160.103.34`, Tailscale `quirna-va1`=`100.110.149.13`. Host §2–§5 hechos (SSH key-only, ufw + quirna-firewall). DNS/Coolify aún no.
 > (`quirna-va1`, Beauharnois). El DNS no se movió. No hay copia de la
 > `QUIRNA_SIGNING_PRIVATE_JWK` de `k_2026-09-10`: el restore acuña un `kid`
 > nuevo y JWKS conserva la mitad pública del snapshot del 2026-09-18. R2
@@ -197,7 +197,7 @@ Cloudflare. Detalle en ADR-0018.
 - **`fail2ban`:** no hace falta mientras SSH solo acepte llaves; con SSH
   detrás de Tailscale, directamente sobra.
 
-## Migración planificada a OVH (no aplicada todavía)
+## Migración a OVH (en curso — host bootstrap 2026-10-24)
 
 **Nada de esta sección está aplicado en el servidor.** Es el plan, para que
 el día de la migración se sepa qué cambia en este ADR. Pasos completos en
@@ -209,7 +209,7 @@ IPv6 y la IP de Tailscale siguen sin conocerse. El DNS no se ha cortado.
   (Beauharnois, región OVH `ca-east-bhs`, código BHS), Ubuntu 24.04. Se llama
   **`quirna-va1`**, igual que su nodo en la tailnet: el nombre se queda así.
   Vint Hill no estaba disponible en el configurador, así que el datacenter
-  del pedido es Beauharnois. **IPv4 (Daniel, 2026-10-24): `40.160.103.34`.**
+  del pedido es Beauharnois. **IPv4 (Daniel, 2026-10-24): `40.160.103.34`.** Tailscale **`100.110.149.13`**. Hecho en host: SSH key-only, apt upgrade, Tailscale, ufw + `quirna-firewall` (`ens+`). Pendiente: edge firewall OVH, Coolify, Origin CA, DNS.
   IPv6 y la IP de la tailnet siguen sin conocerse: `<NEW_IPV6>`,
   `<TAILNET_IP>`. Conocer la IPv4 no mueve el DNS: los registros siguen en
   la IP vieja de UpCloud.

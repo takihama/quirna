@@ -3,13 +3,15 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: planned; playbook steps not run (updated 2026-10-24).** DNS has
-> not changed, and nothing below has been run on the host. The public IPv4
-> is **`40.160.103.34`** (Daniel, 2026-10-24). IPv6 and the Tailscale address
-> are still placeholders: `<NEW_IPV6>`, `<TAILNET_IP>`. When a step is
-> actually done on the server, record it in
-> [ADR-0027](./adr/0027-seguridad-del-vps.md) (the source of truth for how
-> the server is secured) in the same PR or the same day, and tick it in
+> **Status: host bootstrap in progress (updated 2026-10-24).** Public IPv4
+> **`40.160.103.34`**, Tailscale **`quirna-va1` = `100.110.149.13`**. Done on
+> the server: §2 first login + `quirna_ovh` key, apt full-upgrade + reboot,
+> §3 SSH harden (password auth off), §4 Tailscale, §5 host firewall (`ufw` +
+> `quirna-firewall` on `ens+`). **Not done:** §6 edge-firewall confirm, §7+
+> Coolify / Origin CA / apps / restore, DNS cutover (needs Daniel's OK).
+> IPv6 still `<NEW_IPV6>`. Mac `Host quirna` → tailnet IP with
+> `~/.ssh/quirna_ovh`. Record further changes in
+> [ADR-0027](./adr/0027-seguridad-del-vps.md) and
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
 **Decided by Quirna CoS (2026-10-23):**
@@ -39,6 +41,13 @@ so that is the datacenter on the order. The server and Tailscale name stay
   brings `platform_keys` back. After restore, JWKS lists both kids (§12).
 - **R2:** free plan only. No paid R2. The 30-day bucket lock stays (§13).
 
+
+**Done on host (Daniel + DevSecOps, 2026-10-24):**
+
+- §2–§5 as in the status banner. SSH is key-only (`PasswordAuthentication no`).
+- Reminders still with Daniel: disable Tailscale **key expiry** on `quirna-va1`;
+  remove offline `quirna-nyc1` (`100.95.25.81`).
+
 **History, in short.** Production ran on UpCloud (`quirna-nyc1`, US-NYC1, 2
 vCPU / 4 GB / 50 GB, `85.9.193.19`) from 2026-09-10. The account never left
 trial mode (ZUR-40), so its cloud firewall could never be edited. By the
@@ -56,7 +65,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
 | Name | **`quirna-va1`**: the server and the Tailscale node. Kept as-is; the datacenter is Beauharnois |
-| IPs | **`40.160.103.34`** (public IPv4, known 2026-10-24). `<NEW_IPV6>` and `<TAILNET_IP>` still unknown. DNS has not moved |
+| IPs | **`40.160.103.34`** (public IPv4). Tailscale **`100.110.149.13`**. `<NEW_IPV6>` unknown. DNS has not moved |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.
 Coolify's daily Docker cleanup is what keeps it there (§7), and the disk
