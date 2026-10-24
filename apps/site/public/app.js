@@ -304,13 +304,13 @@ const GETS = [
     "Anyone with the key can act.",
     "A leaked token or an agent gone wrong runs immediately.",
     "The action waits for a signature.",
-    "No signature, no release token, nothing runs.",
+    "No approved decision, nothing runs.",
   ],
   [
     "“Who approved this?” ends in Slack.",
     "Screenshots, threads, a log that says the service did it.",
     "A record an auditor accepts.",
-    "Who, when, which device, and a hash of what they saw.",
+    "Who, when, what was asked, and a signature against our public keys.",
   ],
   [
     "Approvals happen anywhere.",

@@ -20,7 +20,9 @@ is different in three ways that matter once it is not just you at the terminal:
   asked live in your organization's settings. The agent cannot choose its own
   approvers, and neither can a prompt injection.
 - **It leaves evidence.** Every decision is signed at the moment it is made,
-  and exports to a file a third party can verify without trusting us.
+  and exports to a signed file a third party can verify against Quirna's public
+  JWKS — without installing our stack. A valid signature proves the bytes were
+  not altered after Quirna issued them; Quirna holds the key.
 
 ## Install
 
