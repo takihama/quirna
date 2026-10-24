@@ -28,9 +28,10 @@ const CALLBACK = "https://your-app/hooks/quirna";
 
 /* The walkthrough names two installable packages and, until now, linked to
    neither: a reader who got as far as `npm i @quirna/sdk` had nowhere to
-   click. The overview lives at /docs (ZUR-50); the published README stays the
-   full reference — ADR-0012 — so the walkthrough points at it rather than
-   restating it, the same way the Console's key overlay does. */
+   click. The first stage now points at both: /docs (ZUR-50), the public read,
+   and the published README on npm, still the full reference — ADR-0012 — so
+   the walkthrough links to them rather than restating them, the same way the
+   Console's key overlay does. */
 const NPM = {
   sdk: "https://www.npmjs.com/package/@quirna/sdk",
   mcp: "https://www.npmjs.com/package/@quirna/mcp",
@@ -188,6 +189,9 @@ function stageData(state) {
          has no package or listing to read (ADR-0015), so there is nothing
          public to send anyone to yet. */
       codeMetaHref: mcp ? NPM.mcp : state.origin === "slack" ? null : NPM.sdk,
+      /* Every origin gets a Docs link, Slack included, so it is not the one
+         origin with nothing public to read. MCP has no page of its own yet. */
+      codeMetaDocs: mcp || state.origin === "slack" ? "/docs" : "/docs/sdk",
       code: d.code,
       codeNote: mcp
         ? "The tool call waits for the human. None of this is code you maintain."
@@ -426,9 +430,12 @@ function renderPanes() {
 
   $("pane-left").innerHTML = left;
   $("next-label").textContent = `${st.nextLabel} →`;
-  const meta = st.codeMetaHref
+  let meta = st.codeMetaHref
     ? `<a class="code-meta is-link" href="${esc(st.codeMetaHref)}" target="_blank" rel="noreferrer noopener">${esc(st.codeMeta)} ↗</a>`
     : `<span class="code-meta">${esc(st.codeMeta)}</span>`;
+  if (st.codeMetaDocs) {
+    meta = `<span class="code-metas">${meta}<a class="code-meta is-link" href="${esc(st.codeMetaDocs)}">Docs ↗</a></span>`;
+  }
   $("pane-right").innerHTML = `<div class="code-head">
       <span class="code-label">${esc(st.codeLabel)}</span>
       ${meta}

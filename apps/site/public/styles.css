@@ -1054,6 +1054,15 @@ p {
   padding-bottom: 2px;
   transition: border-color 0.2s ease;
 }
+.code-metas {
+  margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.code-metas .code-meta {
+  margin-left: 0;
+}
 .code-meta.is-link:hover {
   border-bottom-color: var(--amber);
 }
