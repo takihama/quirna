@@ -1,0 +1,73 @@
+name: PR review
+
+# Claude reviews every non-draft PR against what this repo already decided:
+# the business rules in docs/review-checklist.md (taken from the ADRs), what
+# the PR says it does, and the conventions in docs/architecture.md. It posts
+# one comment. It never pushes, approves or merges — a person still does.
+#
+# Needs the Claude GitHub App on the repo and the CLAUDE_CODE_OAUTH_TOKEN
+# secret; `/install-github-app` in Claude Code sets up both.
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# A new push makes the review in flight stale.
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Review
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for Quirna. Read these first:
+            - docs/review-checklist.md — the business rules a diff can break.
+            - AGENTS.md and docs/architecture.md — where code goes and how.
+            - The PR title and description (`gh pr view`), and the diff (`gh pr diff`).
+            Open any ADR the checklist links when a rule is in play.
+
+            Report three sections, in this order:
+
+            1. **Business** — for each checklist rule the diff breaks, or
+               whose paired change is missing (e.g. a new processor without
+               a privacy.html change, an MCP text change without a CHANGELOG
+               entry), give the rule number, file:line, and what breaks.
+            2. **Spec** — does the diff do what the PR description says, and
+               nothing it doesn't mention?
+            3. **Code** — real defects only: bugs, missing tests the
+               architecture checklists require, security issues. No style
+               nitpicks; Biome already runs in CI.
+
+            Rules for the review itself:
+            - Only report what the diff actually breaks. If a section has no
+              findings, write "Nothing found." Do not pad.
+            - Quote the rule or code you rely on. Say when something is a
+              suspicion you could not confirm from the repo.
+            - Write in English, concise. Post the result as a single PR
+              comment with `gh pr comment`. Use inline comments only for
+              findings tied to a specific line.
+          claude_args: |
+            --max-turns 30
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git log:*),Bash(git diff:*)"
