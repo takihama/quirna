@@ -278,13 +278,14 @@ const LEDGER_INK = { approved: OK, rejected: NO, pending: AMBER, auto: DIM, time
 
 // Limits are the plan ladder in apps/api/src/plans.ts (ADR-0009); retention is
 // ADR-0014's "records are never deleted"; export is ADR-0017's signed JSONL.
+// No SSO row on either card: there is no IdP behind one, and the `sso`
+// entitlement left the ladder in ZUR-54 (ADR-0022 §3).
 const FREE_FEATURES = [
   ["Approvers", "3", true],
   ["Policies", "2", true],
   ["Requests", "100 / month", true],
   ["Retention", "While your org exists", true],
   ["Export", "JSON Lines, unsigned", true],
-  ["SSO", "Not included", false],
 ];
 const TEAM_FEATURES = [
   ["Approvers", "Unlimited"],
@@ -292,7 +293,6 @@ const TEAM_FEATURES = [
   ["Requests", "Unlimited"],
   ["Retention", "While your org exists"],
   ["Export", "Signed JSON Lines, verifiable"],
-  ["SSO", "Single sign-on only"],
 ];
 
 const GETS = [

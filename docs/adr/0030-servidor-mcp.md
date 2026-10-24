@@ -222,7 +222,8 @@ existe y `@quirna/sdk` viene de npm con su `dist/` ya hecho.
 
   La regla general que queda: cualquier paquete que se sincronice solo a un
   mirror no puede depender de nada fuera de su directorio.
-- **`@quirna/mcp` depende de `@quirna/sdk` por versión** (`^0.1.0`), no por
+- **`@quirna/mcp` depende de `@quirna/sdk` por versión** (`^0.2.0` desde
+  0.1.3; antes `^0.1.0`, que en 0.x no alcanzaba la 0.2), no por
   `workspace:*`: es la que se publica, y la que un consumidor de npm instala.
   Su `prebuild` construye el SDK porque el emit de tipos resuelve contra el
   `dist/` del SDK, que es lo que ese consumidor va a ver.

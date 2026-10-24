@@ -13,6 +13,19 @@ editing.
 Releases are cut with the *MCP* workflow — see
 [ADR-0030](../../docs/adr/0030-servidor-mcp.md).
 
+## [0.1.3] — Unreleased
+
+Held until `api.quirna.com` is back: a release now would point new installs
+at an API that does not answer.
+
+### Changed
+
+- **Depends on `@quirna/sdk` `^0.2.0`**, up from `^0.1.0`. On a 0.x version a
+  caret range stops at the next minor, so `^0.1.0` kept every install of this
+  server on SDK 0.1.x after 0.2.0 shipped. Nothing this server calls changed
+  between the two: the tools, their input and output schemas and the text they
+  return are the same as 0.1.2.
+
 ## [0.1.2] — 2026-09-27
 
 ### Fixed

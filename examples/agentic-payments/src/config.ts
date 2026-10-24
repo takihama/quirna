@@ -24,7 +24,7 @@ if (!/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
 }
 
 export const config = {
-  apiKey: required("QUIRNA_API_KEY", "create one in Console → API keys"),
+  apiKey: required("QUIRNA_API_KEY", "Console → Users → Systems → Register system"),
   callbackUrl: `${publicUrl.replace(/\/+$/, "")}/webhooks/quirna`,
   privateKey: privateKey as `0x${string}`,
   resourceUrl: env.RESOURCE_URL?.trim() || "https://x402.org/protected",

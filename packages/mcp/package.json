@@ -1,6 +1,6 @@
 {
   "name": "@quirna/mcp",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "mcpName": "io.github.quirna/mcp",
   "description": "Ask a human before your agent acts. Quirna's Model Context Protocol server.",
   "license": "MIT",
@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@quirna/sdk": "^0.1.0",
+    "@quirna/sdk": "^0.2.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
