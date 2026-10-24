@@ -3,14 +3,15 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: host bootstrap in progress (updated 2026-10-24).** Public IPv4
-> **`40.160.103.34`**, Tailscale **`quirna-va1` = `100.110.149.13`**. Done on
-> the server: §2 first login + `quirna_ovh` key, apt full-upgrade + reboot,
-> §3 SSH harden (password auth off), §4 Tailscale, §5 host firewall (`ufw` +
-> `quirna-firewall` on `ens+`). **Not done:** §6 edge-firewall confirm, §7+
-> Coolify / Origin CA / apps / restore, DNS cutover (needs Daniel's OK).
-> IPv6 still `<NEW_IPV6>`. Mac `Host quirna` → tailnet IP with
-> `~/.ssh/quirna_ovh`. Record further changes in
+> **Status: Coolify installed (updated 2026-10-24).** Public IPv4
+> **`40.160.103.34`**, IPv6 **`2604:2dc0:101:200::5d9c`**, Tailscale
+> **`quirna-va1` = `100.110.149.13`**. Done on the server: §2–§5 host
+> bootstrap, hostname `quirna-va1`, §7 Coolify **v4.5.0** (panel only on
+> Tailscale `:8000`; public `:8000` still dropped by `quirna-firewall`).
+> **Not done:** §6 edge-firewall panel confirm (OVH Control Panel), Coolify
+> admin account + 2FA + “This machine” + URL/cleanup settings, §8+ Origin CA
+> / apps / restore, DNS cutover (needs Daniel's OK). Mac `Host quirna` →
+> tailnet IP with `~/.ssh/quirna_ovh`. Record further changes in
 > [ADR-0027](./adr/0027-seguridad-del-vps.md) and
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
@@ -32,8 +33,8 @@ so that is the datacenter on the order. The server and Tailscale name stay
 
 **Decided (Daniel, via Quirna CoS, 2026-10-24):**
 
-- **IPv4:** `40.160.103.34`. IPv6 (`<NEW_IPV6>`) and the tailnet address
-  (`<TAILNET_IP>`) are still unknown. DNS still points at the old UpCloud
+- **IPv4:** `40.160.103.34`. **IPv6:** `2604:2dc0:101:200::5d9c`.
+  **Tailnet:** `100.110.149.13`. DNS still points at the old UpCloud
   address; the cutover in §15 has not been run.
 - **Signing key:** there is no saved copy of the old
   `QUIRNA_SIGNING_PRIVATE_JWK`. On restore, mint a new kid. The public half
@@ -45,8 +46,13 @@ so that is the datacenter on the order. The server and Tailscale name stay
 **Done on host (Daniel + DevSecOps, 2026-10-24):**
 
 - §2–§5 as in the status banner. SSH is key-only (`PasswordAuthentication no`).
+- Hostname set to `quirna-va1` (`hostnamectl`).
+- §7 Coolify **v4.5.0** installed; Docker subnet `10.0.1.0/24` (Coolify
+  network). Admin account / 2FA / server settings still need Daniel in the
+  panel at `http://100.110.149.13:8000`.
 - Reminders still with Daniel: disable Tailscale **key expiry** on `quirna-va1`;
-  remove offline `quirna-nyc1` (`100.95.25.81`).
+  remove offline `quirna-nyc1` (`100.95.25.81`); §6 confirm OVH edge firewall
+  off with empty rules.
 
 **History, in short.** Production ran on UpCloud (`quirna-nyc1`, US-NYC1, 2
 vCPU / 4 GB / 50 GB, `85.9.193.19`) from 2026-09-10. The account never left
@@ -65,7 +71,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
 | Name | **`quirna-va1`**: the server and the Tailscale node. Kept as-is; the datacenter is Beauharnois |
-| IPs | **`40.160.103.34`** (public IPv4). Tailscale **`100.110.149.13`**. `<NEW_IPV6>` unknown. DNS has not moved |
+| IPs | **`40.160.103.34`** (IPv4), **`2604:2dc0:101:200::5d9c`** (IPv6). Tailscale **`100.110.149.13`**. DNS has not moved |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.
 Coolify's daily Docker cleanup is what keeps it there (§7), and the disk
@@ -305,9 +311,13 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
 exit
 ```
 
+**Status (2026-10-24):** installer finished; Coolify **v4.5.0** is running.
+The Docker `coolify` network is `10.0.1.0/24` (plus IPv6
+`fdda:6200:c124::/64`). Panel create-admin is still pending.
+
 Then, from the Mac on Tailscale:
 
-1. Open `http://<TAILNET_IP>:8000`. Create the single admin account; the
+1. Open `http://100.110.149.13:8000`. Create the single admin account; the
    password goes in the password manager. **Turn on 2FA at once** (ADR-0027
    §3).
 2. On the server step, choose **This machine**.
@@ -319,7 +329,7 @@ Then, from the Mac on Tailscale:
    - threshold **70** (40 GB disk, down from 80 on 50 GB);
    - **`delete_unused_volumes` off**. Keep it off.
 5. Keep **zero** Coolify API tokens (ADR-0027 §3). Record the Coolify version
-   in ADR-0027.
+   in ADR-0027 (now **v4.5.0**).
 
 Coolify brings **Traefik** as its proxy (`coolify-proxy`). By default it
 issues Let's Encrypt certificates over HTTP-01; here TLS comes from the
@@ -798,9 +808,9 @@ it actually passes.
 
 It hard-codes the UpCloud addresses (`IPV4=85.9.193.19`, `IPV6`,
 `TAILNET_IP`). Leave it on those until the PR that records the migration
-as done in ADR-0027. The OVH IPv4 is `40.160.103.34`, and this script stays
-pointed at the old host until that PR: the cutover has not happened, and
-IPv6 and `<TAILNET_IP>` are still unknown.
+as done in ADR-0027. The OVH addresses are known (`40.160.103.34`,
+`2604:2dc0:101:200::5d9c`, Tailscale `100.110.149.13`), but this script
+stays pointed at the old host until that PR: the cutover has not happened.
 
 Its SSH half also runs root-only commands (`iptables`, `sshd -T`, `docker
 exec`) as whoever `ssh quirna` logs in as. With `User ubuntu` they need
@@ -828,9 +838,8 @@ Same PR.
 
 ## Still unknown
 
-IPv6 (`<NEW_IPV6>`) and the Tailscale address (`<TAILNET_IP>`) are not
-known yet. DNS still points at `85.9.193.19`; the cutover in §15 has not
-been run.
+DNS still points at `85.9.193.19`; the cutover in §15 has not been run.
+IPv4/IPv6 and the Tailscale address are known (see the status banner).
 
 Closed on 2026-10-24 (Daniel, via Quirna CoS): no saved copy of the old
 private JWK, so the restore mints a new kid and JWKS keeps public

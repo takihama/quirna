@@ -12,7 +12,7 @@ accepted — 2026-09-19. Cierra ZUR-64 y avanza ZUR-65. Complementa ADR-0007
 > y en `docs/vps-setup-playbook.md`. Cuando se haga, este ADR se reescribe con
 > el estado real en el mismo PR.
 >
-> **2026-10-24:** IPv4 `40.160.103.34`, Tailscale `quirna-va1`=`100.110.149.13`. Host §2–§5 hechos (SSH key-only, ufw + quirna-firewall). DNS/Coolify aún no.
+> **2026-10-24:** IPv4 `40.160.103.34`, IPv6 `2604:2dc0:101:200::5d9c`, Tailscale `quirna-va1`=`100.110.149.13`. Host §2–§5 + hostname + Coolify **v4.5.0** hechos (panel solo por Tailscale). Falta admin/2FA, §6 edge firewall, Origin CA, DNS.
 > (`quirna-va1`, Beauharnois). El DNS no se movió. No hay copia de la
 > `QUIRNA_SIGNING_PRIVATE_JWK` de `k_2026-09-10`: el restore acuña un `kid`
 > nuevo y JWKS conserva la mitad pública del snapshot del 2026-09-18. R2
