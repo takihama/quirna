@@ -563,6 +563,8 @@ anything else.
 
 ## 12. The signing key (ADR-0014, ADR-0016)
 
+**Operator runbook (mint, Coolify env, historical public, verify):** `docs/mint-signing-kid.md`. Prefer that doc for the day-of restore; this section keeps the decision record and the “why”.
+
 `QUIRNA_SIGNING_PRIVATE_JWK` lived only in the old Coolify's env vars (§10).
 
 **Decided (Daniel, via Quirna CoS, 2026-10-24): there is no saved copy of
@@ -572,13 +574,16 @@ Leave `k_2026-09-10` as the public key restored from the snapshot. Set
 
 **A new key with a new kid. Never reuse `k_2026-09-10`.**
 
-- **How to make it.** There's no dedicated script. The API mints an Ed25519
-  key itself only when no env key is set, and that path stores the *private*
-  key in SQLite, which ADR-0016 and `production-launch-todo.md` §3 warn
-  against. Generate it on the Mac with Bun instead, and paste it straight
-  into Coolify:
+- **How to make it.** Use `bun run scripts/mint-signing-kid.ts` (see
+  `docs/mint-signing-kid.md`). The API also mints an Ed25519 key when no
+  env key is set, but that path stores the *private* key in SQLite, which
+  ADR-0016 and `production-launch-todo.md` §3 warn against — and production
+  boot now refuses to start without a pinned env key. Generate on the Mac
+  and paste straight into Coolify (or the one-liner below):
 
   ```bash
+  bun run scripts/mint-signing-kid.ts
+  # or:
   bun -e 'const { generateKeyPairSync } = require("node:crypto");
   const { privateKey } = generateKeyPairSync("ed25519");
   console.log(JSON.stringify(privateKey.export({ format: "jwk" })))' | pbcopy

@@ -393,7 +393,8 @@ Coolify API token can't read them back):
       loss. **Decided 2026-10-24:** Daniel has no saved copy. The OVH
       restore mints a new kid and a new `QUIRNA_SIGNING_PRIVATE_JWK`.
       `k_2026-09-10` stays in JWKS as the public half from the 2026-09-18
-      snapshot. JWKS must list both kids (`docs/vps-setup-playbook.md` §12).
+      snapshot. JWKS must list both kids (`docs/vps-setup-playbook.md` §12;
+      operator steps in `docs/mint-signing-kid.md`).
 - [x] `QUIRNA_ADMIN_TOKEN` — rotated to a random 24-byte hex value, off
       `dev-admin`
 - [x] `RESEND_API_KEY` — production key set
