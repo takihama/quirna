@@ -712,6 +712,8 @@ Decided in ADR-0018: no observability vendor before GTM.
 
 ## 9. Pre-divulgación smoke test (do this last, end to end, against prod)
 
+Before this, walk [dogfood-readiness.md](dogfood-readiness.md).
+
 - [ ] Sign up a fresh org on the real domain
 - [ ] Register a System, get a real API key
 - [ ] Create an approval via the SDK/CLI against the deployed API
