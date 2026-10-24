@@ -3,16 +3,18 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: Coolify configured (updated 2026-10-24).** Public IPv4
+> **Status: Origin CA installed (updated 2026-10-24).** Public IPv4
 > **`40.160.103.34`**, IPv6 **`2604:2dc0:101:200::5d9c`**, Tailscale
-> **`quirna-va1` = `100.110.149.13`**. Done on the server: §2–§5 host
-> bootstrap, hostname `quirna-va1`, §7 Coolify **v4.5.0** with localhost
-> server usable, instance URL `https://coolify.quirna.com`, Docker cleanup
-> daily / force / threshold **70** / unused volumes off (panel only on
-> Tailscale `:8000`). **Not done:** Coolify **2FA** (not confirmed yet),
-> §6 edge-firewall panel confirm, §8+ Origin CA / apps / restore, DNS
-> cutover (needs Daniel's OK). Mac `Host quirna` → tailnet IP with
-> `~/.ssh/quirna_ovh`. Record further changes in
+> **`quirna-va1` = `100.110.149.13`**. Done: §2–§5, hostname, §7 Coolify
+> **v4.5.0** (URL + cleanup), §8 Origin CA ECC for `quirna.com` /
+> `*.quirna.com` (serial `1F4171FED1F5A41BE42ACD5D9A6ED137351420CB`,
+> expires **2041-10-20**, Traefik `cloudflare-origin.yaml` +
+> `coolify-lockdown` with `tls: {}`), Cloudflare SSL **Full (strict)**.
+> Panel Tailscale-only at `:8000`. **Not done:** Coolify **2FA**, §6 OVH
+> edge-firewall panel confirm, apps / restore, DNS cutover (needs Daniel's
+> OK). Mac `Host quirna` → tailnet with `~/.ssh/quirna_ovh`. Key copy on
+> Mac: `~/.config/quirna/origin-ca/` (save to password manager, then delete
+> local). Record further changes in
 > [ADR-0027](./adr/0027-seguridad-del-vps.md) and
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
