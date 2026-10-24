@@ -11,6 +11,22 @@ is **OVHcloud VPS-1 in Vint Hill (US-EAST-VA)**.
 > the server is secured) in the same PR or the same day, and tick it in
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
+**Decided by Quirna CoS (2026-10-23):**
+
+- **Data:** restore the 2026-09-18 snapshot (§11).
+- **Coolify SSH:** keep the key-only root exception for loopback and Docker
+  networks (§3).
+- **Uptime:** UptimeRobot, free tier, with ADR-0018 amended (§14).
+- **TLS:** a Cloudflare Origin CA certificate, with SSL/TLS mode Full
+  (strict) (§8).
+- **Name:** `quirna-va1`.
+- **OVH edge firewall:** off, with no rules (§6).
+
+**Pending with Daniel**, and marked ⏳ where they appear:
+
+- the old private JWK: the plan is a new kid (§12);
+- whether R2 needs a payment method (§13).
+
 **History, in short.** Production ran on UpCloud (`quirna-nyc1`, US-NYC1, 2
 vCPU / 4 GB / 50 GB, `85.9.193.19`) from 2026-09-10. The account never left
 trial mode (ZUR-40), so its cloud firewall could never be edited. By the
@@ -27,7 +43,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | Location | Vint Hill, Virginia (US-EAST-VA) |
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | 12 months prepaid, **USD 54.48 total**. Daniel creates the account and pays |
-| Name | `quirna-va1` (`<project>-<region>`; see Open questions) |
+| Name | **`quirna-va1`**: the server and the Tailscale node |
 | IPs | `<NEW_IPV4>`, `<NEW_IPV6>` (public), `<TAILNET_IP>` (Tailscale) |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.
@@ -49,16 +65,16 @@ alert in §14 is not optional.
 1. Order the VPS with the SSH key (§2).
 2. Harden SSH (§3).
 3. Join Tailscale (§4).
-4. Set up the firewalls (§5, §6).
-5. Install Coolify (§7) and add the lockdown (§8).
-6. Cut DNS over for `coolify.` (§15, step 2). The GitHub App's callback
-   needs it.
+4. Set up the host firewall (§5). The OVH edge firewall stays off (§6).
+5. Install Coolify (§7), then the Origin CA certificate and the lockdown
+   (§8).
+6. Cut DNS over to the new IP, proxied from the start (§15). The GitHub
+   App's callback needs `coolify.quirna.com` to answer.
 7. Create the GitHub App (§9).
 8. Create the three apps (§10).
-9. Restore the data and the signing key (§11, §12).
+9. Restore the snapshot and set the signing key (§11, §12).
 10. Set up backups (§13) and monitoring (§14).
-11. Cut DNS over for the apps (§15).
-12. Verify (§16).
+11. Verify (§16).
 
 ## 2. SSH key and first login
 
@@ -119,17 +135,14 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '   # no / no
 **Keep your current session open** and test a fresh `ssh` in a second
 terminal before closing it.
 
-The `Match` block is the one deviation from a plain `PermitRootLogin no`.
-Coolify 4's "This machine" server connects as `root` through
-`host.docker.internal`. Without the block, deploys stop. Check the real
-subnet once Coolify is installed (`docker network inspect coolify`) and
-narrow the block to it.
+**Decided: keep the `Match` block, and don't use Coolify's non-root mode.**
+It's the one deviation from a plain `PermitRootLogin no`. Coolify 4's "This
+machine" server connects as `root` through `host.docker.internal`, so
+without the block deploys stop. Check the real subnet once Coolify is
+installed (`docker network inspect coolify`) and narrow the block, and the
+`ufw` rules in §5, to it.
 
-The other option is Coolify's non-root user support, which needs
-passwordless `sudo` for that user. That is root-equivalent anyway, so it buys
-nothing. `security-scan.sh` reads the global value (`sshd -T`), which stays
-`no`.
-
+`security-scan.sh` reads the global value (`sshd -T`), which stays `no`.
 `/root/.ssh/authorized_keys` ends up holding **only** Coolify's own key. The
 Mac's key lives on `ubuntu`.
 
@@ -208,9 +221,11 @@ Then, from the Mac **off** Tailscale, `nc -z -G 4 <NEW_IPV4> 8000` must fail.
 `tailscale0` and the Docker bridges are not touched, so the panel still
 answers on `http://<TAILNET_IP>:8000`.
 
-**80/443 from Cloudflare only (planned adaptation, not in the script).** Do
-this only **after** the apps are re-proxied (§15, step 4). While records are
-DNS-only, Let's Encrypt must reach port 80 directly. Design:
+**80/443 from Cloudflare only (planned adaptation, not in the script).**
+The origin serves a Cloudflare Origin CA certificate (§8), which only
+Cloudflare trusts. Nothing legitimate reaches 80/443 except Cloudflare, and
+Let's Encrypt doesn't need direct access either. So this can be applied as
+soon as the records are proxied (§15). Design:
 
 - Load https://www.cloudflare.com/ips-v4 and `/ips-v6` into two `ipset`s
   (`apt install ipset`).
@@ -224,58 +239,29 @@ DNS-only, Let's Encrypt must reach port 80 directly. Design:
 This is a real change to `host-firewall.sh` with a lockout risk. It goes in
 its own PR, with a `security-scan.sh` check (direct `curl --resolve` to
 `<NEW_IPV4>:443` from a non-Cloudflare IP must time out) and an ADR-0027
-update. Certificate renewal under the proxy has never been exercised; see
-§15 and Open questions.
+update.
 
-## 6. OVH Edge Network Firewall (optional second layer)
+## 6. OVH Edge Network Firewall: off
 
-OVH puts a firewall in front of each public IP, in the Control Panel under
-**Network → Public IP Addresses → `⁝` → Configure Edge Network Firewall**.
-How it behaves, from OVH's guide
+**Decided: off, with no rules.** The host firewall (§5) and Tailscale are the
+control. In the Control Panel (**Network → Public IP Addresses → `⁝` →
+Configure Edge Network Firewall**), check that it's disabled and that **the
+rule list is empty**. Per OVH's guide, it switches itself on during a DDoS
+and applies whatever rules exist, even when disabled. Stale rules would come
+back in the middle of an attack.
+
+Caveats from that guide
 ([Enabling and configuring the Edge Network Firewall](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/dedicated-servers/firewall-network),
-last updated 2026-08-11):
+updated 2026-08-11), in case it's ever reconsidered:
 
-- **It is stateless.** It does not remember that the server opened a
-  connection. Replies to the server's own outbound traffic come back to
-  random ephemeral ports and are dropped unless a rule allows them. OVH's
-  own advice is a priority-0 rule: *TCP, any port, state `established`*.
-  The same applies to UDP replies: DNS (source port 53) and NTP (source port
-  123).
-- **IPv4 only.** IPv6 is not filtered at all, so the host firewall (§5,
-  which covers `ip6tables`) stays the real control.
-- **It filters only traffic from outside OVH's network.** OVH-internal
-  traffic is not filtered.
-- **It cannot open ports**, only drop them. A rule set with only Accept rules
-  is ineffective; it needs a final Deny.
-- At most **20 rules per IP**, priorities 0–19, first match wins. Port ranges
-  are supported since March 2026. Leave the **source port empty** on service
-  rules.
-- **It switches itself on during a DDoS** and stays on until the attack
-  ends, even if you disabled it. So if you disable it, delete its rules too.
-  Otherwise a stale rule set comes back in the middle of an attack.
-- UDP fragments are always dropped, and QUIC is dropped at the edge
-  regardless of rules. Neither matters here: WireGuard packets aren't
-  fragmented, and Cloudflare reaches the origin over TCP.
+- **Stateless:** replies to outbound traffic need explicit rules, i.e. TCP
+  `established` plus the UDP 53/123 replies.
+- **IPv4 only**, and only for traffic from outside OVH.
+- **At most 20 rules per IP.**
+- **It can't open ports.**
+- **QUIC and UDP fragments are dropped at the edge** regardless of rules.
 
-Proposed rules, all with any source IP and no source port unless stated:
-
-| Priority | Action | Protocol | Match |
-|---|---|---|---|
-| 0 | Accept | TCP | state `established` (replies to the server's outbound TCP: apt, Docker pulls, GitHub, Resend, Polar, R2, DERP) |
-| 1 | Accept | UDP | source port 53 (DNS replies) |
-| 2 | Accept | UDP | source port 123 (NTP replies) |
-| 3 | Accept | UDP | destination port 41641 (Tailscale direct, and STUN replies to tailscaled's socket) |
-| 4 | Accept | TCP | destination port 80 |
-| 5 | Accept | TCP | destination port 443 |
-| 6 | Accept | ICMP | (ping, path-MTU) |
-| 19 | Deny | IPv4 | everything else |
-
-- No rule for 22 or 8000: those come in over Tailscale, inside UDP 41641 or
-  DERP-over-443.
-- Cloudflare-only 443 doesn't fit here: 15 IPv4 ranges plus the rules above
-  exceed 20. That restriction lives on the host (§5).
-- Turn it on only after §16 passes. A mistake here looks like "the server is
-  down" from everywhere except the KVM console.
+The UpCloud-era proposal is in this file's git history.
 
 ### Emergency access
 
@@ -314,17 +300,107 @@ Then, from the Mac on Tailscale:
 5. Keep **zero** Coolify API tokens (ADR-0027 §3). Record the Coolify version
    in ADR-0027.
 
-Coolify brings **Traefik** as its proxy (`coolify-proxy`), and Traefik
-issues Let's Encrypt certificates per domain over HTTP-01 on port 80.
+Coolify brings **Traefik** as its proxy (`coolify-proxy`). By default it
+issues Let's Encrypt certificates over HTTP-01; here TLS comes from the
+Cloudflare Origin CA certificate instead (§8).
 
-## 8. Coolify lockdown (ADR-0027 §1)
+## 8. TLS: Cloudflare Origin CA certificate, then the lockdown
 
-In the panel: **Servers → localhost → Proxy → Dynamic Configurations**. Add
-`coolify-lockdown` with the exact YAML in ADR-0027 §1. It denies
+**Decided: Cloudflare Origin CA with SSL/TLS mode Full (strict).** Don't rely
+on Let's Encrypt renewing behind the proxy. Sources: Cloudflare,
+[Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/);
+Coolify,
+[Custom SSL certificates](https://coolify.io/docs/core/networking/proxy/traefik/custom-ssl-certs)
+and
+[Dynamic configuration](https://coolify.io/docs/core/networking/proxy/traefik/dynamic-config).
+
+**1. Create the certificate (Daniel, Cloudflare dashboard).** SSL/TLS →
+Origin Server → **Create Certificate**:
+
+- let Cloudflare generate the key, as ECC;
+- hostnames `quirna.com` and `*.quirna.com` (the default: the apex plus one
+  wildcard level covers `api`, `console` and `coolify`);
+- validity **15 years**;
+- key format **PEM**.
+
+The private key is shown **once**. Save the certificate and the key in the
+password manager. Cloudflare sends **no expiry notifications** for Origin CA
+certificates, so put the expiry date (about 2041) in the calendar and in
+ADR-0027 §3.
+
+**2. Install it on the server.** Coolify mounts `/data/coolify/proxy/` at
+`/traefik/` inside the Traefik container. Never paste the key into the
+Coolify dashboard; that's the Coolify docs' own warning.
+
+```bash
+ssh quirna 'sudo install -d -m 700 /data/coolify/proxy/certs'
+# Copy both files from the Mac over Tailscale, then move them into place with sudo:
+scp quirna-origin.pem quirna-origin.key quirna:/tmp/
+ssh quirna 'sudo install -m 644 /tmp/quirna-origin.pem /data/coolify/proxy/certs/ &&
+            sudo install -m 600 /tmp/quirna-origin.key /data/coolify/proxy/certs/ &&
+            shred -u /tmp/quirna-origin.key && rm /tmp/quirna-origin.pem'
+```
+
+Delete the local copies on the Mac afterwards; the password manager holds
+them.
+
+**3. Load it in Traefik.** In **Servers → localhost → Proxy → Dynamic
+Configurations**, add `cloudflare-origin.yaml`:
+
+```yaml
+tls:
+  certificates:
+    - certFile: /traefik/certs/quirna-origin.pem
+      keyFile: /traefik/certs/quirna-origin.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /traefik/certs/quirna-origin.pem
+        keyFile: /traefik/certs/quirna-origin.key
+```
+
+Traefik watches that directory: no restart is needed, and it picks the
+certificate by SNI. Making it the store's default certificate means it's
+also served when no ACME certificate exists. Check from the server:
+
+```bash
+openssl s_client -connect 127.0.0.1:443 -servername api.quirna.com </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates
+# issuer mentions "CloudFlare Origin", notAfter ≈ 15 years out
+```
+
+**What this changes:**
+
+- **Let's Encrypt is no longer on the critical path.** Coolify still labels
+  each app router with the `letsencrypt` resolver, so Traefik may keep
+  attempting HTTP-01. If an attempt works, the certificate is publicly
+  trusted, which is also fine under Full (strict). If it fails, it's only
+  log noise (`docker logs coolify-proxy | grep -i acme`), not an outage.
+  Never use Redeploy to "fix" it.
+- **Direct-to-origin requests get an untrusted certificate**, and that's
+  expected: only Cloudflare trusts it. `security-scan.sh` already uses `-k`.
+  Pausing Cloudflare or setting a record to DNS-only would show visitors
+  certificate errors (Cloudflare's own caution), so DNS-only is no longer a
+  debugging step (§15).
+- **`coolify.quirna.com`:**
+  - it's covered by the same wildcard;
+  - the lockdown routers must not request a resolver (below);
+  - the Cloudflare Access **ACME bypass app is no longer needed: delete
+    it**;
+  - the GitHub-IP bypass for `/webhooks` and the email-gated root stay.
+
+**4. The Coolify lockdown (ADR-0027 §1).** Same file as ADR-0027 §1, with
+one change: in `coolify-lockdown-https`, replace
+
+```yaml
+      tls:
+        certresolver: letsencrypt
+```
+
+with `tls: {}`. That terminates TLS with the store's certificate instead of
+asking Let's Encrypt. Everything else is identical: it denies
 `coolify.quirna.com` except `/webhooks/`, on both `http` and `https`, at
-priority 1000.
-
-Check from outside the tailnet once `coolify.` resolves (§15 step 2):
+priority 1000. Check from outside the tailnet once `coolify.` resolves
+(§15):
 
 ```bash
 curl -sk -o /dev/null -w '%{http_code}\n' --resolve coolify.quirna.com:443:<NEW_IPV4> https://coolify.quirna.com/login   # 403
@@ -340,8 +416,9 @@ Coolify → Sources → **+ Add** → GitHub App:
 - a globally unique name (e.g. `quirna-coolify-va1`);
 - install it on **Only select repositories → `takihama/quirna`**.
 
-The manifest exchange needs `coolify.quirna.com` reachable with a real
-certificate, so this comes after §15 step 2. The redirect lands under
+The manifest exchange needs `coolify.quirna.com` reachable through
+Cloudflare (proxied, with the Origin CA certificate behind it), so this comes
+after §15 step 2. The redirect lands under
 `/webhooks/`, which the lockdown leaves open.
 
 Afterwards, delete the old App in GitHub (Settings → Developer settings →
@@ -435,8 +512,9 @@ Read-only checks run on it on 2026-10-23:
 - It holds session and API-key hashes. Treat the file as a secret, and
   delete the copy in `/tmp` on the server once restored.
 
-**Is this the state we want back?** It brings back the pre-wipe org, not
-the post-wipe e2e state. See Open questions.
+**Decided: restore it.** Continuity matters more than one org of test data.
+It brings back the pre-wipe org, and `platform_keys` with it, which keeps
+`k_2026-09-10` in JWKS (§12).
 
 Steps, after `quirna-api` has been deployed once (so the container and
 `/data/quirna-api` exist):
@@ -474,23 +552,19 @@ anything else.
 ## 12. The signing key (ADR-0014, ADR-0016)
 
 `QUIRNA_SIGNING_PRIVATE_JWK` lived only in the old Coolify's env vars (§10).
-There are two cases.
 
-**A. A copy exists** (the password manager, or wherever it was saved on
-2026-09-10). Set the same `QUIRNA_SIGNING_PRIVATE_JWK`, with
-`QUIRNA_SIGNING_KID=k_2026-09-10`. Nothing changes for anyone: old and new
-signatures carry the same `kid`. This is the best case, and it's the first
-thing to check.
+> ⏳ **Pending with Daniel: is there a saved copy of the 2026-09-10 private
+> JWK?** If there is, set it with `QUIRNA_SIGNING_KID=k_2026-09-10` and
+> nothing changes for anyone. **The plan assumes there isn't**: a new key
+> with a new kid.
 
-**B. It is lost.** Mint a new key with a **new kid**. Never reuse
-`k_2026-09-10`.
+**The plan: a new key with a new kid. Never reuse `k_2026-09-10`.**
 
-- **What the repo has for this.** There's no dedicated script. The API mints
-  an Ed25519 key itself only when no env key is set, and that path stores the
-  *private* key in SQLite, which is exactly what ADR-0016 and
-  `production-launch-todo.md` §3 warn against. Generate it on the Mac
-  instead, with Bun (which the repo already needs), and paste the output
-  straight into Coolify:
+- **How to make it.** There's no dedicated script. The API mints an Ed25519
+  key itself only when no env key is set, and that path stores the *private*
+  key in SQLite, which ADR-0016 and `production-launch-todo.md` §3 warn
+  against. Generate it on the Mac with Bun instead, and paste it straight
+  into Coolify:
 
   ```bash
   bun -e 'const { generateKeyPairSync } = require("node:crypto");
@@ -499,35 +573,31 @@ thing to check.
   ```
 
   Set it as `QUIRNA_SIGNING_PRIVATE_JWK` with `QUIRNA_SIGNING_KID=k_<date of
-  the move>` (the format the API uses), and save a copy in the password
-  manager **the same day**. Don't echo it into a terminal or a file.
+  the move>`, and save a copy in the password manager **the same day**.
+  Don't echo it into a terminal or a file.
 - **Why the kid must change.** With an env key, `keys.ts` does `INSERT OR
-  IGNORE` of the public half under `QUIRNA_SIGNING_KID`, and `jwks()` puts
+  IGNORE` of the public half under `QUIRNA_SIGNING_KID`, and `jwks()` lists
   the current key first under its kid. Reusing `k_2026-09-10` with a new key
-  would **shadow the old public key in JWKS**. Every signature made before
-  would then fail to verify.
-- **Is the old public key still around?** Searched on 2026-10-23:
-  - **Not in the repo.** No JWKS fixture, doc or SDK constant holds it; the
-    only JWK in git is the placeholder in `.env.example`.
-  - The Wayback Machine has no copy of `api.quirna.com/v1/.well-known/jwks.json`.
-  - **It is in the 2026-09-18 snapshot.** `platform_keys` holds
-    `k_2026-09-10` with its public half (and an empty private half).
-  - Restoring that snapshot (§11) therefore keeps `k_2026-09-10` in
-    `platform_keys`, which is never deleted, and JWKS keeps publishing it
-    next to the new kid **forever**. That is ADR-0014's rule. Decisions and
-    exports signed with it keep verifying.
-- **The gap, honestly.**
+  would **shadow the old public key in JWKS**, and every earlier signature
+  would fail to verify.
+- **The old public key comes back with the restore.** It is in no repo file,
+  doc or SDK constant, and the Wayback Machine has no copy of the JWKS. It
+  **is** in the 2026-09-18 snapshot: `platform_keys` holds `k_2026-09-10`
+  with its public half (the private half is empty). Restoring the snapshot
+  (§11) puts it back, and since `platform_keys` rows are never deleted, JWKS
+  keeps publishing it next to the new kid **forever**. That is ADR-0014's
+  rule. Decisions and exports signed with it keep verifying.
+- **Verify after the restore:** `curl -s
+  https://api.quirna.com/v1/.well-known/jwks.json` must list **both kids**:
+  `k_2026-09-10` and the new one. If it lists only the new one, stop: the
+  restore didn't take, or the new key reused the old kid.
+- **The gap, honestly:**
   - With the private key lost, nothing new can be signed as `k_2026-09-10`.
-  - Anything signed by the old server after the snapshot (2026-09-18 to the
-    outage) is gone with its rows anyway. An export someone downloaded in
-    that window still verifies, because its `kid` is in JWKS.
-  - If production is rebuilt **without** restoring the snapshot, the public
-    key exists nowhere public. Keep the snapshot file on the Mac (and in the
-    off-site bucket, §13) as the record of `k_2026-09-10`. Publishing it then
-    needs a one-off `INSERT` into `platform_keys`, which is a separate,
-    reviewed change.
-- Either way, write the new `kid`, its date and where its private copy lives
-  (not the value) into ADR-0027 §3.
+  - Rows signed by the old server after the snapshot (2026-09-18 to the
+    outage) are gone anyway. An export someone downloaded in that window
+    still verifies, because its `kid` stays in JWKS.
+- Write the new `kid`, its date and where its private copy lives (not the
+  value) into ADR-0027 §3.
 
 ## 13. Backups
 
@@ -542,11 +612,26 @@ header says. It is an hourly `VACUUM INTO` with `integrity_check`, written to
 The 2026-10 outage is exactly the case on-host snapshots can't cover.
 
 1. **Bucket** (Daniel): a private R2 bucket `quirna-backups`, no public
-   access. R2's free tier covers this size, but enabling R2 may ask for a
-   payment method on the Cloudflare account. That is Daniel's call.
-   - Add a lifecycle rule that deletes objects after 30 days.
-   - Consider an R2 **bucket lock** (retention rule) of 7+ days, so a
-     compromised server can't delete the history.
+   access.
+   - **Size:** the free tier covers it (10 GB-month of Standard storage, 1M
+     Class A operations a month;
+     [R2 pricing](https://developers.cloudflare.com/r2/pricing/)), so the
+     expected cost is zero. Use Standard storage: the free tier doesn't
+     apply to Infrequent Access.
+   - ⏳ **Pending with Daniel: does enabling R2 need a payment method on the
+     account?** The pricing page doesn't say. Daniel finds out when he
+     enables it; nothing here gets signed up for him.
+   - **Bucket lock (default unless Daniel says otherwise):** one rule with no
+     prefix, `Age` 30 days, set under Settings → **Bucket lock rules**
+     ([R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)).
+     It blocks deletes and overwrites for 30 days, so a compromised server
+     with the token can't erase the history. It doesn't block new uploads;
+     snapshot names are timestamped, so nothing overwrites.
+   - **Lifecycle:** delete objects after **31 days**. Bucket lock wins over
+     lifecycle, so a lifecycle shorter than the lock simply waits for the
+     lock to expire.
+   - A locked bucket **can't be emptied** until its rules are removed. Note
+     that before planning any cleanup.
 2. **Token** (Daniel): an R2 API token with **Object Read & Write on that
    one bucket only**. It goes in root's environment for the backup job,
    never in the repo or in Coolify's app env.
@@ -581,81 +666,76 @@ The scripts for step 4 are a separate PR. That one updates ADR-0021,
 
 ## 14. Monitoring: uptime only
 
-ADR-0018 says *no observability vendor before GTM*, and lists **uptime
-monitoring as postponed to GTM** (a GitHub Actions cron was considered and
-rejected). After a production outage that nobody noticed, the proposal is a
-narrow exception: **uptime only**.
+**Decided: UptimeRobot, free tier.** ADR-0018 is amended in this PR to allow
+exactly this: an uptime check and a disk alert, and still no observability
+vendor.
 
-- **`/health`:** a free external HTTP check on
-  `https://api.quirna.com/health`, every 5 minutes, alerting Daniel by email.
-  Free-tier candidates are UptimeRobot and Better Stack. Add `console.` and
-  the site root as plain 200 checks. The check receives no personal data, so
-  privacy.html doesn't change. It is still a new account, so Daniel picks
-  one.
-- **Disk:** a host cron every 15 minutes. If `/` is over 80%, mail Daniel
-  through **Resend**, which is already a processor, so there's no new
-  vendor. The alternative is a free Healthchecks.io check, which can also
-  watch the backup job as a dead-man switch (it alerts if it isn't pinged
-  hourly). A full disk stops SQLite writing, so an approval would not be
-  recorded.
-- **Not included:** no metrics, logs or error tracking shipped anywhere.
-  Logs stay on stdout in Coolify (ADR-0018).
+- **`/health` (Daniel creates the account):**
+  - a **keyword** monitor on `https://api.quirna.com/health` expecting
+    `"ok":true`, every 5 minutes (the free interval), alerting Daniel by
+    email;
+  - plain HTTP monitors for `https://console.quirna.com` and
+    `https://quirna.com`.
 
-**This needs an ADR-0018 amendment.** Its "Uptime monitoring: postponed to
-GTM" line is a decision, not a gap. Proposed wording: "An external uptime
-check on `/health` and a host disk alert are allowed before GTM; they carry
-no request data and are not an observability vendor." Not edited in this PR;
-it waits for Daniel's decision.
+  The free plan has 50 monitors and allows commercial use: *"UptimeRobot is
+  available for any use, including commercial and business use"*
+  ([terms](https://uptimerobot.com/terms/),
+  [pricing](https://uptimerobot.com/pricing/)). It was briefly restricted
+  to non-commercial use in late 2024; check the terms again when
+  registering.
+
+  The check sees only the public `/health` response, with no request data
+  and no personal data. privacy.html doesn't change (ADR-0019).
+- **Disk:** a host cron every 15 minutes. If `/` is over **80%**, it mails
+  Daniel through **Resend**, which is already a processor, so there's no new
+  vendor.
+  - It keys on `RESEND_API_KEY`, kept in a root-only file
+    (`/etc/quirna/alert.env`, mode 600), never in the repo.
+  - UptimeRobot's heartbeat (cron) monitors aren't in the free plan, so the
+    disk alert doesn't go through it.
+  - A full disk stops SQLite writing, so an approval would not be recorded.
+- **Not included:** metrics, log shipping, error tracking and status pages
+  stay out until GTM. Logs stay on stdout in Coolify (ADR-0018).
 
 ## 15. DNS cutover (Daniel only)
 
 Records in Cloudflare: `coolify`, `api`, `console`, and the root `quirna.com`.
 Today they're proxied to `85.9.193.19`, which doesn't answer.
 
-1. **Before:** the server passes §16 against `--resolve` to `<NEW_IPV4>`
-   with `-k`. Note the current record settings for rollback.
-2. **`coolify` first:** point it at `<NEW_IPV4>`, **DNS-only (grey
-   cloud)**. Wait for Traefik's certificate:
+With an Origin CA certificate there's **no DNS-only phase**. No public
+certificate has to be issued, and DNS-only would show visitors an untrusted
+certificate.
 
-   ```bash
-   openssl s_client -connect coolify.quirna.com:443 -servername coolify.quirna.com </dev/null | openssl x509 -noout -issuer -dates
-   ```
-
-   Then create the GitHub App (§9).
-3. **Apps, DNS-only:** point `api`, `console` and root at `<NEW_IPV4>`,
-   DNS-only. Check each certificate the same way.
-   - Don't hit Redeploy to retry a stuck certificate. Five failed
-     authorizations per hostname per hour locks Let's Encrypt out. Read
-     `docker logs coolify-proxy | grep -i acme` first.
-   - The origin IP is exposed in this window. The lockdown (§8) and the host
-     firewall (§5) are already in place, so keep the window short.
-4. **Re-proxy (orange cloud)** all four, with SSL/TLS still **Full
-   (strict)**. Then:
-   - `curl -sI https://api.quirna.com/health` shows `server: cloudflare` and
-     a `cf-ray` header.
-   - **Access checks** on `coolify.quirna.com`:
-     - `/` redirects to the Access login;
-     - GitHub → the App → Advanced → **Redeliver** a webhook, and get 200
-       through the GitHub-IP bypass;
-     - the ACME path still reaches the origin;
-     - the origin directly (`--resolve …:<NEW_IPV4>`) gives 403 on `/login`.
-   - Delete the unused `/api` service token and its Access app (ADR-0027 §5).
-5. **Then** apply the Cloudflare-only 80/443 rule (§5) and, optionally, the
-   OVH edge firewall (§6).
+1. **Before:**
+   - the Origin CA certificate is loaded (§8) and the origin answers through
+     a direct `--resolve` to `<NEW_IPV4>` with `-k`;
+   - SSL/TLS mode is **Full (strict)**;
+   - write down the current record settings.
+2. **`coolify` first:** change its target to `<NEW_IPV4>` and **keep it
+   proxied**. Then:
+   - `curl -sI https://coolify.quirna.com/` reaches the Access login;
+   - the origin directly (`curl -sk --resolve coolify.quirna.com:443:<NEW_IPV4> …/login`)
+     gives 403;
+   - create the GitHub App (§9);
+   - in GitHub, open the App → Advanced → **Redeliver** a webhook, and get
+     200 through the GitHub-IP bypass.
+3. **Apps:** change `api`, `console` and root to `<NEW_IPV4>`, still proxied.
+   `curl -sI https://api.quirna.com/health` must show `server: cloudflare`, a
+   `cf-ray` header and 200.
+4. **Access clean-up:**
+   - delete the **ACME bypass** Access app (nothing on `coolify.` needs ACME
+     any more);
+   - delete the unused `/api` service token and its Access app (ADR-0027 §5);
+   - keep the GitHub-IP `/webhooks` bypass and the email-gated root.
+5. **Then** apply the Cloudflare-only 80/443 host rule (§5), in its own PR.
 6. **Unchanged:** Slack, Polar, Google and Resend all use the same
    hostnames, so their URLs don't change. Re-confirm them anyway (§16).
 
-**Certificate renewal under the proxy is untested.** The UpCloud
-certificates were issued DNS-only on 2026-09-11 and the server died before
-the first renewal. If HTTP-01 renewal fails behind the proxy (for example
-because of an HTTP→HTTPS redirect on `/.well-known/acme-challenge/`), the
-fallback for Full (strict) is a **Cloudflare Origin CA certificate** on
-Traefik. That ends the renewal dependency. See Open questions.
-
-**Rollback.** There is no old server to fall back to: it doesn't answer.
-"Rollback" therefore means going back to DNS-only to debug the origin
-directly, or restoring the noted record settings. Both are outage-equivalent
-to today. Never disable the Access apps as a rollback.
+**Rollback.** There's no old server to fall back to; it doesn't answer. If
+the new origin misbehaves, restore the noted record settings, which is
+outage-equivalent to today. Debug over Tailscale, or with `--resolve` plus
+`-k`, not by switching records to DNS-only. Never disable the Access apps as
+a rollback.
 
 ## 16. Verification checklist
 
@@ -668,7 +748,10 @@ it actually passes.
 - [ ] The boot log has `api.signing_key`, with `source: env` and the
       expected `kid`. `database` or `generated` would mean the private key
       lives in SQLite: stop and fix it (§12).
-- [ ] `/v1/.well-known/jwks.json` lists `k_2026-09-10` plus the current kid.
+- [ ] `/v1/.well-known/jwks.json` lists **both kids**: `k_2026-09-10`
+      (restored with the snapshot) and the new one (§12).
+- [ ] The origin certificate is Cloudflare Origin CA with a ~15-year
+      `notAfter` (§8), and its expiry is in the calendar.
 - [ ] The Polar 401 probe: an unsigned `POST /v1/billing/polar/webhook`
       returns **401**. 503 means billing isn't configured; 2xx means there's
       no check at all.
@@ -716,22 +799,13 @@ Same PR.
   - persistent storage is set through `…/storages`;
   - values are redacted without `read:sensitive`.
 - **Bind-mount ownership:** chown to uid 1000 (§10).
-- **Let's Encrypt rate limit:** don't use Redeploy as a retry (§15).
+- **Let's Encrypt rate limit:** don't use Redeploy as a retry. Five failed
+  authorizations per hostname per hour locks you out (§8).
 
-## Open questions
+## Open items (pending with Daniel)
 
-1. **The signing key.** Is there a saved copy of the 2026-09-10
-   `QUIRNA_SIGNING_PRIVATE_JWK`? (§12, case A or B.)
-2. **What to restore.** The 2026-09-18 pre-wipe state (§11), or start empty
-   and keep the snapshot only as the record of `k_2026-09-10`?
-3. **The Coolify root SSH path.** Is the `Match` block in §3 acceptable, or
-   should it be Coolify's non-root user mode?
-4. **Uptime vendor.** UptimeRobot, Better Stack or Healthchecks.io? This also
-   decides the ADR-0018 amendment.
-5. **Certificates behind the proxy.** Stay on Let's Encrypt HTTP-01, or move
-   to a Cloudflare Origin CA certificate (§15)?
-6. **R2.** Does enabling it need a payment method on the Cloudflare account,
-   and is bucket lock wanted?
-7. **The name.** Is `quirna-va1` right for the server and the tailnet node?
-8. **The OVH edge firewall.** On, or left off? Off is fine, but then delete
-   its rules (§6).
+1. ⏳ **The old private JWK.** Is there a saved copy of the 2026-09-10
+   `QUIRNA_SIGNING_PRIVATE_JWK`? The plan is a new kid either way, unless a
+   copy turns up (§12).
+2. ⏳ **R2 payment method.** Does enabling R2 need one? The 30-day bucket
+   lock is the default unless Daniel says otherwise (§13).

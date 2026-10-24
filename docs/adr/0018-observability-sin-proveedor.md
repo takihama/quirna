@@ -2,7 +2,8 @@
 
 ## Status
 
-accepted — 2026-09-13
+accepted — 2026-09-13. Amended 2026-10-23: uptime-only monitoring (see
+[Amendment](#amendment-2026-10-23-uptime-only-monitoring)).
 
 ## Context
 
@@ -78,6 +79,9 @@ goes through `audit()`, never only through a log line.
   place for uptime monitoring here. The repo is private too, so a 5-minute cron
   (~8,600 billed minutes a month) would exceed the free Actions minutes on its
   own. Revisit at GTM together with a vendor decision.
+  *Superseded in part on 2026-10-23:* an external uptime check on `/health`
+  and a host disk alert are now in place, and nothing else. See the
+  Amendment below.
 - **Mobile crash reporting.** The phone does not write to our stdout, so app
   crashes are invisible. A small `POST /client-errors` endpoint writing into
   these logs was considered and deliberately not built yet.
@@ -91,7 +95,45 @@ goes through `audit()`, never only through a log line.
 - **`org_id` on the request line.** Only the handler knows it. Adding it means
   request-scoped context (e.g. `AsyncLocalStorage`). Not needed yet.
 
-## Consequences
+## Amendment 2026-10-23: uptime-only monitoring
+
+**Context.** In October 2026 the production VPS stopped answering, and
+nobody was told. The container `HEALTHCHECK` restarts a wedged process, but
+it lives on the same machine, so it can't report the machine being gone.
+"Someone has to look" (Consequences) meant nobody looked.
+
+**Decision.** Before GTM, exactly two alerts are allowed, and nothing more:
+
+1. **An external uptime check** with **UptimeRobot, free tier**:
+   - a keyword monitor on `https://api.quirna.com/health` expecting
+     `"ok":true`, every 5 minutes;
+   - plain HTTP checks on `https://console.quirna.com` and `https://quirna.com`;
+   - email alerts to Daniel.
+2. **A disk alert** from a host cron on the VPS. When `/` passes 80%, it
+   sends an email through Resend, which is already a processor.
+
+**Still no observability vendor.** UptimeRobot only requests public URLs and
+sends an email when they fail. It receives no logs, metrics, traces, errors,
+request data or personal data, and nothing in the repo or on the server
+sends it anything. That is why it doesn't count as the vendor this ADR
+defers, and why privacy.html doesn't change (ADR-0019).
+
+**Still out until GTM:**
+
+- error tracking;
+- metrics;
+- log shipping;
+- product analytics beyond Cloudflare Web Analytics;
+- mobile crash reporting;
+- status pages;
+- uptime checks on anything other than the public URLs above.
+
+The GitHub Actions cron rejected above stays rejected.
+
+**Where it lives.** Setup is in `docs/vps-setup-playbook.md` §14. The
+UptimeRobot account is Daniel's; the disk alert is a host cron, and the
+Resend key it reads is kept root-only on the host.
+
 
 - Debugging production is `Coolify → api → Logs`, filtering by `request_id`
   or `event`. There are no alerts: someone has to look.

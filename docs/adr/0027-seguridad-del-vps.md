@@ -194,37 +194,70 @@ Cloudflare. Detalle en ADR-0018.
 
 **Nada de esta sección está hecho.** Es el plan, para que el día de la
 migración se sepa qué cambia en este ADR. Pasos completos en
-`docs/vps-setup-playbook.md`.
+`docs/vps-setup-playbook.md`. Decisiones de Quirna CoS del 2026-10-23
+incluidas; lo marcado ⏳ espera a Daniel.
 
 - **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Vint Hill
-  (US-EAST-VA), Ubuntu 24.04, nombre propuesto `quirna-va1`. IPs todavía
-  desconocidas: `<NEW_IPV4>`, `<NEW_IPV6>`, `<TAILNET_IP>`.
-- **SSH (cierra el ítem de ZUR-65 de §5):** entrar como `ubuntu` con llave y
-  `sudo`; `PasswordAuthentication no` y `PermitRootLogin no`. Única
-  excepción: un bloque `Match` que deja a Coolify entrar como root con llave
-  desde loopback y las redes de Docker, porque "This machine" se conecta así
-  al host. `/root/.ssh/authorized_keys` queda solo con la llave de Coolify.
+  (US-EAST-VA), Ubuntu 24.04. Se llama **`quirna-va1`**, igual que su nodo
+  en la tailnet. IPs todavía desconocidas: `<NEW_IPV4>`, `<NEW_IPV6>`,
+  `<TAILNET_IP>`.
+- **Datos:** se restaura el snapshot del 2026-09-18 (previo al wipe de e2e).
+  Se prefiere la continuidad a una org de datos de prueba.
+- **SSH (cierra el ítem de ZUR-65 de §5):**
+  - se entra como `ubuntu` con llave y `sudo`;
+  - `PasswordAuthentication no` y `PermitRootLogin no`;
+  - **decidido:** queda la excepción de un bloque `Match` que deja a
+    Coolify entrar como root, solo con llave, desde loopback y las redes de
+    Docker, porque "This machine" se conecta así al host. No se usa el modo
+    non-root de Coolify;
+  - `/root/.ssh/authorized_keys` queda solo con la llave de Coolify.
 - **SSH solo por Tailscale (cierra el otro ítem de §5):** `ufw` permite 22
   únicamente en `tailscale0` y desde las redes de Docker. 22 deja de estar en
   la tabla de §4.
-- **Firewall del host (§2):** mismo `host-firewall.sh`, pero la interfaz
-  pública de OVH no es `eth+` (en Ubuntu 24.04 suele ser `ens3`). El script
-  ahora toma el patrón de `QUIRNA_PUBLIC_IFACES` (por defecto `eth+`, sin
-  cambio en UpCloud) desde `/etc/default/quirna-firewall`. Planificado aparte:
-  80/443 solo desde los rangos de Cloudflare, después de volver a proxiar.
-- **Firewall de OVH (Edge Network Firewall), opcional:** stateless, solo
-  IPv4, máximo 20 reglas, se activa solo durante un DDoS aunque esté apagado.
-  Reglas propuestas en el playbook §6 (TCP established, respuestas UDP 53/123,
-  UDP 41641, 80, 443, ICMP, deny). Reemplaza al firewall de UpCloud; ZUR-40
-  (trial de UpCloud) deja de aplicar.
+- **Firewall del host (§2):**
+  - mismo `host-firewall.sh`, pero la interfaz pública de OVH no es `eth+`
+    (en Ubuntu 24.04 suele ser `ens3`);
+  - el script ahora toma el patrón de `QUIRNA_PUBLIC_IFACES` (por defecto
+    `eth+`, sin cambio en UpCloud) desde `/etc/default/quirna-firewall`;
+  - planificado en otro PR: 80/443 solo desde los rangos de Cloudflare. Con
+    el certificado de Origin CA se puede aplicar apenas los registros estén
+    proxiados, porque nadie más necesita llegar al origen.
+- **Firewall de OVH (Edge Network Firewall): apagado y sin reglas.**
+  - Se activa solo durante un DDoS aunque esté apagado, así que reglas
+    viejas volverían en medio de un ataque.
+  - El control es el firewall del host más Tailscale.
+  - Reemplaza al firewall de UpCloud, y ZUR-40 (trial de UpCloud) deja de
+    aplicar.
+- **TLS: certificado de Cloudflare Origin CA**, con SSL/TLS en Full (strict).
+  - Cubre `quirna.com` y `*.quirna.com`, vale 15 años y Cloudflare no avisa
+    cuando vence: la fecha va al calendario y a §3.
+  - Archivos en `/data/coolify/proxy/certs/` (la clave con modo 600), cargados
+    con una dynamic config `cloudflare-origin.yaml` como certificado por
+    defecto del store.
+  - La dynamic config `coolify-lockdown` cambia `tls: certresolver:
+    letsencrypt` por `tls: {}`.
+  - En Cloudflare Access se **borra la app de bypass de ACME** de
+    `coolify.quirna.com`; quedan el bypass de IPs de GitHub en `/webhooks` y
+    la raíz con email.
+  - Let's Encrypt deja de ser necesario y ya no hay fase DNS-only en el
+    corte de DNS.
 - **Acceso de emergencia:** la consola KVM de OVH (usuario `ubuntu` con
   contraseña local, que SSH no acepta) y el modo rescue reemplazan la consola
   web de UpCloud.
-- **Credenciales (§3):** Coolify nuevo con 2FA y cero tokens; una GitHub App
-  nueva (la clave de la anterior se perdió con el servidor) y borrar la
-  vieja; la llave SSH de la Mac pasa de root a `ubuntu`. Si
-  `QUIRNA_SIGNING_PRIVATE_JWK` no aparece, una llave nueva con `kid` nuevo, y
-  `k_2026-09-10` sigue publicada en JWKS desde `platform_keys` (ADR-0014).
+- **Credenciales (§3):**
+  - Coolify nuevo con 2FA y cero tokens;
+  - una GitHub App nueva (la clave de la anterior se perdió con el
+    servidor), y se borra la vieja;
+  - la llave SSH de la Mac pasa de root a `ubuntu`;
+  - un token de R2 con lectura y escritura sobre un solo bucket, con bucket
+    lock de 30 días por defecto (⏳ si R2 pide medio de pago lo decide
+    Daniel);
+  - ⏳ `QUIRNA_SIGNING_PRIVATE_JWK`: el plan es una llave nueva con `kid`
+    nuevo. `k_2026-09-10` vuelve a JWKS con el snapshot (`platform_keys`),
+    y después de restaurar se verifica que JWKS liste los dos `kid`.
+- **Monitoreo:** UptimeRobot (plan gratis) sobre `/health` y una alerta de
+  disco por Resend, según la enmienda de ADR-0018 del 2026-10-23. No suma
+  reglas de red.
 - **`scripts/security-scan.sh`:** sus constantes `IPV4`, `IPV6` y
   `TAILNET_IP` se actualizan en el PR que registre la migración real, no
   antes (con placeholders el script no prueba nada). Su parte por SSH

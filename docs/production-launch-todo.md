@@ -682,9 +682,9 @@ Decided in ADR-0018: no observability vendor before GTM.
       environment, or does it live only in SQLite?" previously meant inferring
       it from the `kid` format in JWKS, and the distinction decides what
       losing the disk costs (see §2's off-site item, and ADR-0016).
-- [ ] **Proposed:** uptime-only `/health` check + host disk alert, as a
-      narrow exception to ADR-0018 (needs that ADR amended first) —
-      `docs/vps-setup-playbook.md` §14.
+- [ ] **Planned:** UptimeRobot (free) keyword check on `/health` + host disk
+      alert via Resend — allowed by the ADR-0018 amendment of 2026-10-23;
+      setup in `docs/vps-setup-playbook.md` §14. Tick when it has alerted once.
 - [ ] No *external* uptime monitoring on the API — deferred to GTM. The
       container healthcheck above restarts a wedged process, but nothing tells
       a human the API is down, and nothing at all watches `quirna-dashboard`
