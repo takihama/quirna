@@ -15,8 +15,10 @@ Releases are cut with the *MCP* workflow — see
 
 ## [0.1.3] — Unreleased
 
-Held until `api.quirna.com` is back: a release now would point new installs
-at an API that does not answer.
+Held until `api.quirna.com` is healthy again. Publishing now would point new
+installs at an API that does not answer. When prod is up, follow
+[`docs/mcp-publish-0.1.3.md`](../../docs/mcp-publish-0.1.3.md) — do not date
+this heading until npm actually serves 0.1.3.
 
 ### Changed
 
