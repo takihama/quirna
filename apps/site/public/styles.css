@@ -1587,6 +1587,40 @@ p {
   color: var(--ink);
 }
 
+/* ---------------------------------------------------------------- docs */
+/* /docs (ZUR-50): the legal reading column plus a subnav and code blocks. */
+
+.docs-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0 0 40px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft);
+  font: 400 12px / 1.4 var(--mono);
+  letter-spacing: 0.06em;
+}
+.legal .docs-nav a {
+  color: var(--dim);
+  text-decoration: none;
+}
+.legal .docs-nav a:hover,
+.legal .docs-nav a[aria-current="page"] {
+  color: var(--ink);
+}
+.docs-code {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+.legal .docs-code code {
+  font: 400 13px / 1.6 var(--mono);
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
 /* ------------------------------------------------------------- phones */
 /* The 390 artboard: one column, the rail at 20px, section markers inline. */
 

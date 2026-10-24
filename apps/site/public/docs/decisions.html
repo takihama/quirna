@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Decisions — Quirna Docs</title>
+    <meta name="description" content="How Quirna Decisions are made: on an enrolled phone, never in the Console or Slack." />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://quirna.com/docs/decisions" />
+    <meta property="og:site_name" content="Quirna" />
+    <meta property="og:url" content="https://quirna.com/docs/decisions" />
+    <meta property="og:title" content="Decisions — Quirna Docs" />
+    <meta property="og:description" content="How Quirna Decisions are made: on an enrolled phone, never in the Console or Slack." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://quirna.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Quirna — put a person in front of anything that matters. One of two signatures in, one still missing."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Decisions — Quirna Docs" />
+    <meta name="twitter:description" content="How Quirna Decisions are made: on an enrolled phone, never in the Console or Slack." />
+    <meta name="twitter:image" content="https://quirna.com/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="/" aria-label="Quirna home">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+        </div>
+      </header>
+
+      <main class="legal">
+        <nav class="docs-nav" aria-label="Docs">
+          <a href="/docs">Docs</a>
+          <a href="/docs/getting-started">Getting started</a>
+          <a href="/docs/sdk">SDK</a>
+          <a href="/docs/decisions" aria-current="page">Decisions</a>
+        </nav>
+        <h1>Decisions</h1>
+        <p class="legal-date">Who decides, where, and what counts as go</p>
+
+        <p>
+          A <strong>Decision</strong> is one Approver's approve or reject on an Approval Request.
+          Approvals count toward the Policy's Quorum Path; any eligible reject ends the request.
+        </p>
+
+        <h2>Only on the phone</h2>
+        <p>
+          Decisions are made in the Quirna app, on a phone the Approver enrolled with an Enroll Link.
+          To approve or reject, they hold the button and confirm with Face ID, fingerprint or their
+          Passcode. Nothing is sent before that check succeeds, so a Decision is tied to a named person
+          on a known device.
+        </p>
+
+        <h2>Never in the Console</h2>
+        <p>
+          The <a href="https://console.quirna.com">Console</a> is where admins configure Policies,
+          Groups, people and Systems, and where the Record of every request lives. It shows Decisions;
+          it never makes them, and never will.
+        </p>
+
+        <h2>Slack can ask, never decide</h2>
+        <p>
+          The Quirna Slack app can open an Approval Request, like any System calling the API. The
+          Decision still happens on a phone.
+        </p>
+
+        <h2>Auto-approved</h2>
+        <p>
+          When a Policy's Condition does not match — a refund below the amount that needs a person —
+          the request is <strong>Auto-approved</strong>: stored as <code>approved</code> with no
+          Decision, the webhook fires at once, and no phone is asked. When the value the Condition
+          needs is missing or cannot be compared, it fails closed and a person is asked.
+          <code>auto_approved</code> on the result tells you which happened.
+        </p>
+
+        <h2>Only <code>approved</code> means go</h2>
+        <div class="legal-table">
+          <table>
+            <thead>
+              <tr><th>status</th><th>Meaning</th><th>Act?</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>approved</code></td><td>A Quorum Path was satisfied, or Auto-approved</td><td>Yes</td></tr>
+              <tr><td><code>rejected</code></td><td>An eligible Approver said no</td><td>No</td></tr>
+              <tr><td><code>timed_out</code></td><td>Nobody decided before the Policy's deadline</td><td>No</td></tr>
+              <tr><td><code>cancelled</code></td><td>The requester withdrew it</td><td>No</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Write your check as <code>status === "approved"</code>, never as
+          <code>status !== "rejected"</code>, so every outcome you did not expect fails closed.
+        </p>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          © 2026 Quirna · <a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

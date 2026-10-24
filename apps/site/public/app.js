@@ -28,9 +28,9 @@ const CALLBACK = "https://your-app/hooks/quirna";
 
 /* The walkthrough names two installable packages and, until now, linked to
    neither: a reader who got as far as `npm i @quirna/sdk` had nowhere to
-   click. Until docs.quirna.com exists (ZUR-50), the published README *is* the
-   documentation — ADR-0012 — so the site points at it rather than restating
-   it, the same way the Console's key overlay does. */
+   click. The overview lives at /docs (ZUR-50); the published README stays the
+   full reference — ADR-0012 — so the walkthrough points at it rather than
+   restating it, the same way the Console's key overlay does. */
 const NPM = {
   sdk: "https://www.npmjs.com/package/@quirna/sdk",
   mcp: "https://www.npmjs.com/package/@quirna/mcp",
