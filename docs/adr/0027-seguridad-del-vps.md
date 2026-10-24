@@ -197,10 +197,12 @@ migración se sepa qué cambia en este ADR. Pasos completos en
 `docs/vps-setup-playbook.md`. Decisiones de Quirna CoS del 2026-10-23
 incluidas; lo marcado ⏳ espera a Daniel.
 
-- **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Vint Hill
-  (US-EAST-VA), Ubuntu 24.04. Se llama **`quirna-va1`**, igual que su nodo
-  en la tailnet. IPs todavía desconocidas: `<NEW_IPV4>`, `<NEW_IPV6>`,
-  `<TAILNET_IP>`.
+- **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Canada East
+  (Beauharnois, región OVH `ca-east-bhs`, código BHS), Ubuntu 24.04. Se llama
+  **`quirna-va1`**, igual que su nodo en la tailnet: el nombre se queda así.
+  Vint Hill no estaba disponible en el configurador, así que el datacenter
+  del pedido es Beauharnois. IPs todavía desconocidas: `<NEW_IPV4>`,
+  `<NEW_IPV6>`, `<TAILNET_IP>`.
 - **Datos:** se restaura el snapshot del 2026-09-18 (previo al wipe de e2e).
   Se prefiere la continuidad a una org de datos de prueba.
 - **SSH (cierra el ítem de ZUR-65 de §5):**

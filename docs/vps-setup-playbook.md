@@ -1,7 +1,7 @@
 # VPS setup playbook
 
 How to build Quirna's production server from zero, step by step. The target
-is **OVHcloud VPS-1 in Vint Hill (US-EAST-VA)**.
+is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
 > **Status: planned, nothing done yet (2026-10-23).** No OVH server exists
 > yet, no DNS has changed, and nothing below has been run. The IPs are
@@ -22,6 +22,11 @@ is **OVHcloud VPS-1 in Vint Hill (US-EAST-VA)**.
 - **Name:** `quirna-va1`.
 - **OVH edge firewall:** off, with no rules (§6).
 
+**Location (Daniel, 2026-10-24):** Canada East, Beauharnois (OVH region
+`ca-east-bhs`, code BHS). Vint Hill was unavailable in the OVH configurator,
+so that is the datacenter on the order. The server and Tailscale name stay
+`quirna-va1`.
+
 **Pending with Daniel**, and marked ⏳ where they appear:
 
 - the old private JWK: the plan is a new kid (§12);
@@ -40,10 +45,10 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | | |
 |---|---|
 | Provider / plan | OVHcloud US, **VPS-1**: 2 vCore, 4 GB RAM, 40 GB NVMe |
-| Location | Vint Hill, Virginia (US-EAST-VA) |
+| Location | Canada East, Beauharnois (OVH region `ca-east-bhs`, code BHS) |
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
-| Name | **`quirna-va1`**: the server and the Tailscale node |
+| Name | **`quirna-va1`**: the server and the Tailscale node. Kept as-is; the datacenter is Beauharnois |
 | IPs | `<NEW_IPV4>`, `<NEW_IPV6>` (public), `<TAILNET_IP>` (Tailscale) |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.

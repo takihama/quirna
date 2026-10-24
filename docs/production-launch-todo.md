@@ -9,7 +9,7 @@ is how three of these items turn out to have been wrong.
 > **2026-10-23: production is down, and a move to OVH is planned.** The
 > UpCloud VPS (`85.9.193.19`) stopped answering; the only surviving data is
 > the 2026-09-18 pre-wipe snapshot on Daniel's Mac. Plan:
-> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Vint Hill) — nothing done
+> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) — nothing done
 > yet. Everything below that names UpCloud is the old server's history; the
 > snapshot that follows describes it, not the present.
 
