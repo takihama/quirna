@@ -8,6 +8,7 @@
     "scheme": "quirna",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.quirna.app",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock Quirna and sign approval decisions with Face ID.",

@@ -69,3 +69,16 @@ same gap and is closed by uploading `assets/store/icon-512.png` in Slack's
 UI — the file cannot go in the manifest. Steps live in
 [`docs/slack-app-icon.md`](../slack-app-icon.md). If a real identity arrives
 later, it replaces the geometry in one script and every asset follows.
+
+## Addendum — 2026-10-24: the Icon Composer package
+
+The PNG pass above missed one template file: `apps/mobile/assets/expo.icon`,
+the Icon Composer package, still held Expo's blue automatic-gradient fill, the
+Expo symbol and its grid. Nothing referenced it yet, but iOS 26 builds would
+have used it the moment `ios.icon` pointed there.
+
+ZUR-49 now covers it too: `generate-icons.ts` writes the package (a solid
+`#16130F` fill and one layer, `Assets/mark.svg`, the same glyph in cream; no
+translucency or shadow) as plain text, no Chrome needed, and `app.json` sets
+`ios.icon` to it. The top-level `icon` and the Android adaptive layers stay as
+the PNG fallbacks.

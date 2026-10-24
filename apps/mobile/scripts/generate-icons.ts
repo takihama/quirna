@@ -2,14 +2,19 @@
  * Draws every store and launcher asset from one source of truth: the app mark
  * in `src/components/logo.tsx` — a solid rounded square with an outlined
  * square inside it. Run `bun run scripts/generate-icons.ts` from `apps/mobile`
- * after changing the mark, and commit what it writes.
+ * after changing the mark, and commit what it writes. Pass
+ * `--icon-composer-only` to skip the Chrome renders.
+ *
+ * It also writes `assets/expo.icon`, the Icon Composer package iOS builds use
+ * (`ios.icon` in app.json): a solid #16130F fill and one SVG layer with the
+ * same glyph. That part is plain text — no Chrome — and runs first.
  *
  * Rendering is headless Chrome rather than a native image library on purpose:
  * the repo has no image toolchain, and Chrome is already on every machine that
  * runs the Playwright screenshots (see docs/adr/0022-dark-redesign.md).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -184,4 +189,33 @@ const ASSETS: Asset[] = [
   },
 ];
 
-for (const asset of ASSETS) render(asset);
+/** Icon Composer colors are 0-1 floats in extended sRGB. */
+function extendedSrgb(hex: string): string {
+  const channels = [1, 3, 5].map((i) =>
+    (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5),
+  );
+  return `extended-srgb:${channels.join(",")},1.00000`;
+}
+
+/**
+ * The Icon Composer package. Opaque dark fill, the cream glyph as the only
+ * layer, no translucency: the mark is meant to read flat, not as glass.
+ */
+function writeIconComposer() {
+  const dir = join(ROOT, "assets/expo.icon");
+  rmSync(join(dir, "Assets"), { recursive: true, force: true });
+  mkdirSync(join(dir, "Assets"), { recursive: true });
+  writeFileSync(join(dir, "Assets/mark.svg"), `${svg(glyph(1024, 1, CREAM), 1024)}\n`);
+  const icon = {
+    fill: { solid: extendedSrgb(INK_DARK) },
+    groups: [{ layers: [{ "image-name": "mark.svg", name: "mark" }] }],
+    "supported-platforms": { circles: ["watchOS"], squares: "shared" },
+  };
+  writeFileSync(join(dir, "icon.json"), `${JSON.stringify(icon, null, 2)}\n`);
+  // JSON.stringify breaks every array; let Biome lay it out the way `bun run check` expects.
+  spawnSync("bunx", ["biome", "format", "--write", join(dir, "icon.json")], { cwd: ROOT });
+  console.log("expo.icon  mark.svg + icon.json");
+}
+
+writeIconComposer();
+if (!process.argv.includes("--icon-composer-only")) for (const asset of ASSETS) render(asset);
