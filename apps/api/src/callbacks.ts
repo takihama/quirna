@@ -266,7 +266,8 @@ export function pushMessage(approval: Approval): { title: string; body: string }
 type ExpoPushTicket = { status?: string; message?: string };
 
 function expoPushTicketErrors(body: unknown): { ok: number; failed: ExpoPushTicket[] } {
-  const data = body && typeof body === "object" && "data" in body ? (body as { data: unknown }).data : null;
+  const data =
+    body && typeof body === "object" && "data" in body ? (body as { data: unknown }).data : null;
   const tickets = Array.isArray(data) ? data : [];
   const failed = tickets.filter(
     (t): t is ExpoPushTicket =>
@@ -344,12 +345,7 @@ export async function notifyPush(approval: Approval): Promise<void> {
     }
     if (ok > 0 || failed.length === 0) {
       // No ticket array (unexpected shape) → keep prior behaviour: count tokens.
-      audit(
-        approval.org_id,
-        "notified",
-        { devices: ok > 0 ? ok : tokens.length },
-        approval.id,
-      );
+      audit(approval.org_id, "notified", { devices: ok > 0 ? ok : tokens.length }, approval.id);
     }
   } catch (error) {
     audit(

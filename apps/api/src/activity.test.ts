@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { audit } from "./audit";
 import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
 import { handle } from "./app";
 import { activityFor, applyDecision, createApproval, expireTimeouts } from "./approvals";
@@ -309,7 +308,6 @@ test("POST /v1/devices toggles push without losing the token", async () => {
   expect(after.status).toBe(401);
 });
 
-
 function pushAuditTypes(approvalId: string): string[] {
   return db
     .query(`SELECT type FROM audit_events WHERE approval_id = ? ORDER BY created_at, rowid`)
@@ -362,8 +360,7 @@ test("notifyPush audits notify_failed on Expo HTTP errors and ticket errors", as
   if ("error" in created) throw new Error(created.error);
 
   const original = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("nope", { status: 503 })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => new Response("nope", { status: 503 })) as unknown as typeof fetch;
   try {
     await notifyPush(created.approval);
   } finally {
