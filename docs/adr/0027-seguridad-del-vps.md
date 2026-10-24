@@ -285,7 +285,7 @@ de firma, R2, IPv4/IPv6/Tailscale, y el corte de DNS.
 - **Si Tailscale no anda:** `ssh -L 8000:localhost:8000 quirna` y abrir
   `http://localhost:8000`. Deja de servir cuando SSH pase a ser solo por
   Tailscale.
-- **Si SSH no anda:** consola web de UpCloud → Server → Console. No depende
+- **Si SSH no anda:** consola KVM del panel de OVHcloud (VPS `quirna-va1`). No depende
   de la red del servidor.
 - **Si el cierre del panel rompe algo:** borrar `coolify-lockdown` en Dynamic
   Configurations, o
@@ -300,6 +300,6 @@ de firma, R2, IPv4/IPv6/Tailscale, y el corte de DNS.
 - Cloudflare Access deja de ser la barrera de seguridad del panel. Queda
   como una capa extra delante de `/webhooks/`.
 - Hay tres lugares de configuración fuera del repo: la dynamic config de
-  Coolify, el firewall de UpCloud y la cuenta de Tailscale. Este ADR los
+  Coolify, el firewall de borde de OVH y la cuenta de Tailscale. Este ADR los
   describe, y `scripts/security-scan.sh` comprueba desde afuera que siguen
   haciendo lo que dice acá.

@@ -850,6 +850,14 @@ Same PR.
 - **Let's Encrypt rate limit:** don't use Redeploy as a retry. Five failed
   authorizations per hostname per hour locks you out (§8).
 
+## Status 2026-10-24 (OVH run)
+
+- Apps deployed with deploy key `quirna-deploy-va1`; api/console/apex 200.
+- §11 restore (Sep-18) and §12 kid `k_2026-10-24` done; JWKS has both kids.
+- api Coolify healthcheck disabled: image has no `curl`; rely on §14 uptime.
+- §13 host-cron backup installed and run once (`backup.ok`); off-site R2
+  still pending Daniel.
+
 ## Still open after DNS
 
 DNS cutover (§15) is done. Next reversible steps, in order (§9+):

@@ -28,8 +28,18 @@ is how three of these items turn out to have been wrong.
 > **2026-10-24 host progress:** Tailscale `100.110.149.13` (`quirna-va1`);
 > SSH key-only via `~/.ssh/quirna_ovh` (`Host quirna`); ufw + quirna-firewall
 > on `ens+`; Coolify v4.5.0 + Origin CA + Full (strict) + lockdown + DNS.
-> Still open: OVH edge firewall confirm, GitHub App, apps/env/restore,
-> backups, monitoring, Tailscale key-expiry off, remove `quirna-nyc1`.
+> **Apps live 2026-10-24:** `quirna-api` / `quirna-dashboard` / `quirna-site`
+> on `production` via deploy key `quirna-deploy-va1` (GitHub App optional,
+> only for webhook auto-deploy). api/console/apex → HTTP 200. Sep-18 restore
+> done; new signing kid `k_2026-10-24` (JWKS serves both kids), key in
+> `/etc/quirna/signing.env` (0600) — Daniel to copy into password manager.
+> Coolify healthcheck on api disabled (image has no curl). Host-cron backup
+> installed (`/usr/local/bin/quirna-backup.sh`, :17 hourly, log
+> `/var/log/quirna-backup.log`, first snapshot OK in `/var/backups/quirna`).
+> Still open: third-party env secrets (admin token, Resend, Google, Slack,
+> Polar) pasted by Daniel + redeploy; off-site R2 bucket/token (Daniel);
+> OVH edge firewall confirm; monitoring; Tailscale key-expiry off; remove
+> `quirna-nyc1`; security-scan.sh IPs.
 >
 
 Status snapshot: **the three web apps are deployed and serving on their real
