@@ -3,18 +3,19 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: Origin CA installed (updated 2026-10-24).** Public IPv4
+> **Status: DNS cutover done (updated 2026-10-24).** Public IPv4
 > **`40.160.103.34`**, IPv6 **`2604:2dc0:101:200::5d9c`**, Tailscale
 > **`quirna-va1` = `100.110.149.13`**. Done: §2–§5, hostname, §7 Coolify
-> **v4.5.0** (URL + cleanup), §8 Origin CA ECC for `quirna.com` /
+> **v4.5.0** (URL + cleanup + **2FA**), §8 Origin CA ECC for `quirna.com` /
 > `*.quirna.com` (serial `1F4171FED1F5A41BE42ACD5D9A6ED137351420CB`,
 > expires **2041-10-20**, Traefik `cloudflare-origin.yaml` +
-> `coolify-lockdown` with `tls: {}`), Cloudflare SSL **Full (strict)**.
-> Panel Tailscale-only at `:8000`. **Not done:** §6 OVH
-> edge-firewall panel confirm, apps / restore, DNS cutover (needs Daniel's
-> OK). Mac `Host quirna` → tailnet with `~/.ssh/quirna_ovh`. Key copy on
-> Mac: `~/.config/quirna/origin-ca/` (save to password manager, then delete
-> local). Record further changes in
+> `coolify-lockdown` with `tls: {}`), Cloudflare SSL **Full (strict)**,
+> §15 DNS cutover (A records → `40.160.103.34`, all proxied). Panel
+> Tailscale-only at `:8000`. **Not done:** §6 OVH edge-firewall panel
+> confirm, §9 GitHub App, §10–§12 apps / env / restore, §13–§14 backups /
+> monitoring, §16 verify. Mac `Host quirna` → tailnet with
+> `~/.ssh/quirna_ovh`. Key copy on Mac: `~/.config/quirna/origin-ca/`
+> (save to password manager, then delete local). Record further changes in
 > [ADR-0027](./adr/0027-seguridad-del-vps.md) and
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
@@ -37,8 +38,10 @@ so that is the datacenter on the order. The server and Tailscale name stay
 **Decided (Daniel, via Quirna CoS, 2026-10-24):**
 
 - **IPv4:** `40.160.103.34`. **IPv6:** `2604:2dc0:101:200::5d9c`.
-  **Tailnet:** `100.110.149.13`. DNS still points at the old UpCloud
-  address; the cutover in §15 has not been run.
+  **Tailnet:** `100.110.149.13`. **DNS cutover (2026-10-24):** A records
+  for `coolify`, `api`, `console`, and apex `quirna.com` now point at
+  `40.160.103.34`, all proxied (orange cloud). Previous origin was
+  UpCloud `85.9.193.19`.
 - **Signing key:** there is no saved copy of the old
   `QUIRNA_SIGNING_PRIVATE_JWK`. On restore, mint a new kid. The public half
   of `k_2026-09-10` stays in JWKS because the 2026-09-18 snapshot restore
@@ -53,9 +56,12 @@ so that is the datacenter on the order. The server and Tailscale name stay
 - §7 Coolify **v4.5.0** installed; Docker subnet `10.0.1.0/24` (Coolify
   network). Admin user created; localhost server reachable; instance URL
   and Docker cleanup (threshold 70) set. Coolify **2FA confirmed** 2026-10-24.
+- §8 Origin CA + Full (strict) + Traefik lockdown.
+- §15 DNS cutover to `40.160.103.34` (proxied) for `coolify` / `api` /
+  `console` / apex.
 - Reminders still with Daniel: disable Tailscale **key expiry** on `quirna-va1`;
   remove offline `quirna-nyc1` (`100.95.25.81`); §6 confirm OVH edge firewall
-  off with empty rules.
+  off with empty rules; Access ACME-bypass cleanup.
 
 **History, in short.** Production ran on UpCloud (`quirna-nyc1`, US-NYC1, 2
 vCPU / 4 GB / 50 GB, `85.9.193.19`) from 2026-09-10. The account never left
@@ -74,7 +80,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
 | Name | **`quirna-va1`**: the server and the Tailscale node. Kept as-is; the datacenter is Beauharnois |
-| IPs | **`40.160.103.34`** (IPv4), **`2604:2dc0:101:200::5d9c`** (IPv6). Tailscale **`100.110.149.13`**. DNS has not moved |
+| IPs | **`40.160.103.34`** (IPv4), **`2604:2dc0:101:200::5d9c`** (IPv6). Tailscale **`100.110.149.13`**. DNS cut over 2026-10-24 (§15) |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.
 Coolify's daily Docker cleanup is what keeps it there (§7), and the disk
@@ -733,45 +739,49 @@ vendor.
 
 ## 15. DNS cutover (Daniel only)
 
-**Not done.** Knowing the origin address is not a DNS change. Records in
-Cloudflare (`coolify`, `api`, `console`, and the root `quirna.com`) are
-still proxied to `85.9.193.19`, which doesn't answer. When this section is
-run, the new target is `40.160.103.34`.
+**Done 2026-10-24 (Daniel OK; Grok Bot via Cloudflare connector).** A
+records for `coolify.quirna.com`, `api.quirna.com`, `console.quirna.com`,
+and apex `quirna.com` now point at **`40.160.103.34`**, all **proxied**
+(orange cloud). Previous origin was UpCloud **`85.9.193.19`** (no longer
+answering). SSL/TLS stayed **Full (strict)**; records were never flipped
+to DNS-only (Origin CA only Cloudflare trusts).
+
+**Verified after cutover:**
+
+| Host | Result |
+|---|---|
+| `https://coolify.quirna.com` | **302** (panel / Access path OK) |
+| `https://api.quirna.com` | **503** until apps are redeployed (§10) |
+| `https://console.quirna.com` | **503** until apps are redeployed (§10) |
+| `https://quirna.com` (apex) | **503** until apps are redeployed (§10) |
+
+The 503s are expected: Traefik is up, but Coolify has no production apps
+yet. The pre-cutover timeouts were the dead UpCloud origin.
 
 With an Origin CA certificate there's **no DNS-only phase**. No public
 certificate has to be issued, and DNS-only would show visitors an untrusted
 certificate.
 
-1. **Before:**
-   - the Origin CA certificate is loaded (§8) and the origin answers through
-     a direct `--resolve` to `40.160.103.34` with `-k`;
-   - SSL/TLS mode is **Full (strict)**;
-   - write down the current record settings.
-2. **`coolify` first:** change its target to `40.160.103.34` and **keep it
-   proxied**. Then:
-   - `curl -sI https://coolify.quirna.com/` reaches the Access login;
-   - the origin directly (`curl -sk --resolve coolify.quirna.com:443:40.160.103.34 …/login`)
-     gives 403;
-   - create the GitHub App (§9);
-   - in GitHub, open the App → Advanced → **Redeliver** a webhook, and get
-     200 through the GitHub-IP bypass.
-3. **Apps:** change `api`, `console` and root to `40.160.103.34`, still proxied.
-   `curl -sI https://api.quirna.com/health` must show `server: cloudflare`, a
-   `cf-ray` header and 200.
-4. **Access clean-up:**
-   - delete the **ACME bypass** Access app (nothing on `coolify.` needs ACME
-     any more);
-   - delete the unused `/api` service token and its Access app (ADR-0027 §5);
-   - keep the GitHub-IP `/webhooks` bypass and the email-gated root.
-5. **Then** apply the Cloudflare-only 80/443 host rule (§5), in its own PR.
-6. **Unchanged:** Slack, Polar, Google and Resend all use the same
-   hostnames, so their URLs don't change. Re-confirm them anyway (§16).
+Procedure that was followed (kept for replay / next host):
+
+1. **Before:** Origin CA loaded (§8); Full (strict); note prior record
+   targets (`85.9.193.19`).
+2. **`coolify` first:** target → `40.160.103.34`, keep proxied; confirm
+   panel answers through Cloudflare.
+3. **Apps:** `api`, `console`, and apex → `40.160.103.34`, still proxied.
+4. **Still open after cutover (not DNS):**
+   - create the GitHub App (§9) once `coolify.` is reachable;
+   - deploy the three apps (§10) so api/console/apex leave 503;
+   - Access clean-up: delete the **ACME bypass** Access app; delete the
+     unused `/api` service token and its Access app (ADR-0027 §5); keep
+     the GitHub-IP `/webhooks` bypass and the email-gated root;
+   - Cloudflare-only 80/443 host rule (§5) in its own PR;
+   - re-confirm Slack, Polar, Google, Resend hostnames (§16).
 
 **Rollback.** There's no old server to fall back to; it doesn't answer. If
-the new origin misbehaves, restore the noted record settings, which is
-outage-equivalent to today. Debug over Tailscale, or with `--resolve` plus
-`-k`, not by switching records to DNS-only. Never disable the Access apps as
-a rollback.
+the new origin misbehaves, restore the noted record settings (outage). Debug
+over Tailscale, or with `--resolve` plus `-k`, not by switching records to
+DNS-only. Never disable the Access apps as a rollback.
 
 ## 16. Verification checklist
 
@@ -810,10 +820,11 @@ it actually passes.
 ### `scripts/security-scan.sh` once the server exists
 
 It hard-codes the UpCloud addresses (`IPV4=85.9.193.19`, `IPV6`,
-`TAILNET_IP`). Leave it on those until the PR that records the migration
-as done in ADR-0027. The OVH addresses are known (`40.160.103.34`,
-`2604:2dc0:101:200::5d9c`, Tailscale `100.110.149.13`), but this script
-stays pointed at the old host until that PR: the cutover has not happened.
+`TAILNET_IP`). DNS cutover to OVH is done (§15); update the script's
+constants to `40.160.103.34`, `2604:2dc0:101:200::5d9c`, and Tailscale
+`100.110.149.13` in the same PR that records the migration as complete in
+ADR-0027 (after apps/restore, not before). Until then the scan still
+targets the dead UpCloud host on purpose.
 
 Its SSH half also runs root-only commands (`iptables`, `sshd -T`, `docker
 exec`) as whoever `ssh quirna` logs in as. With `User ubuntu` they need
@@ -839,13 +850,33 @@ Same PR.
 - **Let's Encrypt rate limit:** don't use Redeploy as a retry. Five failed
   authorizations per hostname per hour locks you out (§8).
 
-## Still unknown
+## Still open after DNS
 
-DNS still points at `85.9.193.19`; the cutover in §15 has not been run.
-IPv4/IPv6 and the Tailscale address are known (see the status banner).
+DNS cutover (§15) is done. Next reversible steps, in order (§9+):
+
+1. **§9 GitHub App** — create `quirna-coolify-va1` (or similar) on
+   `takihama/quirna` only. Needs Daniel to approve the App install in
+   GitHub. Delete the old App afterwards.
+2. **§10 three apps** — Coolify project `Quirna` / `production`:
+   `quirna-api`, `quirna-dashboard`, `quirna-site` from branch
+   `production`. Env vars from the password manager (Daniel holds secrets;
+   never paste into chat/PR). `chown 1000:1000 /data/quirna-api` once.
+3. **§11–§12 restore + signing key** — restore
+   `~/quirna-backups/quirna-prod-2026-09-18.sqlite`; mint a **new**
+   `QUIRNA_SIGNING_KID` (never reuse `k_2026-09-10`); JWKS must list both
+   kids. Daniel OK for paste into Coolify + password-manager copy.
+4. **§13 backups** — host cron first; R2 bucket + token + `age` key need
+   Daniel (free plan only, 30-day lock). Off-site upload scripts = separate
+   PR.
+5. **§14 monitoring** — UptimeRobot account (Daniel); disk alert via
+   Resend on the host.
+6. **§16 verification** — full checklist once apps answer 200.
+7. **Reminders (Daniel):** §6 confirm OVH edge firewall off/empty;
+   Tailscale **Disable key expiry** on `quirna-va1`; remove offline
+   `quirna-nyc1`; Access ACME-bypass cleanup (§15 step 4).
 
 Closed on 2026-10-24 (Daniel, via Quirna CoS): no saved copy of the old
 private JWK, so the restore mints a new kid and JWKS keeps public
 `k_2026-09-10` from the 2026-09-18 snapshot (§12); R2 is the free plan
-only, with the 30-day bucket lock (§13); the planned host IPv4 is
-`40.160.103.34`.
+only, with the 30-day bucket lock (§13); DNS cutover to `40.160.103.34`
+proxied (§15).

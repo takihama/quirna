@@ -5,19 +5,17 @@
 accepted — 2026-09-19. Cierra ZUR-64 y avanza ZUR-65. Complementa ADR-0007
 (hosting en VPS + Coolify).
 
-> **2026-10-23: migración a OVH planificada, no aplicada.** Lo que sigue
-> describe el servidor de UpCloud tal como quedó configurado; desde la
-> auditoría de 2026-10 ese VPS no responde. El plan para el servidor nuevo
-> está en [Migración planificada a OVH](#migración-planificada-a-ovh-no-aplicada-todavía)
-> y en `docs/vps-setup-playbook.md`. Cuando se haga, este ADR se reescribe con
-> el estado real en el mismo PR.
+> **2026-10-23 / 2026-10-24: migración a OVH en curso.** Lo que sigue
+> debajo del banner aún describe el servidor de UpCloud tal como quedó
+> configurado (ya no responde). El estado del host nuevo y el corte de DNS
+> están en [Migración a OVH](#migración-a-ovh-en-curso--dns-cutover-2026-10-24)
+> y en `docs/vps-setup-playbook.md`. Cuando apps/restore y §16 cierren, este
+> ADR se reescribe con el estado real en el mismo PR.
 >
-> **2026-10-24:** IPv4 `40.160.103.34`, IPv6 `2604:2dc0:101:200::5d9c`, Tailscale `quirna-va1`=`100.110.149.13`. Host §2–§5 + hostname + Coolify **v4.5.0** + Origin CA (expira 2041-10-20) + Full (strict) + lockdown Traefik. Falta §6 edge firewall, apps/restore, DNS.
-> (`quirna-va1`, Beauharnois). El DNS no se movió. No hay copia de la
+> **2026-10-24:** IPv4 `40.160.103.34`, IPv6 `2604:2dc0:101:200::5d9c`, Tailscale `quirna-va1`=`100.110.149.13` (Beauharnois). Host §2–§5 + hostname + Coolify **v4.5.0** + 2FA + Origin CA (expira 2041-10-20) + Full (strict) + lockdown Traefik + **DNS cutover** (A `coolify`/`api`/`console`/apex → `40.160.103.34`, proxied; previo `85.9.193.19`). Verificado: coolify → 302; api/console/apex → 503 hasta redeploy. Falta §6 edge firewall, GitHub App, apps/restore, backups, monitoring. No hay copia de la
 > `QUIRNA_SIGNING_PRIVATE_JWK` de `k_2026-09-10`: el restore acuña un `kid`
 > nuevo y JWKS conserva la mitad pública del snapshot del 2026-09-18. R2
-> queda en el plan gratis, con bucket lock de 30 días. IPv6 y la IP de
-> Tailscale siguen sin conocerse.
+> queda en el plan gratis, con bucket lock de 30 días.
 
 > **Este ADR es un documento vivo.** Es la fuente de verdad sobre cómo está
 > asegurado el servidor de producción. Cualquier cambio de configuración de
@@ -197,22 +195,25 @@ Cloudflare. Detalle en ADR-0018.
 - **`fail2ban`:** no hace falta mientras SSH solo acepte llaves; con SSH
   detrás de Tailscale, directamente sobra.
 
-## Migración a OVH (en curso — host bootstrap 2026-10-24)
+## Migración a OVH (en curso — DNS cutover 2026-10-24)
 
-**Nada de esta sección está aplicado en el servidor.** Es el plan, para que
-el día de la migración se sepa qué cambia en este ADR. Pasos completos en
-`docs/vps-setup-playbook.md`. Decisiones de Quirna CoS del 2026-10-23
-incluidas. El 2026-10-24 Daniel cerró la llave de firma, R2 y la IPv4.
-IPv6 y la IP de Tailscale siguen sin conocerse. El DNS no se ha cortado.
+Host bootstrap + Origin CA + DNS ya aplicados en el servidor; apps/restore
+aún no. Pasos completos en `docs/vps-setup-playbook.md`. Decisiones de
+Quirna CoS del 2026-10-23 incluidas. El 2026-10-24 Daniel cerró la llave
+de firma, R2, IPv4/IPv6/Tailscale, y el corte de DNS.
 
 - **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Canada East
   (Beauharnois, región OVH `ca-east-bhs`, código BHS), Ubuntu 24.04. Se llama
   **`quirna-va1`**, igual que su nodo en la tailnet: el nombre se queda así.
   Vint Hill no estaba disponible en el configurador, así que el datacenter
-  del pedido es Beauharnois. **IPv4 (Daniel, 2026-10-24): `40.160.103.34`.** Tailscale **`100.110.149.13`**. Hecho en host: SSH key-only, apt upgrade, Tailscale, ufw + `quirna-firewall` (`ens+`). Pendiente: edge firewall OVH, Coolify, Origin CA, DNS.
-  IPv6 y la IP de la tailnet siguen sin conocerse: `<NEW_IPV6>`,
-  `<TAILNET_IP>`. Conocer la IPv4 no mueve el DNS: los registros siguen en
-  la IP vieja de UpCloud.
+  del pedido es Beauharnois. **IPv4:** `40.160.103.34`. **IPv6:**
+  `2604:2dc0:101:200::5d9c`. **Tailscale:** `100.110.149.13`. Hecho en host:
+  SSH key-only, apt upgrade, Tailscale, ufw + `quirna-firewall` (`ens+`),
+  Coolify v4.5.0 + 2FA, Origin CA + Full (strict) + lockdown.
+  **DNS cutover 2026-10-24:** A de `coolify` / `api` / `console` / apex →
+  `40.160.103.34`, todos proxied (origen previo UpCloud `85.9.193.19`).
+  Pendiente: edge firewall OVH (§6), GitHub App, apps/env/restore, backups,
+  monitoring.
 - **Datos:** se restaura el snapshot del 2026-09-18 (previo al wipe de e2e).
   Se prefiere la continuidad a una org de datos de prueba.
 - **SSH (cierra el ítem de ZUR-65 de §5):**
@@ -273,10 +274,11 @@ IPv6 y la IP de Tailscale siguen sin conocerse. El DNS no se ha cortado.
   disco por Resend, según la enmienda de ADR-0018 del 2026-10-23. No suma
   reglas de red.
 - **`scripts/security-scan.sh`:** sigue con la IPv4 de UpCloud
-  (`85.9.193.19`). La IPv4 de OVH ya es `40.160.103.34`, pero el script no
-  se apunta a ella hasta el PR que registre la migración real: el corte no
-  está hecho, e IPv6 y `TAILNET_IP` siguen sin conocerse. Su parte por SSH
-  necesita `sudo` al entrar como `ubuntu`; se ajusta en ese mismo PR.
+  (`85.9.193.19`) a propósito hasta el PR que registre la migración
+  completa en este ADR (después de apps/restore). DNS ya apunta a OVH
+  (`40.160.103.34` / IPv6 `2604:2dc0:101:200::5d9c` / Tailscale
+  `100.110.149.13`). Su parte por SSH necesita `sudo` al entrar como
+  `ubuntu`; se ajusta en ese mismo PR.
 
 ## Acceso de emergencia
 
