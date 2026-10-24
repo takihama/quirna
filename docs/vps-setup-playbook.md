@@ -42,7 +42,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | Provider / plan | OVHcloud US, **VPS-1**: 2 vCore, 4 GB RAM, 40 GB NVMe |
 | Location | Vint Hill, Virginia (US-EAST-VA) |
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
-| Cost | 12 months prepaid, **USD 54.48 total**. Daniel creates the account and pays |
+| Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
 | Name | **`quirna-va1`**: the server and the Tailscale node |
 | IPs | `<NEW_IPV4>`, `<NEW_IPV6>` (public), `<TAILNET_IP>` (Tailscale) |
 
