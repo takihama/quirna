@@ -6,19 +6,41 @@ let this go stale. Last audited: 2026-09-17, **the first audit done from
 inside the server over SSH** rather than by probing public endpoints — which
 is how three of these items turn out to have been wrong.
 
-> **2026-10-23: production is down, and a move to OVH is planned.** The
+> **2026-10-23: production is down, and a move to OVH is in progress.** The
 > UpCloud VPS (`85.9.193.19`) stopped answering; the only surviving data is
 > the 2026-09-18 pre-wipe snapshot on Daniel's Mac. Plan:
-> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) — nothing done
-> yet. Everything below that names UpCloud is the old server's history; the
-> snapshot that follows describes it, not the present.
+> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) —
+> host §2–§5 + hostname + Coolify **v4.5.0** + 2FA + Origin CA + Full
+> (strict) + **DNS cutover 2026-10-24**. Everything below that names UpCloud
+> is the old server's history; the snapshot that follows describes it, not
+> the present.
 >
-> **2026-10-24 (Daniel, via Quirna CoS):** the planned OVH IPv4 is
-> `40.160.103.34` (`quirna-va1`, Beauharnois). DNS has not moved. There is
-> no saved `QUIRNA_SIGNING_PRIVATE_JWK` for `k_2026-09-10`: the restore mints
-> a new kid and keeps that kid's public half from the 2026-09-18 snapshot in
-> JWKS, which must list both. R2 is the free plan only, with the 30-day
-> bucket lock. IPv6 and the Tailscale IP are still unknown.
+> **2026-10-24 (Daniel, via Quirna CoS):** OVH IPv4 `40.160.103.34`, IPv6
+> `2604:2dc0:101:200::5d9c`, Tailscale `100.110.149.13` (`quirna-va1`,
+> Beauharnois). **DNS cutover done:** A records `coolify` / `api` /
+> `console` / apex → `40.160.103.34`, all proxied. Verified:
+> `coolify.quirna.com` → 302; api/console/apex → 503 until apps redeploy.
+> There is no saved `QUIRNA_SIGNING_PRIVATE_JWK` for `k_2026-09-10`: the
+> restore mints a new kid and keeps that kid's public half from the
+> 2026-09-18 snapshot in JWKS, which must list both. R2 is the free plan
+> only, with the 30-day bucket lock.
+
+> **2026-10-24 host progress:** Tailscale `100.110.149.13` (`quirna-va1`);
+> SSH key-only via `~/.ssh/quirna_ovh` (`Host quirna`); ufw + quirna-firewall
+> on `ens+`; Coolify v4.5.0 + Origin CA + Full (strict) + lockdown + DNS.
+> **Apps live 2026-10-24:** `quirna-api` / `quirna-dashboard` / `quirna-site`
+> on `production` via deploy key `quirna-deploy-va1` (GitHub App optional,
+> only for webhook auto-deploy). api/console/apex → HTTP 200. Sep-18 restore
+> done; new signing kid `k_2026-10-24` (JWKS serves both kids), key in
+> `/etc/quirna/signing.env` (0600) — Daniel to copy into password manager.
+> Coolify healthcheck on api disabled (image has no curl). Host-cron backup
+> installed (`/usr/local/bin/quirna-backup.sh`, :17 hourly, log
+> `/var/log/quirna-backup.log`, first snapshot OK in `/var/backups/quirna`).
+> Still open: third-party env secrets (admin token, Resend, Google, Slack,
+> Polar) pasted by Daniel + redeploy; off-site R2 bucket/token (Daniel);
+> OVH edge firewall confirm; monitoring; Tailscale key-expiry off; remove
+> `quirna-nyc1`; security-scan.sh IPs.
+>
 
 Status snapshot: **the three web apps are deployed and serving on their real
 domains.** `api.quirna.com`, `console.quirna.com` and `quirna.com` all answer
@@ -47,13 +69,15 @@ here, check it against the running system.
 
 ## 1. Hosting & infra
 
-- [ ] **Planned: rebuild on OVH** — every step, in order, in
+- [ ] **In progress: rebuild on OVH** — every step, in order, in
       `docs/vps-setup-playbook.md`, verification checklist in its §16. Moots
       the UpCloud trial items below (ZUR-40). Closes ZUR-65 (non-root SSH,
-      `PermitRootLogin no`) and puts SSH behind Tailscale (ADR-0027, planned
-      section). The planned host IPv4 is `40.160.103.34` (known 2026-10-24);
-      DNS has not moved, and this box stays open until the playbook has
-      actually run. Tick each item here only when it runs on the new server.
+      `PermitRootLogin no`) and puts SSH behind Tailscale (ADR-0027). Host
+      IPv4 `40.160.103.34`; **DNS cutover done 2026-10-24** (proxied to OVH).
+      Next: GitHub App (§9), apps/env (§10), SQLite restore + new signing
+      kid (§11–§12), backups (§13), monitoring (§14), verify (§16). This box
+      stays open until §16 passes. Tick each item here only when it runs on
+      the new server.
 
 Status as of 2026-09-10 — see `docs/vps-setup-playbook.md` for the generic
 step-by-step (reusable for any future VPS, not just this one) and the exact
