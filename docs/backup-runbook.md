@@ -230,6 +230,8 @@ new one). Signatures already issued under `k_2026-09-10` keep verifying;
 nothing new is signed with that kid. On the new host the same
 `api.signing_key` event must show `source: env` and the new kid.
 
+Step-by-step mint + Coolify + JWKS verify: `docs/mint-signing-kid.md`.
+
 ---
 
 ## Divergence from ADR-0021

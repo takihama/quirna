@@ -126,6 +126,15 @@ export const config = {
   get signingKid() {
     return env.QUIRNA_SIGNING_KID ?? "env";
   },
+  /**
+   * Optional JSON array of public-only JWKs (each with `kid`) retained in JWKS
+   * after their private half is gone — e.g. `k_2026-09-10` after the UpCloud
+   * loss. Prefer restoring `platform_keys` from the Sep-18 snapshot; this env
+   * is the belt-and-suspenders inject path. See `docs/mint-signing-kid.md`.
+   */
+  get signingHistoricalPublicJwks() {
+    return env.QUIRNA_SIGNING_HISTORICAL_PUBLIC_JWKS;
+  },
   get apiKeyRateLimit() {
     return Number(env.QUIRNA_API_KEY_RATE_LIMIT ?? 60);
   },
