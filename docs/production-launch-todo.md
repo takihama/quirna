@@ -24,7 +24,7 @@ is how three of these items turn out to have been wrong.
 > **2026-10-24 host progress:** Tailscale `100.110.149.13` (`quirna-va1`);
 > SSH key-only via `~/.ssh/quirna_ovh` (`Host quirna`); ufw + quirna-firewall
 > on `ens+`; Coolify v4.5.0 + Origin CA + Full (strict) + lockdown.
-> Still open: Coolify **2FA**, OVH edge firewall confirm, apps/restore,
+> Still open: OVH edge firewall confirm, apps/restore,
 > DNS (Daniel OK), Tailscale key-expiry off, remove `quirna-nyc1`.
 >
 

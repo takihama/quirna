@@ -10,7 +10,7 @@ is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 > `*.quirna.com` (serial `1F4171FED1F5A41BE42ACD5D9A6ED137351420CB`,
 > expires **2041-10-20**, Traefik `cloudflare-origin.yaml` +
 > `coolify-lockdown` with `tls: {}`), Cloudflare SSL **Full (strict)**.
-> Panel Tailscale-only at `:8000`. **Not done:** Coolify **2FA**, §6 OVH
+> Panel Tailscale-only at `:8000`. **Not done:** §6 OVH
 > edge-firewall panel confirm, apps / restore, DNS cutover (needs Daniel's
 > OK). Mac `Host quirna` → tailnet with `~/.ssh/quirna_ovh`. Key copy on
 > Mac: `~/.config/quirna/origin-ca/` (save to password manager, then delete
@@ -52,8 +52,7 @@ so that is the datacenter on the order. The server and Tailscale name stay
 - Hostname set to `quirna-va1` (`hostnamectl`).
 - §7 Coolify **v4.5.0** installed; Docker subnet `10.0.1.0/24` (Coolify
   network). Admin user created; localhost server reachable; instance URL
-  and Docker cleanup (threshold 70) set. **2FA still not confirmed** in
-  Coolify — Daniel needs to enable it at `http://100.110.149.13:8000`.
+  and Docker cleanup (threshold 70) set. Coolify **2FA confirmed** 2026-10-24.
 - Reminders still with Daniel: disable Tailscale **key expiry** on `quirna-va1`;
   remove offline `quirna-nyc1` (`100.95.25.81`); §6 confirm OVH edge firewall
   off with empty rules.
@@ -317,8 +316,7 @@ exit
 
 **Status (2026-10-24):** Coolify **v4.5.0** is running. The Docker
 `coolify` network is `10.0.1.0/24` (plus IPv6 `fdda:6200:c124::/64`).
-Admin account exists; instance URL and Docker cleanup are set. **2FA is
-still pending.**
+Admin account exists; instance URL, Docker cleanup, and **2FA** are set.
 
 Then, from the Mac on Tailscale:
 
