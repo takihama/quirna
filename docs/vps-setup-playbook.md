@@ -3,15 +3,16 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: Coolify installed (updated 2026-10-24).** Public IPv4
+> **Status: Coolify configured (updated 2026-10-24).** Public IPv4
 > **`40.160.103.34`**, IPv6 **`2604:2dc0:101:200::5d9c`**, Tailscale
 > **`quirna-va1` = `100.110.149.13`**. Done on the server: §2–§5 host
-> bootstrap, hostname `quirna-va1`, §7 Coolify **v4.5.0** (panel only on
-> Tailscale `:8000`; public `:8000` still dropped by `quirna-firewall`).
-> **Not done:** §6 edge-firewall panel confirm (OVH Control Panel), Coolify
-> admin account + 2FA + “This machine” + URL/cleanup settings, §8+ Origin CA
-> / apps / restore, DNS cutover (needs Daniel's OK). Mac `Host quirna` →
-> tailnet IP with `~/.ssh/quirna_ovh`. Record further changes in
+> bootstrap, hostname `quirna-va1`, §7 Coolify **v4.5.0** with localhost
+> server usable, instance URL `https://coolify.quirna.com`, Docker cleanup
+> daily / force / threshold **70** / unused volumes off (panel only on
+> Tailscale `:8000`). **Not done:** Coolify **2FA** (not confirmed yet),
+> §6 edge-firewall panel confirm, §8+ Origin CA / apps / restore, DNS
+> cutover (needs Daniel's OK). Mac `Host quirna` → tailnet IP with
+> `~/.ssh/quirna_ovh`. Record further changes in
 > [ADR-0027](./adr/0027-seguridad-del-vps.md) and
 > [`production-launch-todo.md`](./production-launch-todo.md).
 
@@ -48,8 +49,9 @@ so that is the datacenter on the order. The server and Tailscale name stay
 - §2–§5 as in the status banner. SSH is key-only (`PasswordAuthentication no`).
 - Hostname set to `quirna-va1` (`hostnamectl`).
 - §7 Coolify **v4.5.0** installed; Docker subnet `10.0.1.0/24` (Coolify
-  network). Admin account / 2FA / server settings still need Daniel in the
-  panel at `http://100.110.149.13:8000`.
+  network). Admin user created; localhost server reachable; instance URL
+  and Docker cleanup (threshold 70) set. **2FA still not confirmed** in
+  Coolify — Daniel needs to enable it at `http://100.110.149.13:8000`.
 - Reminders still with Daniel: disable Tailscale **key expiry** on `quirna-va1`;
   remove offline `quirna-nyc1` (`100.95.25.81`); §6 confirm OVH edge firewall
   off with empty rules.
@@ -311,9 +313,10 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
 exit
 ```
 
-**Status (2026-10-24):** installer finished; Coolify **v4.5.0** is running.
-The Docker `coolify` network is `10.0.1.0/24` (plus IPv6
-`fdda:6200:c124::/64`). Panel create-admin is still pending.
+**Status (2026-10-24):** Coolify **v4.5.0** is running. The Docker
+`coolify` network is `10.0.1.0/24` (plus IPv6 `fdda:6200:c124::/64`).
+Admin account exists; instance URL and Docker cleanup are set. **2FA is
+still pending.**
 
 Then, from the Mac on Tailscale:
 

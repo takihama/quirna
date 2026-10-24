@@ -23,9 +23,9 @@ is how three of these items turn out to have been wrong.
 
 > **2026-10-24 host progress:** Tailscale `100.110.149.13` (`quirna-va1`);
 > SSH key-only via `~/.ssh/quirna_ovh` (`Host quirna`); ufw + quirna-firewall
-> on `ens+`; Coolify v4.5.0 up (panel Tailscale-only). Still open: OVH edge
-> firewall confirm, Coolify admin+2FA+settings, Origin CA, restore, DNS
-> (Daniel OK), Tailscale key-expiry off, remove `quirna-nyc1`.
+> on `ens+`; Coolify v4.5.0 configured (URL + cleanup; panel Tailscale-only).
+> Still open: Coolify **2FA**, OVH edge firewall confirm, Origin CA, restore,
+> DNS (Daniel OK), Tailscale key-expiry off, remove `quirna-nyc1`.
 >
 
 Status snapshot: **the three web apps are deployed and serving on their real
