@@ -99,10 +99,14 @@ On production you need:
 
 ### Push: Android first
 
-The push at 0:17 needs an EAS build with push credentials on
-`com.quirna.app`. FCM is configured for Android, so the plan is to record on an
-Android phone running that build. iOS would need an APNs key first (launch
-TODO §4); until one exists, an iPhone gets no push and would miss that shot.
+The push at 0:17 needs an EAS build with FCM credentials on
+`com.quirna.app`, not Expo Go. Record on an Android phone running a
+`preview` or `production` build. Before recording day, walk the checklist in
+[`android-fcm-demo.md`](./android-fcm-demo.md) (verify FCM V1 still on EAS,
+re-enroll after relaunch, confirm Console shows push on). The full FCM/Play
+walk-through is [`play-console-runbook.md`](./play-console-runbook.md).
+iOS would need an APNs key first (launch TODO §4); until one exists, an
+iPhone gets no push and would miss that shot.
 
 ### On recording day
 

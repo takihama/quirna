@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+import { audit } from "./audit";
 import { addMember, createGroup, createOrg, setDefaultPolicy, upsertKindPolicy } from "./admin";
 import { handle } from "./app";
 import { activityFor, applyDecision, createApproval, expireTimeouts } from "./approvals";
 import { createInvite, createSession, issueSession } from "./auth";
-import { pushMessage, pushTargets } from "./callbacks";
+import { notifyPush, pushMessage, pushTargets } from "./callbacks";
 import { db, type UserRow } from "./db";
 import { resetDb } from "./test-support";
 
@@ -306,4 +307,91 @@ test("POST /v1/devices toggles push without losing the token", async () => {
   expect(signedOut.status).toBe(200);
   const after = await handle(new Request("http://quirna.test/v1/me", { headers }));
   expect(after.status).toBe(401);
+});
+
+
+function pushAuditTypes(approvalId: string): string[] {
+  return db
+    .query(`SELECT type FROM audit_events WHERE approval_id = ? ORDER BY created_at, rowid`)
+    .all(approvalId)
+    .map((r) => (r as { type: string }).type);
+}
+
+test("notifyPush audits notified only when Expo accepts the tickets", async () => {
+  const { org, alice } = seed();
+  const aliceRow = db.query(`SELECT * FROM users WHERE id = ?`).get(alice.userId) as UserRow;
+  issueSession(aliceRow, "ExponentPushToken[alice]");
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund 50 USD",
+    requester_id: "support@northwind.test",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  const original = globalThis.fetch;
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    bodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+    return new Response(JSON.stringify({ data: [{ status: "ok", id: "Ticket[1]" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as unknown as typeof fetch;
+  try {
+    await notifyPush(created.approval);
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  expect(bodies).toHaveLength(1);
+  expect(pushAuditTypes(created.approval.id)).toContain("notified");
+  expect(pushAuditTypes(created.approval.id)).not.toContain("notify_failed");
+});
+
+test("notifyPush audits notify_failed on Expo HTTP errors and ticket errors", async () => {
+  const { org, alice } = seed();
+  const aliceRow = db.query(`SELECT * FROM users WHERE id = ?`).get(alice.userId) as UserRow;
+  issueSession(aliceRow, "ExponentPushToken[alice]");
+  const created = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund 50 USD",
+    requester_id: "support@northwind.test",
+  });
+  if ("error" in created) throw new Error(created.error);
+
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response("nope", { status: 503 })) as unknown as typeof fetch;
+  try {
+    await notifyPush(created.approval);
+  } finally {
+    globalThis.fetch = original;
+  }
+  expect(pushAuditTypes(created.approval.id)).toContain("notify_failed");
+  expect(pushAuditTypes(created.approval.id)).not.toContain("notified");
+
+  // Fresh approval so prior audit rows do not leak into the ticket-error case.
+  const again = createApproval(org.id, {
+    kind: "refund",
+    identifiers: {},
+    message: "Refund 51 USD",
+    requester_id: "support@northwind.test",
+  });
+  if ("error" in again) throw new Error(again.error);
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        data: [{ status: "error", message: "Unable to retrieve the FCM server key" }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )) as unknown as typeof fetch;
+  try {
+    await notifyPush(again.approval);
+  } finally {
+    globalThis.fetch = original;
+  }
+  expect(pushAuditTypes(again.approval.id)).toContain("notify_failed");
+  expect(pushAuditTypes(again.approval.id)).not.toContain("notified");
 });
