@@ -258,6 +258,28 @@ export function pushMessage(approval: Approval): { title: string; body: string }
 }
 
 /**
+ * Expo's push/send returns HTTP 200 with per-token tickets even when FCM
+ * rejected every device. Treat non-OK HTTP and ticket `status: "error"` as
+ * notify_failed so a demo push that never arrives is visible in the audit
+ * trail instead of a false `notified`.
+ */
+type ExpoPushTicket = { status?: string; message?: string };
+
+function expoPushTicketErrors(body: unknown): { ok: number; failed: ExpoPushTicket[] } {
+  const data =
+    body && typeof body === "object" && "data" in body ? (body as { data: unknown }).data : null;
+  const tickets = Array.isArray(data) ? data : [];
+  const failed = tickets.filter(
+    (t): t is ExpoPushTicket =>
+      Boolean(t) && typeof t === "object" && (t as ExpoPushTicket).status === "error",
+  );
+  const ok = tickets.filter(
+    (t) => Boolean(t) && typeof t === "object" && (t as ExpoPushTicket).status === "ok",
+  ).length;
+  return { ok, failed };
+}
+
+/**
  * Fire-and-forget. Called on create and again after each non-terminal approve
  * so the remaining approvers are reminded.
  */
@@ -268,9 +290,9 @@ export async function notifyPush(approval: Approval): Promise<void> {
 
   const message = pushMessage(approval);
   try {
-    await fetch("https://exp.host/--/api/v2/push/send", {
+    const response = await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(
         tokens.map((to) => ({
           to,
@@ -286,7 +308,45 @@ export async function notifyPush(approval: Approval): Promise<void> {
         })),
       ),
     });
-    audit(approval.org_id, "notified", { devices: tokens.length }, approval.id);
+    if (!response.ok) {
+      audit(
+        approval.org_id,
+        "notify_failed",
+        { error: `expo_http_${response.status}`, devices: tokens.length },
+        approval.id,
+      );
+      return;
+    }
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      audit(
+        approval.org_id,
+        "notify_failed",
+        { error: "expo_response_unreadable", devices: tokens.length },
+        approval.id,
+      );
+      return;
+    }
+    const { ok, failed } = expoPushTicketErrors(body);
+    if (failed.length > 0) {
+      audit(
+        approval.org_id,
+        "notify_failed",
+        {
+          error: failed[0]?.message ?? "expo_ticket_error",
+          devices: tokens.length,
+          failed: failed.length,
+          ok,
+        },
+        approval.id,
+      );
+    }
+    if (ok > 0 || failed.length === 0) {
+      // No ticket array (unexpected shape) → keep prior behaviour: count tokens.
+      audit(approval.org_id, "notified", { devices: ok > 0 ? ok : tokens.length }, approval.id);
+    }
   } catch (error) {
     audit(
       approval.org_id,
