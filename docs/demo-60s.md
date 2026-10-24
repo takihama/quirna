@@ -89,6 +89,8 @@ not localhost: real domains on screen, a real push, and a Record row that
 anyone can check against the public JWKS. Production is down at the time of
 writing, so recording waits for the relaunch. There is no local fallback.
 
+Ordered pre-flight: [dogfood-readiness.md](dogfood-readiness.md).
+
 On production you need:
 
 - the example's `.env`: `QUIRNA_API_KEY` from a System (Console → Users →
