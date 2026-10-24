@@ -2,9 +2,7 @@
   "alg": "Ed25519",
   "crv": "Ed25519",
   "ext": true,
-  "key_ops": [
-    "verify"
-  ],
+  "key_ops": ["verify"],
   "kty": "OKP",
   "x": "ha36gt5VGlT-sFPM2SPgVCzaBsCwiDaBNfOFManx218",
   "kid": "k_2026-09-10"
