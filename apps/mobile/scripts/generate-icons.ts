@@ -212,6 +212,8 @@ function writeIconComposer() {
     "supported-platforms": { circles: ["watchOS"], squares: "shared" },
   };
   writeFileSync(join(dir, "icon.json"), `${JSON.stringify(icon, null, 2)}\n`);
+  // JSON.stringify breaks every array; let Biome lay it out the way `bun run check` expects.
+  spawnSync("bunx", ["biome", "format", "--write", join(dir, "icon.json")], { cwd: ROOT });
   console.log("expo.icon  mark.svg + icon.json");
 }
 
