@@ -65,6 +65,7 @@ from, and ZUR-49 no longer blocks the Play build.
 
 It is also a placeholder with a decision behind it, not a logo: nobody has
 designed a Quirna wordmark. ZUR-39 (the Slack bot's grey placeholder) is the
-same gap and can be closed with `assets/store/icon-512.png` today. If a real
-identity arrives later, it replaces the geometry in one script and every asset
-follows.
+same gap and is closed by uploading `assets/store/icon-512.png` in Slack's
+UI — the file cannot go in the manifest. Steps live in
+[`docs/slack-app-icon.md`](../slack-app-icon.md). If a real identity arrives
+later, it replaces the geometry in one script and every asset follows.

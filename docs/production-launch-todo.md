@@ -523,8 +523,12 @@ Agreement is ever signed.
       "Connect Slack", `POST /v1/dashboard/slack/install-link`, `org_id` taken
       from the session). The operator endpoint stays for support and for
       seeding the canvas org
-- [ ] **No app icon** — @Quirna shows Slack's grey placeholder in every channel
-      card and approver DM. ZUR-39 (also covers site, Console and mobile)
+- [ ] **Slack app icon still the grey placeholder** — the Quirna mark already
+      lives at `apps/mobile/assets/store/icon-512.png` (same figure as
+      `apps/site/public/favicon.svg`, ADR-0024). Upload it by hand: see
+      [`docs/slack-app-icon.md`](./slack-app-icon.md). ZUR-39. Site / Console /
+      mobile launcher assets are already on this mark; the Expo leftover under
+      `apps/mobile/assets/expo.icon` is ZUR-49, not this checkbox
 
 ## 6. Reliability gaps found in the code
 
