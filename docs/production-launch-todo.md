@@ -711,6 +711,16 @@ Decided in ADR-0018: no observability vendor before GTM.
       a human the API is down, and nothing at all watches `quirna-dashboard`
       or `quirna-site` (neither serves a `/health` route yet).
 
+## 8b. `@quirna/mcp` 0.1.3 (held for healthy API)
+
+Version is already bumped on `main`; npm still serves 0.1.2. **Do not publish
+while `api.quirna.com` is 503.** Full steps:
+[`docs/mcp-publish-0.1.3.md`](./mcp-publish-0.1.3.md) (ADR-0030
+`workflow_dispatch` on `.github/workflows/mcp.yml`).
+
+- [ ] Publish `@quirna/mcp@0.1.3` via the MCP workflow once `/health` is 200
+- [ ] Confirm `npm view @quirna/mcp version` → `0.1.3` and MCP Registry listing
+
 ## 9. Pre-divulgación smoke test (do this last, end to end, against prod)
 
 - [ ] Sign up a fresh org on the real domain
