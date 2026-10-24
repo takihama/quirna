@@ -11,6 +11,13 @@ accepted — 2026-09-19. Cierra ZUR-64 y avanza ZUR-65. Complementa ADR-0007
 > está en [Migración planificada a OVH](#migración-planificada-a-ovh-no-aplicada-todavía)
 > y en `docs/vps-setup-playbook.md`. Cuando se haga, este ADR se reescribe con
 > el estado real en el mismo PR.
+>
+> **2026-10-24:** la IPv4 del host planificado es `40.160.103.34`
+> (`quirna-va1`, Beauharnois). El DNS no se movió. No hay copia de la
+> `QUIRNA_SIGNING_PRIVATE_JWK` de `k_2026-09-10`: el restore acuña un `kid`
+> nuevo y JWKS conserva la mitad pública del snapshot del 2026-09-18. R2
+> queda en el plan gratis, con bucket lock de 30 días. IPv6 y la IP de
+> Tailscale siguen sin conocerse.
 
 > **Este ADR es un documento vivo.** Es la fuente de verdad sobre cómo está
 > asegurado el servidor de producción. Cualquier cambio de configuración de
@@ -192,17 +199,20 @@ Cloudflare. Detalle en ADR-0018.
 
 ## Migración planificada a OVH (no aplicada todavía)
 
-**Nada de esta sección está hecho.** Es el plan, para que el día de la
-migración se sepa qué cambia en este ADR. Pasos completos en
+**Nada de esta sección está aplicado en el servidor.** Es el plan, para que
+el día de la migración se sepa qué cambia en este ADR. Pasos completos en
 `docs/vps-setup-playbook.md`. Decisiones de Quirna CoS del 2026-10-23
-incluidas; lo marcado ⏳ espera a Daniel.
+incluidas. El 2026-10-24 Daniel cerró la llave de firma, R2 y la IPv4.
+IPv6 y la IP de Tailscale siguen sin conocerse. El DNS no se ha cortado.
 
 - **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Canada East
   (Beauharnois, región OVH `ca-east-bhs`, código BHS), Ubuntu 24.04. Se llama
   **`quirna-va1`**, igual que su nodo en la tailnet: el nombre se queda así.
   Vint Hill no estaba disponible en el configurador, así que el datacenter
-  del pedido es Beauharnois. IPs todavía desconocidas: `<NEW_IPV4>`,
-  `<NEW_IPV6>`, `<TAILNET_IP>`.
+  del pedido es Beauharnois. **IPv4 (Daniel, 2026-10-24): `40.160.103.34`.**
+  IPv6 y la IP de la tailnet siguen sin conocerse: `<NEW_IPV6>`,
+  `<TAILNET_IP>`. Conocer la IPv4 no mueve el DNS: los registros siguen en
+  la IP vieja de UpCloud.
 - **Datos:** se restaura el snapshot del 2026-09-18 (previo al wipe de e2e).
   Se prefiere la continuidad a una org de datos de prueba.
 - **SSH (cierra el ítem de ZUR-65 de §5):**
@@ -251,18 +261,21 @@ incluidas; lo marcado ⏳ espera a Daniel.
   - una GitHub App nueva (la clave de la anterior se perdió con el
     servidor), y se borra la vieja;
   - la llave SSH de la Mac pasa de root a `ubuntu`;
-  - un token de R2 con lectura y escritura sobre un solo bucket, con bucket
-    lock de 30 días por defecto (⏳ si R2 pide medio de pago lo decide
-    Daniel);
-  - ⏳ `QUIRNA_SIGNING_PRIVATE_JWK`: el plan es una llave nueva con `kid`
-    nuevo. `k_2026-09-10` vuelve a JWKS con el snapshot (`platform_keys`),
-    y después de restaurar se verifica que JWKS liste los dos `kid`.
+  - **decidido (2026-10-24):** R2 solo en el plan gratis, sin plan de pago.
+    Token con lectura y escritura sobre un solo bucket, y bucket lock de
+    30 días;
+  - **decidido (2026-10-24):** no hay copia de `QUIRNA_SIGNING_PRIVATE_JWK`
+    del 2026-09-10. En el restore se acuña una llave nueva con `kid` nuevo.
+    La mitad pública de `k_2026-09-10` vuelve a JWKS con el snapshot
+    (`platform_keys`, snapshot del 2026-09-18). Después de restaurar, JWKS
+    lista los dos `kid`: el viejo público y el nuevo.
 - **Monitoreo:** UptimeRobot (plan gratis) sobre `/health` y una alerta de
   disco por Resend, según la enmienda de ADR-0018 del 2026-10-23. No suma
   reglas de red.
-- **`scripts/security-scan.sh`:** sus constantes `IPV4`, `IPV6` y
-  `TAILNET_IP` se actualizan en el PR que registre la migración real, no
-  antes (con placeholders el script no prueba nada). Su parte por SSH
+- **`scripts/security-scan.sh`:** sigue con la IPv4 de UpCloud
+  (`85.9.193.19`). La IPv4 de OVH ya es `40.160.103.34`, pero el script no
+  se apunta a ella hasta el PR que registre la migración real: el corte no
+  está hecho, e IPv6 y `TAILNET_IP` siguen sin conocerse. Su parte por SSH
   necesita `sudo` al entrar como `ubuntu`; se ajusta en ese mismo PR.
 
 ## Acceso de emergencia

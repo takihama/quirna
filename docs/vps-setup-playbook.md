@@ -3,9 +3,10 @@
 How to build Quirna's production server from zero, step by step. The target
 is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 
-> **Status: planned, nothing done yet (2026-10-23).** No OVH server exists
-> yet, no DNS has changed, and nothing below has been run. The IPs are
-> placeholders: `<NEW_IPV4>`, `<NEW_IPV6>`, `<TAILNET_IP>`. When a step is
+> **Status: planned; playbook steps not run (updated 2026-10-24).** DNS has
+> not changed, and nothing below has been run on the host. The public IPv4
+> is **`40.160.103.34`** (Daniel, 2026-10-24). IPv6 and the Tailscale address
+> are still placeholders: `<NEW_IPV6>`, `<TAILNET_IP>`. When a step is
 > actually done on the server, record it in
 > [ADR-0027](./adr/0027-seguridad-del-vps.md) (the source of truth for how
 > the server is secured) in the same PR or the same day, and tick it in
@@ -27,10 +28,16 @@ is **OVHcloud VPS-1 in Canada East (Beauharnois)**.
 so that is the datacenter on the order. The server and Tailscale name stay
 `quirna-va1`.
 
-**Pending with Daniel**, and marked ⏳ where they appear:
+**Decided (Daniel, via Quirna CoS, 2026-10-24):**
 
-- the old private JWK: the plan is a new kid (§12);
-- whether R2 needs a payment method (§13).
+- **IPv4:** `40.160.103.34`. IPv6 (`<NEW_IPV6>`) and the tailnet address
+  (`<TAILNET_IP>`) are still unknown. DNS still points at the old UpCloud
+  address; the cutover in §15 has not been run.
+- **Signing key:** there is no saved copy of the old
+  `QUIRNA_SIGNING_PRIVATE_JWK`. On restore, mint a new kid. The public half
+  of `k_2026-09-10` stays in JWKS because the 2026-09-18 snapshot restore
+  brings `platform_keys` back. After restore, JWKS lists both kids (§12).
+- **R2:** free plan only. No paid R2. The 30-day bucket lock stays (§13).
 
 **History, in short.** Production ran on UpCloud (`quirna-nyc1`, US-NYC1, 2
 vCPU / 4 GB / 50 GB, `85.9.193.19`) from 2026-09-10. The account never left
@@ -49,7 +56,7 @@ Daniel's Mac (§11). The full UpCloud run is in this file's git history
 | OS | Ubuntu 24.04 LTS (image's default user `ubuntu`, root login disabled) |
 | Cost | Billed monthly, **USD 5.35/mo**, no engagement (cancel any month). Daniel creates the account and pays |
 | Name | **`quirna-va1`**: the server and the Tailscale node. Kept as-is; the datacenter is Beauharnois |
-| IPs | `<NEW_IPV4>`, `<NEW_IPV6>` (public), `<TAILNET_IP>` (Tailscale) |
+| IPs | **`40.160.103.34`** (public IPv4, known 2026-10-24). `<NEW_IPV6>` and `<TAILNET_IP>` still unknown. DNS has not moved |
 
 **Disk is 40 GB, not 50.** After a day of deploys UpCloud sat at 24 GB used.
 Coolify's daily Docker cleanup is what keeps it there (§7), and the disk
@@ -96,7 +103,7 @@ one: log in once with the emailed password, add the key to
 `~/.ssh/authorized_keys`, then continue with §3.
 
 ```bash
-ssh -i ~/.ssh/quirna_ovh ubuntu@<NEW_IPV4>
+ssh -i ~/.ssh/quirna_ovh ubuntu@40.160.103.34
 sudo apt update && sudo apt full-upgrade -y && sudo reboot
 ```
 
@@ -222,7 +229,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now quirna-firewall.serv
 sudo quirna-firewall.sh status    # rules on ens+, IPv4 and IPv6
 ```
 
-Then, from the Mac **off** Tailscale, `nc -z -G 4 <NEW_IPV4> 8000` must fail.
+Then, from the Mac **off** Tailscale, `nc -z -G 4 40.160.103.34 8000` must fail.
 `tailscale0` and the Docker bridges are not touched, so the panel still
 answers on `http://<TAILNET_IP>:8000`.
 
@@ -243,7 +250,7 @@ soon as the records are proxied (§15). Design:
 
 This is a real change to `host-firewall.sh` with a lockout risk. It goes in
 its own PR, with a `security-scan.sh` check (direct `curl --resolve` to
-`<NEW_IPV4>:443` from a non-Cloudflare IP must time out) and an ADR-0027
+`40.160.103.34:443` from a non-Cloudflare IP must time out) and an ADR-0027
 update.
 
 ## 6. OVH Edge Network Firewall: off
@@ -408,7 +415,7 @@ priority 1000. Check from outside the tailnet once `coolify.` resolves
 (§15):
 
 ```bash
-curl -sk -o /dev/null -w '%{http_code}\n' --resolve coolify.quirna.com:443:<NEW_IPV4> https://coolify.quirna.com/login   # 403
+curl -sk -o /dev/null -w '%{http_code}\n' --resolve coolify.quirna.com:443:40.160.103.34 https://coolify.quirna.com/login   # 403
 ```
 
 ## 9. GitHub App (`takihama/quirna` only)
@@ -542,7 +549,7 @@ SH
 Verify:
 
 - `curl -s https://api.quirna.com/health` returns `{"ok":true}`. Before DNS,
-  use `--resolve api.quirna.com:443:<NEW_IPV4> -k`.
+  use `--resolve api.quirna.com:443:40.160.103.34 -k`.
 - The boot log has `api.signing_key` with the expected `kid` and `source:
   env` (§12).
 - `/v1/.well-known/jwks.json` lists **`k_2026-09-10`** next to the current
@@ -558,12 +565,12 @@ anything else.
 
 `QUIRNA_SIGNING_PRIVATE_JWK` lived only in the old Coolify's env vars (§10).
 
-> ⏳ **Pending with Daniel: is there a saved copy of the 2026-09-10 private
-> JWK?** If there is, set it with `QUIRNA_SIGNING_KID=k_2026-09-10` and
-> nothing changes for anyone. **The plan assumes there isn't**: a new key
-> with a new kid.
+**Decided (Daniel, via Quirna CoS, 2026-10-24): there is no saved copy of
+the 2026-09-10 private JWK.** On restore, mint a new key and a new kid.
+Leave `k_2026-09-10` as the public key restored from the snapshot. Set
+`QUIRNA_SIGNING_KID` to `k_<date of the move>`, the new kid.
 
-**The plan: a new key with a new kid. Never reuse `k_2026-09-10`.**
+**A new key with a new kid. Never reuse `k_2026-09-10`.**
 
 - **How to make it.** There's no dedicated script. The API mints an Ed25519
   key itself only when no env key is set, and that path stores the *private*
@@ -597,7 +604,8 @@ anything else.
   `k_2026-09-10` and the new one. If it lists only the new one, stop: the
   restore didn't take, or the new key reused the old kid.
 - **The gap, honestly:**
-  - With the private key lost, nothing new can be signed as `k_2026-09-10`.
+  - The private key is gone (decided 2026-10-24). Nothing new can be signed
+    as `k_2026-09-10`.
   - Rows signed by the old server after the snapshot (2026-09-18 to the
     outage) are gone anyway. An export someone downloaded in that window
     still verifies, because its `kid` stays in JWKS.
@@ -623,10 +631,9 @@ The 2026-10 outage is exactly the case on-host snapshots can't cover.
      [R2 pricing](https://developers.cloudflare.com/r2/pricing/)), so the
      expected cost is zero. Use Standard storage: the free tier doesn't
      apply to Infrequent Access.
-   - ⏳ **Pending with Daniel: does enabling R2 need a payment method on the
-     account?** The pricing page doesn't say. Daniel finds out when he
-     enables it; nothing here gets signed up for him.
-   - **Bucket lock (default unless Daniel says otherwise):** one rule with no
+   - **Decided (Daniel, via Quirna CoS, 2026-10-24): free plan only.** No
+     paid R2. Create the bucket on the free plan.
+   - **Bucket lock (decided 2026-10-24): keep 30 days.** One rule with no
      prefix, `Age` 30 days, set under Settings → **Bucket lock rules**
      ([R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)).
      It blocks deletes and overwrites for 30 days, so a compromised server
@@ -704,8 +711,10 @@ vendor.
 
 ## 15. DNS cutover (Daniel only)
 
-Records in Cloudflare: `coolify`, `api`, `console`, and the root `quirna.com`.
-Today they're proxied to `85.9.193.19`, which doesn't answer.
+**Not done.** Knowing the origin address is not a DNS change. Records in
+Cloudflare (`coolify`, `api`, `console`, and the root `quirna.com`) are
+still proxied to `85.9.193.19`, which doesn't answer. When this section is
+run, the new target is `40.160.103.34`.
 
 With an Origin CA certificate there's **no DNS-only phase**. No public
 certificate has to be issued, and DNS-only would show visitors an untrusted
@@ -713,18 +722,18 @@ certificate.
 
 1. **Before:**
    - the Origin CA certificate is loaded (§8) and the origin answers through
-     a direct `--resolve` to `<NEW_IPV4>` with `-k`;
+     a direct `--resolve` to `40.160.103.34` with `-k`;
    - SSL/TLS mode is **Full (strict)**;
    - write down the current record settings.
-2. **`coolify` first:** change its target to `<NEW_IPV4>` and **keep it
+2. **`coolify` first:** change its target to `40.160.103.34` and **keep it
    proxied**. Then:
    - `curl -sI https://coolify.quirna.com/` reaches the Access login;
-   - the origin directly (`curl -sk --resolve coolify.quirna.com:443:<NEW_IPV4> …/login`)
+   - the origin directly (`curl -sk --resolve coolify.quirna.com:443:40.160.103.34 …/login`)
      gives 403;
    - create the GitHub App (§9);
    - in GitHub, open the App → Advanced → **Redeliver** a webhook, and get
      200 through the GitHub-IP bypass.
-3. **Apps:** change `api`, `console` and root to `<NEW_IPV4>`, still proxied.
+3. **Apps:** change `api`, `console` and root to `40.160.103.34`, still proxied.
    `curl -sI https://api.quirna.com/health` must show `server: cloudflare`, a
    `cf-ray` header and 200.
 4. **Access clean-up:**
@@ -778,10 +787,11 @@ it actually passes.
 
 ### `scripts/security-scan.sh` once the server exists
 
-It hard-codes the UpCloud addresses (`IPV4`, `IPV6`, `TAILNET_IP`). Update
-those three to the real values **in the PR that records the migration in
-ADR-0027**. Not before: placeholders would make every check fail or probe
-nothing.
+It hard-codes the UpCloud addresses (`IPV4=85.9.193.19`, `IPV6`,
+`TAILNET_IP`). Leave it on those until the PR that records the migration
+as done in ADR-0027. The OVH IPv4 is `40.160.103.34`, and this script stays
+pointed at the old host until that PR: the cutover has not happened, and
+IPv6 and `<TAILNET_IP>` are still unknown.
 
 Its SSH half also runs root-only commands (`iptables`, `sshd -T`, `docker
 exec`) as whoever `ssh quirna` logs in as. With `User ubuntu` they need
@@ -807,10 +817,14 @@ Same PR.
 - **Let's Encrypt rate limit:** don't use Redeploy as a retry. Five failed
   authorizations per hostname per hour locks you out (§8).
 
-## Open items (pending with Daniel)
+## Still unknown
 
-1. ⏳ **The old private JWK.** Is there a saved copy of the 2026-09-10
-   `QUIRNA_SIGNING_PRIVATE_JWK`? The plan is a new kid either way, unless a
-   copy turns up (§12).
-2. ⏳ **R2 payment method.** Does enabling R2 need one? The 30-day bucket
-   lock is the default unless Daniel says otherwise (§13).
+IPv6 (`<NEW_IPV6>`) and the Tailscale address (`<TAILNET_IP>`) are not
+known yet. DNS still points at `85.9.193.19`; the cutover in §15 has not
+been run.
+
+Closed on 2026-10-24 (Daniel, via Quirna CoS): no saved copy of the old
+private JWK, so the restore mints a new kid and JWKS keeps public
+`k_2026-09-10` from the 2026-09-18 snapshot (§12); R2 is the free plan
+only, with the 30-day bucket lock (§13); the planned host IPv4 is
+`40.160.103.34`.
