@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Docs — Quirna</title>
+    <meta name="description" content="Developer docs for Quirna: get started, the SDK, and how Decisions are made." />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://quirna.com/docs" />
+    <meta property="og:site_name" content="Quirna" />
+    <meta property="og:url" content="https://quirna.com/docs" />
+    <meta property="og:title" content="Docs — Quirna" />
+    <meta property="og:description" content="Developer docs for Quirna: get started, the SDK, and how Decisions are made." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://quirna.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Quirna — put a person in front of anything that matters. One of two signatures in, one still missing."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Docs — Quirna" />
+    <meta name="twitter:description" content="Developer docs for Quirna: get started, the SDK, and how Decisions are made." />
+    <meta name="twitter:image" content="https://quirna.com/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="/" aria-label="Quirna home">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+        </div>
+      </header>
+
+      <main class="legal">
+        <nav class="docs-nav" aria-label="Docs">
+          <a href="/docs" aria-current="page">Docs</a>
+          <a href="/docs/getting-started">Getting started</a>
+          <a href="/docs/sdk">SDK</a>
+          <a href="/docs/decisions">Decisions</a>
+        </nav>
+        <h1>Docs</h1>
+        <p class="legal-date">For developers wiring Quirna into a system</p>
+
+        <p>
+          Quirna stops a refund, a withdrawal or a production deploy until a named person says yes
+          on their phone. Your code asks; the people your Policy names decide; your code acts only on
+          <code>approved</code>. These pages cover what you need to make the first call.
+        </p>
+
+        <h2>Start here</h2>
+        <ul>
+          <li>
+            <a href="/docs/getting-started">Getting started</a> — create an Organization, register a
+            System, set a Policy, make your first call.
+          </li>
+          <li>
+            <a href="/docs/sdk">SDK</a> — install <code>@quirna/sdk</code>, wait for a Decision or
+            receive it as a signed webhook.
+          </li>
+          <li>
+            <a href="/docs/decisions">Decisions</a> — who decides, where, and what counts as go.
+          </li>
+        </ul>
+
+        <h2>Where things live</h2>
+        <ul>
+          <li>
+            <strong>Console</strong> — <a href="https://console.quirna.com">console.quirna.com</a>.
+            Policies, Groups, people and Systems. Configuration only.
+          </li>
+          <li><strong>API</strong> — <code>https://api.quirna.com</code></li>
+          <li>
+            <strong>Node SDK</strong> —
+            <a href="https://www.npmjs.com/package/@quirna/sdk" target="_blank" rel="noreferrer noopener">@quirna/sdk on npm ↗</a>.
+            Its README is the full reference.
+          </li>
+          <li>
+            <strong>MCP server</strong> —
+            <a href="https://www.npmjs.com/package/@quirna/mcp" target="_blank" rel="noreferrer noopener">@quirna/mcp on npm ↗</a>.
+            Lets an agent ask for approval before it acts.
+          </li>
+        </ul>
+
+        <h2>Coming next</h2>
+        <p>
+          Step-by-step guides for specific actions — gating a refund, a production deploy, a
+          treasury withdrawal — will land here. Until then, the
+          <a href="https://github.com/quirna/quirna-node/tree/main/examples" target="_blank" rel="noreferrer noopener">SDK examples ↗</a>
+          are complete programs you can run.
+        </p>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          © 2026 Quirna · <a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

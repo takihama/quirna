@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Getting started — Quirna Docs</title>
+    <meta name="description" content="From a new Organization to your first approved action with @quirna/sdk." />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://quirna.com/docs/getting-started" />
+    <meta property="og:site_name" content="Quirna" />
+    <meta property="og:url" content="https://quirna.com/docs/getting-started" />
+    <meta property="og:title" content="Getting started — Quirna Docs" />
+    <meta property="og:description" content="From a new Organization to your first approved action with @quirna/sdk." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://quirna.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Quirna — put a person in front of anything that matters. One of two signatures in, one still missing."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Getting started — Quirna Docs" />
+    <meta name="twitter:description" content="From a new Organization to your first approved action with @quirna/sdk." />
+    <meta name="twitter:image" content="https://quirna.com/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="/" aria-label="Quirna home">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+        </div>
+      </header>
+
+      <main class="legal">
+        <nav class="docs-nav" aria-label="Docs">
+          <a href="/docs">Docs</a>
+          <a href="/docs/getting-started" aria-current="page">Getting started</a>
+          <a href="/docs/sdk">SDK</a>
+          <a href="/docs/decisions">Decisions</a>
+        </nav>
+        <h1>Getting started</h1>
+        <p class="legal-date">From a new Organization to your first approved action</p>
+
+        <p>
+          By the end of this page, a call in your code will stop and wait until someone you named
+          approves it on their phone. Four steps: an Organization, a System, a Policy, and the call.
+        </p>
+
+        <h2>1. Create an Organization</h2>
+        <p>
+          Start free at <a href="https://console.quirna.com">console.quirna.com</a>. Signing up
+          creates your <strong>Organization</strong> — it holds your people, Groups, Policies,
+          Systems and every Approval Request. You are its Owner and an Org admin.
+        </p>
+        <p>
+          Invite the people who will decide. Each one is an <strong>Approver</strong> by default and
+          gets an Enroll Link to set up the Quirna app on their phone; that phone is where their
+          Decisions happen.
+        </p>
+
+        <h2>2. Register a System</h2>
+        <p>
+          In the Console, open <strong>Systems</strong> and register the service that will be asking —
+          a billing worker, a CI job, an agent. A <strong>System</strong> has a name, an Environment
+          and the <strong>Kinds</strong> it may request (for example <code>refund</code> or
+          <code>deploy</code>), so an Approver sees who asked, not just what.
+        </p>
+        <p>
+          Registering it shows its API Key (<code>ck_…</code>) once. Store it with your other secrets.
+        </p>
+
+        <h2>3. Set a Policy</h2>
+        <p>
+          A <strong>Policy</strong> decides who must approve a given Kind and how many of them. Every
+          Organization has a default Policy; a Kind Policy overrides it for one Kind.
+        </p>
+        <ul>
+          <li>
+            A <strong>Quorum Path</strong> says who is needed: “1 of Finance”, or “1 of Finance and 1
+            of Security”. Any satisfied path approves.
+          </li>
+          <li>
+            A <strong>Condition</strong> says when a person is needed at all — for example
+            <code>amount &gt; 500</code>. When it does not match, the request is
+            <strong>Auto-approved</strong>: no phone is asked. A missing or unreadable value fails
+            closed, and a person is asked.
+          </li>
+        </ul>
+
+        <h2>4. Make the first call</h2>
+        <pre class="docs-code"><code>npm install @quirna/sdk</code></pre>
+        <pre class="docs-code"><code>import { Quirna } from "@quirna/sdk";
+
+const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });
+
+const decision = await quirna.approvals.require({
+  kind: "refund",
+  identifiers: { refund_id: "re_123", amount: "250.00", currency: "USD" },
+  message: "Refund 250.00 USD to Acme Corp",
+  requester_id: "billing-agent",
+});
+
+if (decision.status !== "approved") {
+  throw new Error(`refund not approved: ${decision.status}`);
+}
+
+await issueRefund("re_123");</code></pre>
+        <p>
+          <code>message</code> is the sentence the Approver reads on their phone.
+          <code>identifiers</code> is the detail beneath it, and what your Condition matches on.
+          <code>require</code> waits until the request is decided (15 minutes by default).
+        </p>
+        <p>
+          If your code cannot sit and wait — an HTTP handler, a user watching a spinner — create the
+          request with a <code>callback_url</code> and receive the Decision as a signed webhook
+          instead. See <a href="/docs/sdk">SDK</a>.
+        </p>
+
+        <h2>What comes back</h2>
+        <p>
+          Only <code>approved</code> means go. <code>rejected</code>, <code>timed_out</code> and
+          <code>cancelled</code> all mean the action does not happen. More in
+          <a href="/docs/decisions">Decisions</a>.
+        </p>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          © 2026 Quirna · <a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

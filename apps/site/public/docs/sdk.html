@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SDK — Quirna Docs</title>
+    <meta name="description" content="Install @quirna/sdk, wait for a Decision or receive it as a signed webhook." />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://quirna.com/docs/sdk" />
+    <meta property="og:site_name" content="Quirna" />
+    <meta property="og:url" content="https://quirna.com/docs/sdk" />
+    <meta property="og:title" content="SDK — Quirna Docs" />
+    <meta property="og:description" content="Install @quirna/sdk, wait for a Decision or receive it as a signed webhook." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://quirna.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Quirna — put a person in front of anything that matters. One of two signatures in, one still missing."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SDK — Quirna Docs" />
+    <meta name="twitter:description" content="Install @quirna/sdk, wait for a Decision or receive it as a signed webhook." />
+    <meta name="twitter:image" content="https://quirna.com/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="site">
+      <header class="top">
+        <div class="top-in">
+          <a class="brand" href="/" aria-label="Quirna home">
+            <span class="mark"><i></i></span>
+            <b>Quirna</b>
+          </a>
+        </div>
+      </header>
+
+      <main class="legal">
+        <nav class="docs-nav" aria-label="Docs">
+          <a href="/docs">Docs</a>
+          <a href="/docs/getting-started">Getting started</a>
+          <a href="/docs/sdk" aria-current="page">SDK</a>
+          <a href="/docs/decisions">Decisions</a>
+        </nav>
+        <h1>SDK</h1>
+        <p class="legal-date">@quirna/sdk — the Node client for the Quirna API</p>
+
+        <p>
+          This is the short version. The
+          <a href="https://www.npmjs.com/package/@quirna/sdk" target="_blank" rel="noreferrer noopener">npm README ↗</a>
+          is the full reference, and the
+          <a href="https://github.com/quirna/quirna-node/tree/main/examples" target="_blank" rel="noreferrer noopener">examples ↗</a>
+          are two complete programs you can run.
+        </p>
+
+        <h2>Install</h2>
+        <pre class="docs-code"><code>npm install @quirna/sdk   # or: bun add / pnpm add / yarn add</code></pre>
+
+        <h2>The client</h2>
+        <pre class="docs-code"><code>import { Quirna } from "@quirna/sdk";
+
+const quirna = new Quirna({ apiKey: process.env.QUIRNA_API_KEY ?? "" });</code></pre>
+        <p>
+          The key is a System's API Key from the Console. Pass it explicitly — the SDK never reads it
+          from the environment on its own.
+        </p>
+
+        <h2>Two shapes</h2>
+        <p>Which one you want depends on one question: can the code that is asking afford to wait?</p>
+
+        <h3>Wait: <code>approvals.require</code></h3>
+        <p>
+          One call, no endpoint to host. It returns once the request is decided, or when it times out
+          (15 minutes by default; pass <code>{ timeoutMs }</code> to change it). Use it in a script, a
+          queue worker, a cron job, or an agent.
+        </p>
+        <pre class="docs-code"><code>const decision = await quirna.approvals.require({
+  kind: "refund",
+  identifiers: { refund_id: "re_123", amount: "250.00" },
+  message: "Refund 250.00 USD to Acme Corp",
+  requester_id: "billing-agent",
+});
+
+if (decision.status === "approved") await issueRefund("re_123");</code></pre>
+
+        <h3>Webhook: <code>approvals.create</code> + <code>callback_url</code></h3>
+        <p>
+          Returns at once; nothing is decided yet. Quirna POSTs the outcome to your
+          <code>callback_url</code> when it is decided.
+        </p>
+        <pre class="docs-code"><code>await quirna.approvals.create({
+  kind: "deploy",
+  identifiers: { service: "payments-api", sha: "a1b2c3d" },
+  message: "Deploy payments-api to production",
+  requester_id: "ci",
+  environment: "Production",
+  callback_url: "https://api.example.com/hooks/quirna",
+});</code></pre>
+
+        <h2>Verify the callback: <code>verifyCallback</code></h2>
+        <pre class="docs-code"><code>import { verifyCallback } from "@quirna/sdk";
+
+export const POST = async (req: Request) =&gt; {
+  const raw = await req.text(); // raw body, before any JSON parsing
+  let body;
+  try {
+    body = await verifyCallback(raw, req.headers);
+  } catch {
+    return new Response("invalid signature", { status: 401 });
+  }
+  if (body.decision === "approved") await deploy(body.identifiers.sha);
+  return Response.json({ ok: true });
+};</code></pre>
+        <ul>
+          <li>
+            Pass the <strong>raw</strong> body. Re-serialized JSON changes the bytes and the signature
+            will not match.
+          </li>
+          <li>
+            A thrown error is a rejection. <code>verifyCallback</code> checks the Ed25519 signature
+            against Quirna's published key set and the timestamp, and fails closed on anything it
+            cannot verify.
+          </li>
+          <li>
+            It wants a <code>Headers</code> object; on Express or Fastify wrap it:
+            <code>new Headers(req.headers)</code>.
+          </li>
+          <li>
+            Callbacks can arrive more than once and are retried for a few hours if your endpoint is
+            down. Use <code>event_id</code> to stay idempotent, and reconcile with
+            <code>approvals.get(id)</code> for anything you never heard back about.
+          </li>
+        </ul>
+        <p>
+          <code>decision</code> is go or no-go: anything that is not an approval arrives as
+          <code>rejected</code>. <code>status</code> tells you which outcome it was.
+        </p>
+      </main>
+
+      <footer class="foot">
+        <div class="foot-in">
+          © 2026 Quirna · <a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
