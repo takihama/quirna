@@ -12,6 +12,9 @@ PartOf=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Optional: QUIRNA_PUBLIC_IFACES=<pattern> (see host-firewall.sh). The leading
+# dash keeps the unit working when the file does not exist.
+EnvironmentFile=-/etc/default/quirna-firewall
 ExecStart=/usr/local/sbin/quirna-firewall.sh apply
 
 [Install]

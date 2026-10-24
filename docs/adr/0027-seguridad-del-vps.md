@@ -5,6 +5,20 @@
 accepted — 2026-09-19. Cierra ZUR-64 y avanza ZUR-65. Complementa ADR-0007
 (hosting en VPS + Coolify).
 
+> **2026-10-23: migración a OVH planificada, no aplicada.** Lo que sigue
+> describe el servidor de UpCloud tal como quedó configurado; desde la
+> auditoría de 2026-10 ese VPS no responde. El plan para el servidor nuevo
+> está en [Migración planificada a OVH](#migración-planificada-a-ovh-no-aplicada-todavía)
+> y en `docs/vps-setup-playbook.md`. Cuando se haga, este ADR se reescribe con
+> el estado real en el mismo PR.
+>
+> **2026-10-24:** la IPv4 del host planificado es `40.160.103.34`
+> (`quirna-va1`, Beauharnois). El DNS no se movió. No hay copia de la
+> `QUIRNA_SIGNING_PRIVATE_JWK` de `k_2026-09-10`: el restore acuña un `kid`
+> nuevo y JWKS conserva la mitad pública del snapshot del 2026-09-18. R2
+> queda en el plan gratis, con bucket lock de 30 días. IPv6 y la IP de
+> Tailscale siguen sin conocerse.
+
 > **Este ADR es un documento vivo.** Es la fuente de verdad sobre cómo está
 > asegurado el servidor de producción. Cualquier cambio de configuración de
 > seguridad (firewall, acceso al panel, SSH, Tailscale, Cloudflare,
@@ -182,6 +196,87 @@ Cloudflare. Detalle en ADR-0018.
 - **Salir del trial de UpCloud** y revisar su firewall (ZUR-40).
 - **`fail2ban`:** no hace falta mientras SSH solo acepte llaves; con SSH
   detrás de Tailscale, directamente sobra.
+
+## Migración planificada a OVH (no aplicada todavía)
+
+**Nada de esta sección está aplicado en el servidor.** Es el plan, para que
+el día de la migración se sepa qué cambia en este ADR. Pasos completos en
+`docs/vps-setup-playbook.md`. Decisiones de Quirna CoS del 2026-10-23
+incluidas. El 2026-10-24 Daniel cerró la llave de firma, R2 y la IPv4.
+IPv6 y la IP de Tailscale siguen sin conocerse. El DNS no se ha cortado.
+
+- **Servidor:** OVHcloud US VPS-1 (2 vCore, 4 GB, 40 GB NVMe), Canada East
+  (Beauharnois, región OVH `ca-east-bhs`, código BHS), Ubuntu 24.04. Se llama
+  **`quirna-va1`**, igual que su nodo en la tailnet: el nombre se queda así.
+  Vint Hill no estaba disponible en el configurador, así que el datacenter
+  del pedido es Beauharnois. **IPv4 (Daniel, 2026-10-24): `40.160.103.34`.**
+  IPv6 y la IP de la tailnet siguen sin conocerse: `<NEW_IPV6>`,
+  `<TAILNET_IP>`. Conocer la IPv4 no mueve el DNS: los registros siguen en
+  la IP vieja de UpCloud.
+- **Datos:** se restaura el snapshot del 2026-09-18 (previo al wipe de e2e).
+  Se prefiere la continuidad a una org de datos de prueba.
+- **SSH (cierra el ítem de ZUR-65 de §5):**
+  - se entra como `ubuntu` con llave y `sudo`;
+  - `PasswordAuthentication no` y `PermitRootLogin no`;
+  - **decidido:** queda la excepción de un bloque `Match` que deja a
+    Coolify entrar como root, solo con llave, desde loopback y las redes de
+    Docker, porque "This machine" se conecta así al host. No se usa el modo
+    non-root de Coolify;
+  - `/root/.ssh/authorized_keys` queda solo con la llave de Coolify.
+- **SSH solo por Tailscale (cierra el otro ítem de §5):** `ufw` permite 22
+  únicamente en `tailscale0` y desde las redes de Docker. 22 deja de estar en
+  la tabla de §4.
+- **Firewall del host (§2):**
+  - mismo `host-firewall.sh`, pero la interfaz pública de OVH no es `eth+`
+    (en Ubuntu 24.04 suele ser `ens3`);
+  - el script ahora toma el patrón de `QUIRNA_PUBLIC_IFACES` (por defecto
+    `eth+`, sin cambio en UpCloud) desde `/etc/default/quirna-firewall`;
+  - planificado en otro PR: 80/443 solo desde los rangos de Cloudflare. Con
+    el certificado de Origin CA se puede aplicar apenas los registros estén
+    proxiados, porque nadie más necesita llegar al origen.
+- **Firewall de OVH (Edge Network Firewall): apagado y sin reglas.**
+  - Se activa solo durante un DDoS aunque esté apagado, así que reglas
+    viejas volverían en medio de un ataque.
+  - El control es el firewall del host más Tailscale.
+  - Reemplaza al firewall de UpCloud, y ZUR-40 (trial de UpCloud) deja de
+    aplicar.
+- **TLS: certificado de Cloudflare Origin CA**, con SSL/TLS en Full (strict).
+  - Cubre `quirna.com` y `*.quirna.com`, vale 15 años y Cloudflare no avisa
+    cuando vence: la fecha va al calendario y a §3.
+  - Archivos en `/data/coolify/proxy/certs/` (la clave con modo 600), cargados
+    con una dynamic config `cloudflare-origin.yaml` como certificado por
+    defecto del store.
+  - La dynamic config `coolify-lockdown` cambia `tls: certresolver:
+    letsencrypt` por `tls: {}`.
+  - En Cloudflare Access se **borra la app de bypass de ACME** de
+    `coolify.quirna.com`; quedan el bypass de IPs de GitHub en `/webhooks` y
+    la raíz con email.
+  - Let's Encrypt deja de ser necesario y ya no hay fase DNS-only en el
+    corte de DNS.
+- **Acceso de emergencia:** la consola KVM de OVH (usuario `ubuntu` con
+  contraseña local, que SSH no acepta) y el modo rescue reemplazan la consola
+  web de UpCloud.
+- **Credenciales (§3):**
+  - Coolify nuevo con 2FA y cero tokens;
+  - una GitHub App nueva (la clave de la anterior se perdió con el
+    servidor), y se borra la vieja;
+  - la llave SSH de la Mac pasa de root a `ubuntu`;
+  - **decidido (2026-10-24):** R2 solo en el plan gratis, sin plan de pago.
+    Token con lectura y escritura sobre un solo bucket, y bucket lock de
+    30 días;
+  - **decidido (2026-10-24):** no hay copia de `QUIRNA_SIGNING_PRIVATE_JWK`
+    del 2026-09-10. En el restore se acuña una llave nueva con `kid` nuevo.
+    La mitad pública de `k_2026-09-10` vuelve a JWKS con el snapshot
+    (`platform_keys`, snapshot del 2026-09-18). Después de restaurar, JWKS
+    lista los dos `kid`: el viejo público y el nuevo.
+- **Monitoreo:** UptimeRobot (plan gratis) sobre `/health` y una alerta de
+  disco por Resend, según la enmienda de ADR-0018 del 2026-10-23. No suma
+  reglas de red.
+- **`scripts/security-scan.sh`:** sigue con la IPv4 de UpCloud
+  (`85.9.193.19`). La IPv4 de OVH ya es `40.160.103.34`, pero el script no
+  se apunta a ella hasta el PR que registre la migración real: el corte no
+  está hecho, e IPv6 y `TAILNET_IP` siguen sin conocerse. Su parte por SSH
+  necesita `sudo` al entrar como `ubuntu`; se ajusta en ese mismo PR.
 
 ## Acceso de emergencia
 

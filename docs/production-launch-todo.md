@@ -6,6 +6,20 @@ let this go stale. Last audited: 2026-09-17, **the first audit done from
 inside the server over SSH** rather than by probing public endpoints — which
 is how three of these items turn out to have been wrong.
 
+> **2026-10-23: production is down, and a move to OVH is planned.** The
+> UpCloud VPS (`85.9.193.19`) stopped answering; the only surviving data is
+> the 2026-09-18 pre-wipe snapshot on Daniel's Mac. Plan:
+> `docs/vps-setup-playbook.md` (OVHcloud US VPS-1, Canada East Beauharnois) — nothing done
+> yet. Everything below that names UpCloud is the old server's history; the
+> snapshot that follows describes it, not the present.
+>
+> **2026-10-24 (Daniel, via Quirna CoS):** the planned OVH IPv4 is
+> `40.160.103.34` (`quirna-va1`, Beauharnois). DNS has not moved. There is
+> no saved `QUIRNA_SIGNING_PRIVATE_JWK` for `k_2026-09-10`: the restore mints
+> a new kid and keeps that kid's public half from the 2026-09-18 snapshot in
+> JWKS, which must list both. R2 is the free plan only, with the 30-day
+> bucket lock. IPv6 and the Tailscale IP are still unknown.
+
 Status snapshot: **the three web apps are deployed and serving on their real
 domains.** `api.quirna.com`, `console.quirna.com` and `quirna.com` all answer
 over HTTPS through Cloudflare (proxied since 2026-09-11, Let's Encrypt at the
@@ -32,6 +46,14 @@ left stale when reality changes underneath it.** Before trusting any `[x]`
 here, check it against the running system.
 
 ## 1. Hosting & infra
+
+- [ ] **Planned: rebuild on OVH** — every step, in order, in
+      `docs/vps-setup-playbook.md`, verification checklist in its §16. Moots
+      the UpCloud trial items below (ZUR-40). Closes ZUR-65 (non-root SSH,
+      `PermitRootLogin no`) and puts SSH behind Tailscale (ADR-0027, planned
+      section). The planned host IPv4 is `40.160.103.34` (known 2026-10-24);
+      DNS has not moved, and this box stays open until the playbook has
+      actually run. Tick each item here only when it runs on the new server.
 
 Status as of 2026-09-10 — see `docs/vps-setup-playbook.md` for the generic
 step-by-step (reusable for any future VPS, not just this one) and the exact
@@ -319,6 +341,9 @@ trial mode (see above).
       stay on the same VPS, which covers operator error but not losing the
       host. Must land before the closed-beta cohort (ADR-0031) generates real
       approvals. Destination: Cloudflare R2, encrypted with `age` first.
+      **Decided 2026-10-24:** free plan only (no paid R2), and the 30-day
+      bucket lock stays. The job is not built yet (`docs/vps-setup-playbook.md`
+      §13).
 - [ ] Coolify panel: create the scheduled task (`bun run scripts/backup.ts`,
       hourly) and add the `quirna-backups` volume at `/app/backups` on the
       api service — see the panel debt in ADR-0011. **This is the item that
@@ -364,7 +389,11 @@ Coolify API token can't read them back):
       (Ed25519) and pinned before first boot, specifically to avoid the API
       minting one into SQLite (the footgun this item used to warn about —
       there were no customers yet, so this was the last easy window to do
-      it right)
+      it right). That 2026-09-10 private key did not survive the UpCloud
+      loss. **Decided 2026-10-24:** Daniel has no saved copy. The OVH
+      restore mints a new kid and a new `QUIRNA_SIGNING_PRIVATE_JWK`.
+      `k_2026-09-10` stays in JWKS as the public half from the 2026-09-18
+      snapshot. JWKS must list both kids (`docs/vps-setup-playbook.md` §12).
 - [x] `QUIRNA_ADMIN_TOKEN` — rotated to a random 24-byte hex value, off
       `dev-admin`
 - [x] `RESEND_API_KEY` — production key set
@@ -669,6 +698,9 @@ Decided in ADR-0018: no observability vendor before GTM.
       environment, or does it live only in SQLite?" previously meant inferring
       it from the `kid` format in JWKS, and the distinction decides what
       losing the disk costs (see §2's off-site item, and ADR-0016).
+- [ ] **Planned:** UptimeRobot (free) keyword check on `/health` + host disk
+      alert via Resend — allowed by the ADR-0018 amendment of 2026-10-23;
+      setup in `docs/vps-setup-playbook.md` §14. Tick when it has alerted once.
 - [ ] No *external* uptime monitoring on the API — deferred to GTM. The
       container healthcheck above restarts a wedged process, but nothing tells
       a human the API is down, and nothing at all watches `quirna-dashboard`

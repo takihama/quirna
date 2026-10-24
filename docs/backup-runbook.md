@@ -10,6 +10,25 @@ ADR-0021](#divergence-from-adr-0021) below.
 
 **Last verified end to end: 2026-09-17.**
 
+> **Planned (2026-10-23): this describes the UpCloud server, which no longer
+> answers.** Production is planned to move to an OVH VPS
+> (`docs/vps-setup-playbook.md`). There, SSH is `ssh quirna` as `ubuntu` over
+> Tailscale, so every `ssh root@85.9.193.19 '…'` below becomes
+> `ssh quirna 'sudo …'` (root's crontab: `sudo crontab -l`), and the key is
+> `~/.ssh/quirna_ovh` instead of `~/.ssh/quirna_upcloud`. The flow, paths and
+> restore steps are otherwise unchanged. Off-site (R2 + `age`) is planned in
+> the playbook §13. Update this file to the real state when the new server
+> runs.
+>
+> **2026-10-24 (Daniel, via Quirna CoS):** the planned OVH IPv4 is
+> `40.160.103.34` (`quirna-va1`, Beauharnois). DNS has not moved, and the
+> commands below still describe the old host. Off-site, when built, is
+> free-plan R2 only (no paid R2) with a 30-day bucket lock (playbook §13).
+> There is no saved copy of the 2026-09-10 private JWK. The new host mints
+> a new kid and keeps public `k_2026-09-10` from the 2026-09-18 snapshot.
+> JWKS must list both kids (playbook §12). IPv6 and the Tailscale IP are
+> still unknown.
+
 ---
 
 ## The short version
@@ -172,6 +191,13 @@ redeploy that eats the volume — the *likely* causes of data loss in a small
 system. It does **not** cover the VPS dying, the disk failing, or the host
 being compromised. It covers the probable, not the catastrophic.
 
+The 2026-10 outage was exactly this case: the VPS stopped answering and
+every snapshot was on it. The plan for off-site (bucket, scoped token, an
+`age` key kept off the server, the job and a monthly restore drill) is in
+`docs/vps-setup-playbook.md` §13 — planned, not built. **Decided
+2026-10-24:** that bucket is free-plan Cloudflare R2 only (no paid R2),
+with a 30-day bucket lock.
+
 Off-site is step 2 of ADR-0021 and is tracked in **ZUR-61**. Destination:
 Cloudflare R2, encrypted with `age` first — the snapshot holds session and
 API-key hashes, so it cannot leave the host in the clear.
@@ -180,25 +206,29 @@ API-key hashes, so it cannot leave the host in the clear.
 purpose, so nobody can set that variable and believe snapshots are leaving
 the host when they are not.
 
-### One thing that is *not* at risk
+### The signing key
 
-The signing key is supplied through the environment
+On the old server the signing key was supplied through the environment
 (`QUIRNA_SIGNING_PRIVATE_JWK` in Coolify), not minted into SQLite. Verified
 2026-09-17: `platform_keys` holds `kid: k_2026-09-10` with an empty
-`private_jwk`, meaning only the public half is stored.
-
-So losing the disk entirely would cost the approval requests and the audit
-trail, but **not** the platform's signing identity — previously issued
-signatures would still verify. Worth knowing, because it is the difference
-between a bad day and an unrecoverable one. Re-check it with the
-`api.signing_key` line the API logs at boot:
+`private_jwk`, meaning only the public half is stored. The boot line was:
 
 ```json
 {"event":"api.signing_key","kid":"k_2026-09-10","source":"env"}
 ```
 
-`source: database` or `generated` there would mean the private key lives only
-in SQLite, and off-site backups would become urgent rather than important.
+`source: database` or `generated` means the private key lives only in
+SQLite, and off-site backups are urgent rather than important. While the
+private key lived in Coolify, losing the disk cost the approval requests
+and the audit trail, and previously issued signatures still verified.
+
+**Decided 2026-10-24:** Daniel has no saved copy of that
+`QUIRNA_SIGNING_PRIVATE_JWK`. The OVH restore mints a new kid. Public
+`k_2026-09-10` comes back only from the 2026-09-18 snapshot's
+`platform_keys`, and JWKS must list both kids (the old public key and the
+new one). Signatures already issued under `k_2026-09-10` keep verifying;
+nothing new is signed with that kid. On the new host the same
+`api.signing_key` event must show `source: env` and the new kid.
 
 ---
 
